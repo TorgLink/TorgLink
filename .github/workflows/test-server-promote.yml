@@ -1,0 +1,108 @@
+# Manual promote of always-on test servers (TRL-49 / TRL-50).
+# Trigger: workflow_dispatch only. Intended for Maintainers of TorgLink/TorgLink.
+#
+# Repository secrets (never commit values):
+#   TEST_SERVER_SSH_KEY      — private key PEM
+#   TEST_SERVER_SSH_USER     — SSH user
+#   TEST_SERVER_DEPLOY_PATH  — remote path (ShortP2P / compose project)
+#   TEST_SERVER_DEPLOY_CMD   — remote rebuild/restart command
+# Optional:
+#   TEST_SERVER_SSH_PORT     — default 22
+name: "Test servers: promote"
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which always-on test environment to update
+        required: true
+        type: choice
+        options:
+          - dev-community
+          - community
+          - both
+        default: dev-community
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-server-promote-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  promote-dev-community:
+    name: Promote dev-community (A)
+    if: ${{ inputs.target == 'dev-community' || inputs.target == 'both' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require secrets
+        env:
+          TEST_SERVER_SSH_KEY: ${{ secrets.TEST_SERVER_SSH_KEY }}
+          TEST_SERVER_SSH_USER: ${{ secrets.TEST_SERVER_SSH_USER }}
+          TEST_SERVER_DEPLOY_PATH: ${{ secrets.TEST_SERVER_DEPLOY_PATH }}
+          TEST_SERVER_DEPLOY_CMD: ${{ secrets.TEST_SERVER_DEPLOY_CMD }}
+        run: |
+          set -euo pipefail
+          for name in TEST_SERVER_SSH_KEY TEST_SERVER_SSH_USER TEST_SERVER_DEPLOY_PATH TEST_SERVER_DEPLOY_CMD; do
+            if [ -z "${!name}" ]; then
+              echo "Missing repository secret: ${name}" >&2
+              exit 1
+            fi
+          done
+      - name: Promote over SSH
+        env:
+          SSH_HOST: "103.195.5.190"
+          SSH_USER: ${{ secrets.TEST_SERVER_SSH_USER }}
+          SSH_KEY: ${{ secrets.TEST_SERVER_SSH_KEY }}
+          SSH_PORT: ${{ secrets.TEST_SERVER_SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.TEST_SERVER_DEPLOY_PATH }}
+          DEPLOY_CMD: ${{ secrets.TEST_SERVER_DEPLOY_CMD }}
+          API_BASE_URL: "https://103.195.5.190:51111"
+          TARGET_LABEL: "dev-community"
+        run: |
+          set -euo pipefail
+          export SSH_PORT="${SSH_PORT:-22}"
+          script="scripts/ci/promote-test-server.sh"
+          [ -f "${script}" ] || script=".github/scripts/promote-test-server.sh"
+          chmod +x "${script}"
+          bash "${script}"
+
+  promote-community:
+    name: Promote community (B)
+    if: ${{ inputs.target == 'community' || inputs.target == 'both' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require secrets
+        env:
+          TEST_SERVER_SSH_KEY: ${{ secrets.TEST_SERVER_SSH_KEY }}
+          TEST_SERVER_SSH_USER: ${{ secrets.TEST_SERVER_SSH_USER }}
+          TEST_SERVER_DEPLOY_PATH: ${{ secrets.TEST_SERVER_DEPLOY_PATH }}
+          TEST_SERVER_DEPLOY_CMD: ${{ secrets.TEST_SERVER_DEPLOY_CMD }}
+        run: |
+          set -euo pipefail
+          for name in TEST_SERVER_SSH_KEY TEST_SERVER_SSH_USER TEST_SERVER_DEPLOY_PATH TEST_SERVER_DEPLOY_CMD; do
+            if [ -z "${!name}" ]; then
+              echo "Missing repository secret: ${name}" >&2
+              exit 1
+            fi
+          done
+      - name: Promote over SSH
+        env:
+          SSH_HOST: "103.195.6.73"
+          SSH_USER: ${{ secrets.TEST_SERVER_SSH_USER }}
+          SSH_KEY: ${{ secrets.TEST_SERVER_SSH_KEY }}
+          SSH_PORT: ${{ secrets.TEST_SERVER_SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.TEST_SERVER_DEPLOY_PATH }}
+          DEPLOY_CMD: ${{ secrets.TEST_SERVER_DEPLOY_CMD }}
+          API_BASE_URL: "https://103.195.6.73:51111"
+          TARGET_LABEL: "community"
+        run: |
+          set -euo pipefail
+          export SSH_PORT="${SSH_PORT:-22}"
+          script="scripts/ci/promote-test-server.sh"
+          [ -f "${script}" ] || script=".github/scripts/promote-test-server.sh"
+          chmod +x "${script}"
+          bash "${script}"
