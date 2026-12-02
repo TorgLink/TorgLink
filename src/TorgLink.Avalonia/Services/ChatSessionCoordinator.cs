@@ -8,7 +8,7 @@ using ShortP2P.Crypto;
 namespace TorgLink.Avalonia.Services;
 
 /// <summary>
-/// Starts chat P2P sessions with a hard cap of <see cref="AppPaths.MaxConcurrentChatSessions"/>.
+/// Starts chat P2P sessions (no concurrent-session cap in the Avalonia prototype).
 /// </summary>
 public sealed class ChatSessionCoordinator(
     UserP2pRuntime p2p,
@@ -113,14 +113,6 @@ public sealed class ChatSessionCoordinator(
         {
             if (p2p.IsChatSessionStarted(chat.Id))
                 return (session, hasKey ? null : hint);
-
-            var list = await chats.ListChatsAsync(user.Id).ConfigureAwait(false);
-            var started = CountStartedSessions(list);
-            if (started >= AppPaths.MaxConcurrentChatSessions)
-            {
-                return (null,
-                    $"At most {AppPaths.MaxConcurrentChatSessions} chat sessions can run at once. Stop another session first.");
-            }
 
             try
             {

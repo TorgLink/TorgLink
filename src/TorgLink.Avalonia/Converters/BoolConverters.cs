@@ -17,4 +17,7 @@ internal static class BoolConverters
             outgoing
                 ? new SolidColorBrush(Color.Parse("#DCF8C6"))
                 : new SolidColorBrush(Color.Parse("#FFFFFF")));
+
+    public static readonly IValueConverter OpenOrDownloadLabel =
+        new FuncValueConverter<bool, string>(hasLocalBlob => hasLocalBlob ? "Open" : "Download");
 }

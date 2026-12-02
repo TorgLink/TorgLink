@@ -96,10 +96,6 @@
                 <Button Content="Open"
                         Command="{Binding $parent[UserControl].((vm:ChatsViewModel)DataContext).OpenChatCommand}"
                         CommandParameter="{Binding}" />
-                <Button Content="Stop"
-                        Command="{Binding $parent[UserControl].((vm:ChatsViewModel)DataContext).StopSessionCommand}"
-                        CommandParameter="{Binding}"
-                        IsVisible="{Binding SessionActive}" />
               </StackPanel>
             </Grid>
           </Border>

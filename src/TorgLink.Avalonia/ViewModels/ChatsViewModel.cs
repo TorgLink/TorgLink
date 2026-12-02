@@ -101,7 +101,7 @@ public partial class ChatsViewModel : ViewModelBase
         MeLabel = $"{user.Nickname} · {user.NetworkIdShort}";
         var list = await _chats.ListChatsAsync(user.Id).ConfigureAwait(true);
         var started = _sessions.CountStartedSessions(list);
-        SessionSummary = $"Sessions {started}/{AppPaths.MaxConcurrentChatSessions}";
+        SessionSummary = started == 0 ? "No active sessions" : $"Active sessions: {started}";
 
         var selectedId = SelectedChat?.Id;
         Items.Clear();
@@ -162,16 +162,6 @@ public partial class ChatsViewModel : ViewModelBase
         if (item == null || _shell == null)
             return;
         _shell.ShowChat(item.Id);
-    }
-
-    [RelayCommand]
-    private async Task StopSessionAsync(ChatListItemViewModel? item)
-    {
-        if (item == null)
-            return;
-        await _sessions.StopSessionAsync(item.Id).ConfigureAwait(true);
-        Status = $"Stopped session for {item.Title}.";
-        await RefreshAsync().ConfigureAwait(true);
     }
 
     [RelayCommand]

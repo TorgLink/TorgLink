@@ -12,11 +12,11 @@ Requires ShortP2P with messenger payload **v2** (session cipher). Older submodul
 - Chat list + add chat by network id
 - Server contact search (GetClients) + open chat
 - Text chat
+- Binary attachments: image/file send + download/open (no compression)
 - Messenger servers (add / toggle / recheck / delete)
-- Max **3** concurrent chat P2P sessions
 - App data directory mode **0700** on Unix
 
-Out of scope: BLE, LoRa, camera, voice/video, attachments, full routing UI.
+Out of scope: BLE, LoRa, camera, voice capture, attachment compression, full routing UI.
 
 ## Run
 

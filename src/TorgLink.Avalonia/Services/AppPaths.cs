@@ -6,8 +6,6 @@ namespace TorgLink.Avalonia.Services;
 /// </summary>
 internal static class AppPaths
 {
-    public const int MaxConcurrentChatSessions = 3;
-
     /// <summary>
     /// Prototype: messenger-server delivery only (no UDP/LAN invite/presence, no Bluetooth, no gossip routes).
     /// Flip to false to re-enable LAN/UDP paths later.
