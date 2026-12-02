@@ -221,6 +221,9 @@ public partial class ChatsViewModel : ViewModelBase
     private void OpenServers() => _shell?.ShowServers();
 
     [RelayCommand]
+    private void OpenContactsSearch() => _shell?.ShowContactsSearch();
+
+    [RelayCommand]
     private async Task LogoutAsync()
     {
         _chats.ChatListChanged -= OnChatListChanged;

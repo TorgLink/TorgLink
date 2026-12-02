@@ -11,6 +11,8 @@
           <Button Content="+" ToolTip.Tip="Add chat" Width="36" Height="36" Padding="0"
                   FontSize="20" FontWeight="Bold"
                   Command="{Binding ToggleAddPanelCommand}" />
+          <Button Content="Contacts" Command="{Binding OpenContactsSearchCommand}"
+                  ToolTip.Tip="Search contacts on messenger servers" />
           <Button Content="Servers" Command="{Binding OpenServersCommand}" />
           <Button Content="Logout" Command="{Binding LogoutCommand}" />
         </StackPanel>

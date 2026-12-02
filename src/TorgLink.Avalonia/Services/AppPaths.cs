@@ -8,6 +8,12 @@ internal static class AppPaths
 {
     public const int MaxConcurrentChatSessions = 3;
 
+    /// <summary>
+    /// Prototype: messenger-server delivery only (no UDP/LAN invite/presence, no Bluetooth, no gossip routes).
+    /// Flip to false to re-enable LAN/UDP paths later.
+    /// </summary>
+    public static bool ServerOnlyTransport { get; } = true;
+
     public static string AppRoot { get; private set; } = "";
     public static string LogsDirectory => Path.Combine(AppRoot, "logs");
     public static string DatabasePath => Path.Combine(AppRoot, "shortp2p.db");

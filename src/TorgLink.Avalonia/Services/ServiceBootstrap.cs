@@ -44,7 +44,8 @@ internal static class ServiceBootstrap
         });
         services.AddSingleton(_ => new AppDatabase(AppPaths.DatabasePath));
         services.AddSingleton<IUserAuthRepository, SqliteUserAuthRepository>();
-        services.AddRouteDbContextWithPeerExpiryCleanup(AppPaths.RoutesDbPath, true);
+        // Server-only prototype: skip gossip/discovery route updater (UDP noise + EF tracking failures).
+        services.AddRouteDbContextWithPeerExpiryCleanup(AppPaths.RoutesDbPath, enableDiscovery: !AppPaths.ServerOnlyTransport);
         services.AddSingleton<ISessionStorage>(_ => new FileSessionStorage(AppPaths.SessionDirectory));
         services.AddSingleton<AuthService>();
         services.AddSingleton<ChatRepository>();
@@ -88,6 +89,7 @@ internal static class ServiceBootstrap
         services.AddTransient<ChatsViewModel>();
         services.AddTransient<ChatViewModel>();
         services.AddTransient<ServersViewModel>();
+        services.AddTransient<ContactsSearchViewModel>();
 
         return builder.Build();
     }
@@ -99,7 +101,13 @@ internal static class ServiceBootstrap
 
         var logFactory = host.Services.GetRequiredService<ILoggerFactory>();
         P2PSession.TrafficLogger = logFactory.CreateLogger<P2PSession>();
-        logFactory.CreateLogger("TorgLink.Avalonia").LogInformation(
-            "TorgLink Avalonia started. Data directory: {Root}", AppPaths.AppRoot);
+        var avaloniaLog = logFactory.CreateLogger("TorgLink.Avalonia");
+        avaloniaLog.LogInformation("TorgLink Avalonia started. Data directory: {Root}", AppPaths.AppRoot);
+
+        await AvaloniaTransportPolicy.ApplyServerOnlyAsync(
+            host.Services.GetRequiredService<P2pRoutingSettingsStore>(),
+            host.Services.GetRequiredService<UserP2pRuntime>(),
+            avaloniaLog,
+            cancellationToken).ConfigureAwait(false);
     }
 }

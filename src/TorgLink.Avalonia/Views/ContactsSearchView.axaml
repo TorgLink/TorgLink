@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TorgLink.Avalonia.ViewModels"
+             x:Class="TorgLink.Avalonia.Views.ContactsSearchView"
+             x:DataType="vm:ContactsSearchViewModel">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="16,12" Background="#0B1E33">
+      <DockPanel>
+        <Button Content="Back" Command="{Binding BackCommand}" DockPanel.Dock="Right" VerticalAlignment="Center" />
+        <StackPanel Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="Server contacts" FontSize="20" FontWeight="SemiBold" Foreground="White" />
+          <TextBlock Text="Search clients via messenger GetClients" FontSize="12" Foreground="#B8C7D9" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Top" Padding="16,12" Background="#F7F9FC" BorderBrush="#22000000" BorderThickness="0,0,0,1">
+      <StackPanel Spacing="8">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Search"
+                  Command="{Binding SearchCommand}"
+                  IsEnabled="{Binding !IsBusy}"
+                  Margin="8,0,0,0" Width="100" />
+          <TextBox Watermark="Filter by nickname or network id"
+                   Text="{Binding Query}"
+                   KeyDown="OnQueryKeyDown" />
+        </DockPanel>
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Opacity="0.85" FontSize="12" />
+      </StackPanel>
+    </Border>
+
+    <Panel IsVisible="{Binding !HasResults}" Margin="24">
+      <TextBlock Text="No contacts to show. Add an active trusted server, then press Search."
+                 Opacity="0.7" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 TextWrapping="Wrap" TextAlignment="Center" />
+    </Panel>
+
+    <ListBox ItemsSource="{Binding Items}"
+             SelectedItem="{Binding Selected}"
+             IsVisible="{Binding HasResults}"
+             DoubleTapped="OnItemDoubleTapped"
+             KeyDown="OnListKeyDown"
+             Background="Transparent"
+             Margin="0,4,0,0">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:ContactSearchItemViewModel">
+          <Border Padding="12,10">
+            <Grid ColumnDefinitions="48,*,Auto" ColumnSpacing="12">
+              <Panel Width="48" Height="48">
+                <Ellipse Width="48" Height="48" Fill="{Binding AvatarBrush}" />
+                <TextBlock Text="{Binding Initials}" Foreground="White" FontWeight="Bold" FontSize="15"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Ellipse Width="12" Height="12" Fill="#34C759"
+                         HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                         Stroke="White" StrokeThickness="2"
+                         IsVisible="{Binding IsOnline}" />
+              </Panel>
+
+              <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Nickname}" FontSize="15" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding NetworkId}" FontSize="12" Opacity="0.7"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Detail}" FontSize="11" Opacity="0.55" />
+              </StackPanel>
+
+              <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Text="in chats" FontSize="11" Foreground="#0A7A2F"
+                           IsVisible="{Binding HasExistingChat}" HorizontalAlignment="Right" />
+                <Button Content="Open"
+                        Command="{Binding $parent[UserControl].((vm:ContactsSearchViewModel)DataContext).OpenContactCommand}"
+                        CommandParameter="{Binding}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

@@ -4,10 +4,13 @@ Linux-capable desktop prototype host for TorgLink on **Avalonia / net10.0**.
 
 Uses the modern ShortP2P client stack (same family as Web/MAUI), not WinForms Fx48.
 
+Requires ShortP2P with messenger payload **v2** (session cipher). Older submodule tips that only know payload v1 fail with `Unsupported server payload version: 2` against current servers.
+
 ## Scope v0
 
 - Login / register (+ session restore)
 - Chat list + add chat by network id
+- Server contact search (GetClients) + open chat
 - Text chat
 - Messenger servers (add / toggle / recheck / delete)
 - Max **3** concurrent chat P2P sessions
@@ -32,5 +35,6 @@ Default data path: `LocalApplicationData/TorgLink/Avalonia` (`~/.local/share/Tor
 ## Linux notes
 
 - Needs a desktop session with Avalonia native dependencies (Skia / X11 or Wayland as provided by Avalonia.Desktop).
-- BLE is a no-op; messaging is expected via messenger-server HTTPS (and LAN UDP when available).
+- BLE is a no-op.
+- **Server-only transport** (`AppPaths.ServerOnlyTransport`): UDP/LAN invite/presence, Bluetooth, and gossip route updates are off; chats are pinned to messenger-server delivery.
 - Session/DB files are owner-only (`0700` on the data directories). This does not encrypt at rest and does not protect against root.

@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TorgLink.Avalonia.ViewModels"
+             x:Class="TorgLink.Avalonia.Views.BootstrapView"
+             x:DataType="vm:BootstrapViewModel">
+  <TextBlock Text="{Binding Status}"
+             Margin="24"
+             FontSize="16"
+             VerticalAlignment="Center"
+             HorizontalAlignment="Center" />
+</UserControl>

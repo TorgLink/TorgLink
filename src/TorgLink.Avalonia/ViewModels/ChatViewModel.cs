@@ -101,10 +101,12 @@ public partial class ChatViewModel : ViewModelBase
         AvatarBrush = ChatsViewModel.AvatarBrushFor(chat.PeerNetworkIdShort);
         RefreshPresence();
 
+        Status = "Resolving peer identity key…";
         var (session, error) = await _sessions.EnsureSessionAsync(chat).ConfigureAwait(true);
-        if (error != null)
+        _chat = await _chats.GetChatAsync(_chatId).ConfigureAwait(true) ?? chat;
+        if (session == null)
         {
-            Status = error;
+            Status = error ?? "Could not start session.";
             CanSend = false;
             SessionActive = false;
             await ReloadMessagesAsync().ConfigureAwait(true);
@@ -112,15 +114,13 @@ public partial class ChatViewModel : ViewModelBase
         }
 
         _session = session;
-        if (_session != null)
-        {
-            _session.MessagesChanged -= OnSessionMessagesChanged;
-            _session.MessagesChanged += OnSessionMessagesChanged;
-        }
+        _session.MessagesChanged -= OnSessionMessagesChanged;
+        _session.MessagesChanged += OnSessionMessagesChanged;
 
         SessionActive = true;
+        // Allow composing even while waiting for key; send will re-check.
         CanSend = true;
-        Status = "Connected";
+        Status = string.IsNullOrWhiteSpace(error) ? "Connected" : error;
         await ReloadMessagesAsync().ConfigureAwait(true);
     }
 
@@ -172,10 +172,19 @@ public partial class ChatViewModel : ViewModelBase
         if (_chat == null || string.IsNullOrWhiteSpace(Draft))
             return;
 
-        if (_session == null)
+        Status = "Resolving peer identity key…";
+        var (readyChat, hasKey, keyHint) = await _sessions.EnsurePeerIdentityKeyAsync(_chat).ConfigureAwait(true);
+        _chat = readyChat;
+        if (!hasKey)
+        {
+            Status = keyHint ?? "Peer identity key is not available yet.";
+            return;
+        }
+
+        if (_session == null || !_p2p.IsChatSessionStarted(_chat.Id))
         {
             var (session, error) = await _sessions.EnsureSessionAsync(_chat).ConfigureAwait(true);
-            if (error != null || session == null)
+            if (session == null)
             {
                 Status = error ?? "No session.";
                 SessionActive = false;
@@ -187,6 +196,11 @@ public partial class ChatViewModel : ViewModelBase
             _session.MessagesChanged += OnSessionMessagesChanged;
             CanSend = true;
             SessionActive = true;
+        }
+        else
+        {
+            // Refresh session row so the cleared/replaced key is picked up.
+            _session.ApplyChatRow(_chat);
         }
 
         var text = Draft.Trim();

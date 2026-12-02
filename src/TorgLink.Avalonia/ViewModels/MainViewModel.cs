@@ -36,20 +36,25 @@ public partial class MainViewModel : ViewModelBase
         _sessions.AttachUiSynchronizationContext(SynchronizationContext.Current);
         if (await _auth.TryRestoreSessionAsync().ConfigureAwait(true))
         {
-            try
-            {
-                await _sessions.EnsureConnectivityAsync().ConfigureAwait(true);
-            }
-            catch
-            {
-                // Login succeeded; connectivity can be retried from chats.
-            }
-
+            // Paint chats immediately; messenger recheck/probe can take seconds on a slow server.
             ShowChats();
+            _ = EnsureConnectivityInBackgroundAsync();
             return;
         }
 
         ShowLogin();
+    }
+
+    private async Task EnsureConnectivityInBackgroundAsync()
+    {
+        try
+        {
+            await _sessions.EnsureConnectivityAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Login succeeded; connectivity can be retried from chats / send.
+        }
     }
 
     public void ShowLogin()
@@ -85,6 +90,15 @@ public partial class MainViewModel : ViewModelBase
         CurrentPage = vm;
         Title = "TorgLink — Messenger servers";
         _ = vm.RefreshAsync();
+    }
+
+    public void ShowContactsSearch()
+    {
+        var vm = _services.GetRequiredService<ContactsSearchViewModel>();
+        vm.Attach(this);
+        CurrentPage = vm;
+        Title = "TorgLink — Server contacts";
+        _ = vm.SearchCommand.ExecuteAsync(null);
     }
 
     public async Task LogoutAsync()

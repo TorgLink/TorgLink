@@ -48,16 +48,8 @@ public partial class LoginViewModel : ViewModelBase
                 return;
             }
 
-            try
-            {
-                await _sessions.EnsureConnectivityAsync().ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                Status = $"Logged in; connectivity warning: {ex.Message}";
-            }
-
             _shell.ShowChats();
+            _ = EnsureConnectivityInBackgroundAsync();
         }
         finally
         {
@@ -88,20 +80,24 @@ public partial class LoginViewModel : ViewModelBase
                 return;
             }
 
-            try
-            {
-                await _sessions.EnsureConnectivityAsync().ConfigureAwait(true);
-            }
-            catch
-            {
-                // Registration still succeeds without live connectivity.
-            }
-
             _shell.ShowChats();
+            _ = EnsureConnectivityInBackgroundAsync();
         }
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    private async Task EnsureConnectivityInBackgroundAsync()
+    {
+        try
+        {
+            await _sessions.EnsureConnectivityAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Connectivity can be retried from chats / send.
         }
     }
 }
