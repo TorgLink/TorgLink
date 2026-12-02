@@ -1,0 +1,89 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TorgLink.Avalonia.ViewModels"
+             xmlns:conv="using:TorgLink.Avalonia.Converters"
+             x:Class="TorgLink.Avalonia.Views.ChatView"
+             x:DataType="vm:ChatViewModel">
+  <DockPanel>
+    <!-- Header -->
+    <Border DockPanel.Dock="Top" Padding="12,10" Background="#0B1E33">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" DockPanel.Dock="Right" VerticalAlignment="Center">
+          <Button Content="Stop session" Command="{Binding StopSessionCommand}"
+                  IsVisible="{Binding SessionActive}" />
+          <Button Content="Back" Command="{Binding BackCommand}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="‹" FontSize="22" Width="36" Height="36" Padding="0"
+                  Command="{Binding BackCommand}" VerticalAlignment="Center" />
+          <Panel Width="40" Height="40" VerticalAlignment="Center">
+            <Ellipse Width="40" Height="40" Fill="{Binding AvatarBrush}" />
+            <TextBlock Text="{Binding Initials}" Foreground="White" FontWeight="Bold" FontSize="13"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Panel>
+          <StackPanel Spacing="1" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Header}" FontSize="16" FontWeight="SemiBold" Foreground="White"
+                       TextTrimming="CharacterEllipsis" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Ellipse Width="8" Height="8" Fill="{Binding PresenceBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding PresenceLabel}" FontSize="11" Foreground="#B8C7D9" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Text="{Binding PeerIdLabel}" FontSize="10" Foreground="#8FA3B8"
+                       TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <TextBlock DockPanel.Dock="Top" Margin="16,6,16,0"
+               Text="{Binding Status}" Opacity="0.8" FontSize="12"
+               IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <!-- Composer -->
+    <Border DockPanel.Dock="Bottom" Padding="12,10" Background="#F0F3F7" BorderBrush="#22000000" BorderThickness="0,1,0,0">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Send" Width="88" Margin="8,0,0,0"
+                Command="{Binding SendCommand}" IsEnabled="{Binding CanSend}"
+                VerticalAlignment="Bottom" />
+        <TextBox x:Name="DraftBox"
+                 Watermark="Write a message…"
+                 Text="{Binding Draft}"
+                 AcceptsReturn="True"
+                 TextWrapping="Wrap"
+                 MinHeight="40"
+                 MaxHeight="120"
+                 KeyDown="OnDraftKeyDown" />
+      </DockPanel>
+    </Border>
+
+    <!-- Messages -->
+    <ScrollViewer x:Name="MessagesScroll"
+                  Background="#E8EEF4"
+                  Padding="12"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Messages}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:MessageItemViewModel">
+            <Border Margin="0,4"
+                    Padding="10,8"
+                    CornerRadius="12"
+                    MaxWidth="520"
+                    HorizontalAlignment="{Binding IsOutgoing, Converter={x:Static conv:BoolConverters.ToEndOrStart}}"
+                    Background="{Binding IsOutgoing, Converter={x:Static conv:BoolConverters.OutgoingBrush}}"
+                    BoxShadow="0 1 2 0 #22000000">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding SenderLabel}" FontSize="11" Opacity="0.55"
+                           IsVisible="{Binding !IsOutgoing}" />
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="14" />
+                <TextBlock Text="{Binding TimeLabel}" FontSize="10" Opacity="0.55"
+                           HorizontalAlignment="Right" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

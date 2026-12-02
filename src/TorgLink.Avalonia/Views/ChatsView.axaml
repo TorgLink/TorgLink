@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TorgLink.Avalonia.ViewModels"
+             x:Class="TorgLink.Avalonia.Views.ChatsView"
+             x:DataType="vm:ChatsViewModel">
+  <DockPanel>
+    <!-- Top bar -->
+    <Border DockPanel.Dock="Top" Padding="16,12" Background="#0B1E33">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" DockPanel.Dock="Right" VerticalAlignment="Center">
+          <Button Content="+" ToolTip.Tip="Add chat" Width="36" Height="36" Padding="0"
+                  FontSize="20" FontWeight="Bold"
+                  Command="{Binding ToggleAddPanelCommand}" />
+          <Button Content="Servers" Command="{Binding OpenServersCommand}" />
+          <Button Content="Logout" Command="{Binding LogoutCommand}" />
+        </StackPanel>
+        <StackPanel Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="Chats" FontSize="20" FontWeight="SemiBold" Foreground="White" />
+          <TextBlock Text="{Binding MeLabel}" FontSize="12" Foreground="#B8C7D9" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding SessionSummary}" FontSize="11" Foreground="#8FA3B8" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Status -->
+    <TextBlock DockPanel.Dock="Top" Margin="16,8,16,0"
+               Text="{Binding Status}" TextWrapping="Wrap" Opacity="0.85"
+               IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <!-- Add panel -->
+    <Border DockPanel.Dock="Top" Margin="16,8,16,0" Padding="12"
+            BorderBrush="#33000000" BorderThickness="1" CornerRadius="8"
+            IsVisible="{Binding ShowAddPanel}" Background="#F7F9FC">
+      <StackPanel Spacing="8">
+        <TextBlock Text="New chat" FontWeight="SemiBold" />
+        <TextBox Watermark="Peer nickname" Text="{Binding NewPeerNickname}" />
+        <TextBox Watermark="Peer network id" Text="{Binding NewPeerNetworkId}" />
+        <TextBox Watermark="Peer public key JSON (optional)"
+                 Text="{Binding NewPeerPublicKeyJson}"
+                 AcceptsReturn="True" Height="72" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Add &amp; open" Command="{Binding AddChatCommand}" />
+          <Button Content="Cancel" Command="{Binding ToggleAddPanelCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Empty state -->
+    <Panel IsVisible="{Binding !HasChats}" Margin="24">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+        <TextBlock Text="No chats yet" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <TextBlock Text="Press + to add a peer by network id." Opacity="0.7" HorizontalAlignment="Center" />
+        <Button Content="Add chat" Command="{Binding ToggleAddPanelCommand}" HorizontalAlignment="Center" Margin="0,8,0,0" />
+      </StackPanel>
+    </Panel>
+
+    <!-- Chat list -->
+    <ListBox ItemsSource="{Binding Items}"
+             SelectedItem="{Binding SelectedChat}"
+             IsVisible="{Binding HasChats}"
+             DoubleTapped="OnChatDoubleTapped"
+             KeyDown="OnChatKeyDown"
+             Margin="0,8,0,0"
+             Background="Transparent">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:ChatListItemViewModel">
+          <Border Padding="12,10" Background="Transparent">
+            <Grid ColumnDefinitions="48,*,Auto" ColumnSpacing="12">
+              <Panel Width="48" Height="48">
+                <Ellipse Width="48" Height="48" Fill="{Binding AvatarBrush}" />
+                <TextBlock Text="{Binding Initials}"
+                           Foreground="White" FontWeight="Bold" FontSize="15"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Ellipse Width="12" Height="12" Fill="#34C759"
+                         HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                         Stroke="White" StrokeThickness="2"
+                         IsVisible="{Binding IsOnline}" />
+              </Panel>
+
+              <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <DockPanel>
+                  <TextBlock Text="{Binding TimeLabel}" DockPanel.Dock="Right"
+                             FontSize="11" Opacity="0.65" Margin="8,0,0,0" />
+                  <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <TextBlock Text="{Binding LastPreview}" FontSize="13" Opacity="0.7"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Subtitle}" FontSize="11" Opacity="0.45"
+                           TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+
+              <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
+                <Button Content="Open"
+                        Command="{Binding $parent[UserControl].((vm:ChatsViewModel)DataContext).OpenChatCommand}"
+                        CommandParameter="{Binding}" />
+                <Button Content="Stop"
+                        Command="{Binding $parent[UserControl].((vm:ChatsViewModel)DataContext).StopSessionCommand}"
+                        CommandParameter="{Binding}"
+                        IsVisible="{Binding SessionActive}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

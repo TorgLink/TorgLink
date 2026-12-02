@@ -1,0 +1,13 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TorgLink.Avalonia.ViewModels"
+        x:Class="TorgLink.Avalonia.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Icon="/Assets/torglink-logo.png"
+        Width="960"
+        Height="640"
+        MinWidth="640"
+        MinHeight="480"
+        Title="{Binding Title}">
+  <ContentControl Content="{Binding CurrentPage}" />
+</Window>

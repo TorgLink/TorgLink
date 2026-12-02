@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TorgLink.Avalonia.ViewModels"
+             x:Class="TorgLink.Avalonia.Views.LoginView"
+             x:DataType="vm:LoginViewModel">
+  <Border Padding="24" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <StackPanel Spacing="12">
+      <Image Source="/Assets/torglink-logo.png"
+             Width="88" Height="88"
+             Stretch="Uniform"
+             HorizontalAlignment="Center" />
+      <TextBlock Text="TorgLink" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center" />
+      <TextBlock Text="Avalonia Linux prototype" Opacity="0.7" HorizontalAlignment="Center" />
+      <TextBox Watermark="Nickname" Text="{Binding Nickname}" />
+      <TextBox Watermark="Password" Text="{Binding Password}" PasswordChar="*" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+        <Button Content="Login" Command="{Binding LoginCommand}" IsEnabled="{Binding !IsBusy}" />
+        <Button Content="Register" Command="{Binding RegisterCommand}" IsEnabled="{Binding !IsBusy}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="#B00020" />
+    </StackPanel>
+  </Border>
+</UserControl>
