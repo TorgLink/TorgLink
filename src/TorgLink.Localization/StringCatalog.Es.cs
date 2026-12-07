@@ -385,6 +385,7 @@ public static partial class StringCatalog
         ["chat.compress_action"] = "Comprimir",
         ["chat.delivery_issue"] = "Problema al entregar el mensaje actual.",
         ["chat.mic_denied"] = "No hay permiso para grabar audio.",
+        ["chat.voice_recording"] = "Grabando… {0}s",
         ["chat.voice_file_fail"] = "No se pudo obtener el archivo de voz grabado.",
     };
 }
