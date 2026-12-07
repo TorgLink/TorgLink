@@ -403,6 +403,7 @@ public static partial class StringCatalog
         ["chat.compress_action"] = "Compress",
         ["chat.delivery_issue"] = "Problem delivering the current message.",
         ["chat.mic_denied"] = "No permission to record audio.",
+        ["chat.voice_recording"] = "Recording… {0}s",
         ["chat.voice_file_fail"] = "Could not get the recorded voice file.",
     };
 }
