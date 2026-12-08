@@ -1,5 +1,6 @@
 # CI: WinForms x86/x64 и MAUI Windows x64 — NSIS-инсталляторы; Android arm64 — APK.
 # Расширенная матрица (Win10/11, ARM64, web) — в release/debug/prerelease (_build.yml).
+# Maintainer: optional ShortP2P test-server promote (workflow_dispatch only).
 
 name: CI
 
@@ -18,6 +19,21 @@ on:
           - Release
           - Debug
         default: Release
+      promote_target:
+        description: 'Maintainer — deploy ShortP2P server to test hosts (none = skip)'
+        required: true
+        type: choice
+        options:
+          - none
+          - dev-community
+          - community
+          - both
+        default: none
+      shortp2p_branch:
+        description: 'ShortP2P branch/tag to check out under /shortp2p_server'
+        required: true
+        type: string
+        default: main
 
 jobs:
   build:
@@ -90,3 +106,96 @@ jobs:
             Windows assets are NSIS installers (`TorgLink-*-setup.exe`); other targets stay ZIP.
           files: release-assets/*
           fail_on_unmatched_files: true
+
+  # --- Maintainer: ShortP2P always-on test servers (TRL-50) ---
+  # Visible on workflow_dispatch; skipped on push/PR when promote_target is unset/none.
+  # Target repo: https://github.com/TorgLink/ShortP2P
+  maintainer-promote-server-a:
+    name: Maintainer / ShortP2P server A
+    if: >
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.promote_target == 'dev-community' || inputs.promote_target == 'both')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install sshpass
+        run: sudo apt-get update && sudo apt-get install -y sshpass
+      - name: Require secrets
+        env:
+          SSH_HOST_A: ${{ secrets.SSH_HOST_A }}
+          SSH_USER_A: ${{ secrets.SSH_USER_A }}
+          SSH_PASS_A: ${{ secrets.SSH_PASS_A }}
+        run: |
+          set -euo pipefail
+          for name in SSH_HOST_A SSH_USER_A SSH_PASS_A; do
+            if [ -z "${!name}" ]; then
+              echo "Missing repository secret: ${name}" >&2
+              exit 1
+            fi
+          done
+      - name: Checkout ShortP2P branch and nohup Api
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST_A }}
+          SSH_USER: ${{ secrets.SSH_USER_A }}
+          SSH_PASSWORD: ${{ secrets.SSH_PASS_A }}
+          SSH_PORT: ${{ secrets.TEST_SERVER_SSH_PORT }}
+          BRANCH: ${{ inputs.shortp2p_branch }}
+          REPO_URL: https://github.com/TorgLink/ShortP2P.git
+          GIT_TOKEN: ${{ secrets.SHORTP2P_GIT_TOKEN }}
+          REMOTE_ROOT: /shortp2p_server
+          API_BASE_URL: "https://103.195.5.190:51111"
+          TARGET_LABEL: "dev-community"
+        run: |
+          set -euo pipefail
+          export SSH_PORT="${SSH_PORT:-22}"
+          script="scripts/ci/promote-test-server.sh"
+          [ -f "${script}" ] || script=".github/scripts/promote-test-server.sh"
+          chmod +x "${script}"
+          bash "${script}"
+
+  maintainer-promote-server-b:
+    name: Maintainer / ShortP2P server B
+    if: >
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.promote_target == 'community' || inputs.promote_target == 'both')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install sshpass
+        run: sudo apt-get update && sudo apt-get install -y sshpass
+      - name: Require secrets
+        env:
+          SSH_HOST_B: ${{ secrets.SSH_HOST_B }}
+          SSH_USER_B: ${{ secrets.SSH_USER_B }}
+          SSH_PASS_B: ${{ secrets.SSH_PASS_B }}
+        run: |
+          set -euo pipefail
+          for name in SSH_HOST_B SSH_USER_B SSH_PASS_B; do
+            if [ -z "${!name}" ]; then
+              echo "Missing repository secret: ${name}" >&2
+              exit 1
+            fi
+          done
+      - name: Checkout ShortP2P branch and nohup Api
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST_B }}
+          SSH_USER: ${{ secrets.SSH_USER_B }}
+          SSH_PASSWORD: ${{ secrets.SSH_PASS_B }}
+          SSH_PORT: ${{ secrets.TEST_SERVER_SSH_PORT }}
+          BRANCH: ${{ inputs.shortp2p_branch }}
+          REPO_URL: https://github.com/TorgLink/ShortP2P.git
+          GIT_TOKEN: ${{ secrets.SHORTP2P_GIT_TOKEN }}
+          REMOTE_ROOT: /shortp2p_server
+          API_BASE_URL: "https://103.195.6.73:51111"
+          TARGET_LABEL: "community"
+        run: |
+          set -euo pipefail
+          export SSH_PORT="${SSH_PORT:-22}"
+          script="scripts/ci/promote-test-server.sh"
+          [ -f "${script}" ] || script=".github/scripts/promote-test-server.sh"
+          chmod +x "${script}"
+          bash "${script}"
