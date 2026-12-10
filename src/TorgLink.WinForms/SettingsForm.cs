@@ -96,7 +96,7 @@ public sealed partial class SettingsForm : AppForm
             await ProfileFileShare.ShareProfileAsync(this, _auth, _backup, _logger).ConfigureAwait(true);
         _about.Click += (_, _) => MessageBox.Show(this,
             LocalizationUtils.GetStringByKey("settings.about_body") +
-            "\nTorgLink.WinForms 0.2.0 (.NET Framework 4.7.2)\nWindows 7 SP1+",
+            "\nTorgLink.WinForms 0.3.0 (.NET Framework 4.7.2)\nWindows 7 SP1+",
             "TorgLink", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
         // Defer full ApplyLocalizedUi until Load (TabControl handle exists). Setting TabPage.Text

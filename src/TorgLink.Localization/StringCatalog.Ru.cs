@@ -168,7 +168,7 @@ public static partial class StringCatalog
             "При связи по LoRa может быть доступно только классическое согласование сессии (без ML-KEM).",
         ["settings.storage_mb"] = "Использовано {0:0.0} МБ",
         ["settings.storage_gb"] = "Использовано {0:0.0} ГБ",
-        ["settings.about_body"] = "Mesh-мессенджер.\nВерсия 0.2.0\nAndroid 5.0 (API 21)+",
+        ["settings.about_body"] = "Mesh-мессенджер.\nВерсия 0.3.0\nAndroid 5.0 (API 21)+",
         ["economy.mode.normal"] = "Нормальный",
         ["economy.mode.economy"] = "Экономия",
         ["economy.mode.ultra"] = "Ультраэкономия",

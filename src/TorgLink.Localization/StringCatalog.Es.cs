@@ -151,7 +151,7 @@ public static partial class StringCatalog
             "Por LoRa, puede estar disponible solo la negociación de sesión clásica (sin ML-KEM).",
         ["settings.storage_mb"] = "Usado {0:0.0} MB",
         ["settings.storage_gb"] = "Usado {0:0.0} GB",
-        ["settings.about_body"] = "Mensajero mesh.\nVersión 0.2.0\nAndroid 5.0 (API 21)+",
+        ["settings.about_body"] = "Mensajero mesh.\nVersión 0.3.0\nAndroid 5.0 (API 21)+",
         ["economy.mode.normal"] = "Normal",
         ["economy.mode.economy"] = "Economía",
         ["economy.mode.ultra"] = "Ultra economía",

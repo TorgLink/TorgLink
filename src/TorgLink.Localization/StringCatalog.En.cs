@@ -169,7 +169,7 @@ public static partial class StringCatalog
             "Over LoRa, only the classic session setup may be available (without ML-KEM).",
         ["settings.storage_mb"] = "Used {0:0.0} MB",
         ["settings.storage_gb"] = "Used {0:0.0} GB",
-        ["settings.about_body"] = "Mesh messenger.\nVersion 0.2.0\nAndroid 5.0 (API 21)+",
+        ["settings.about_body"] = "Mesh messenger.\nVersion 0.3.0\nAndroid 5.0 (API 21)+",
         ["economy.mode.normal"] = "Normal",
         ["economy.mode.economy"] = "Economy",
         ["economy.mode.ultra"] = "Ultra economy",
