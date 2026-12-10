@@ -62,12 +62,6 @@ public partial class SettingsPage : ContentPage
     private void OnLanguageChanged(object? sender, EventArgs e) =>
         MainThread.BeginInvokeOnMainThread(async () => await LoadAsync().ConfigureAwait(true));
 
-    private async void OnBackClicked(object? sender, EventArgs e)
-    {
-        if (Navigation.NavigationStack.Count > 1)
-            await Navigation.PopAsync().ConfigureAwait(true);
-    }
-
     protected override async void OnAppearing()
     {
         base.OnAppearing();

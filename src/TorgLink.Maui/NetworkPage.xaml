@@ -59,22 +59,14 @@
                     </DataTemplate>
                 </CollectionView.ItemTemplate>
             </CollectionView>
-            <Label x:Name="MyQrSectionLabel" FontAttributes="Bold" FontSize="16"
-                   TextColor="{DynamicResource MidnightBlue}" Margin="16,4,16,0" />
-            <Image x:Name="QrImage" HeightRequest="200" WidthRequest="200" Aspect="AspectFit"
-                   HorizontalOptions="Center" BackgroundColor="{DynamicResource Surface}" />
-            <Grid Margin="16,4" ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10"
+            <Grid Margin="16,4" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10"
                   RowSpacing="10">
                 <Button x:Name="AddChatButton" Clicked="OnAddChatClicked" Style="{StaticResource NetworkTile}" />
                 <Button x:Name="MyQrButton" Grid.Column="1" Clicked="OnMyQrClicked"
                         Style="{StaticResource NetworkTile}" />
-                <Button x:Name="MyAddressesButton" Grid.Column="2" Clicked="OnMyAddressesClicked"
-                        Style="{StaticResource NetworkTile}" />
                 <Button x:Name="CopyKeyButton" Grid.Row="1" Clicked="OnCopyKeysClicked"
                         Style="{StaticResource NetworkTile}" />
-                <Button x:Name="LanScanButton" Grid.Row="1" Grid.Column="1" Clicked="OnLanScanClicked"
-                        Style="{StaticResource NetworkTile}" />
-                <Button x:Name="RoutingButton" Grid.Row="1" Grid.Column="2" Clicked="OnRoutingClicked"
+                <Button x:Name="RoutingButton" Grid.Row="1" Grid.Column="1" Clicked="OnRoutingClicked"
                         Style="{StaticResource NetworkTile}" />
             </Grid>
             <Button x:Name="ServersButton" Clicked="OnServersClicked" Margin="16,0"

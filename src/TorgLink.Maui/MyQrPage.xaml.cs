@@ -24,6 +24,7 @@ public partial class MyQrPage : ContentPage
     {
         base.OnAppearing();
         Title = LocalizationUtils.GetStringByKey("myqr.title");
+        BackButton.Text = LocalizationUtils.GetStringByKey("common.back");
         HintLabel.Text = LocalizationUtils.GetStringByKey("myqr.hint");
         ShareButton.Text = LocalizationUtils.GetStringByKey("share");
         var u = _auth.CurrentUser;
@@ -55,6 +56,9 @@ public partial class MyQrPage : ContentPage
             _logger.LogWarning(ex, "Render my QR failed");
         }
     }
+
+    private async void OnBackClicked(object? sender, EventArgs e) =>
+        await Navigation.PopAsync().ConfigureAwait(true);
 
     private async void OnShareQrClicked(object? sender, EventArgs e)
     {

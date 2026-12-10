@@ -34,7 +34,7 @@ public partial class AddChatPage : ContentPage
     private void ApplyLocalizedUi()
     {
         Title = LocalizationUtils.GetStringByKey("addchat.title");
-        CancelToolbar.Text = LocalizationUtils.GetStringByKey("cancel");
+        CancelToolbar.Text = LocalizationUtils.GetStringByKey("common.back");
         NickLabel.Text = LocalizationUtils.GetStringByKey("addchat.nick");
         IdLabel.Text = LocalizationUtils.GetStringByKey("addchat.id");
         PubKeyLabel.Text = LocalizationUtils.GetStringByKey("addchat.pubkey");

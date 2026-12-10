@@ -1,11 +1,7 @@
 using System.Collections.ObjectModel;
-using Microsoft.Extensions.Logging;
 using ShortP2P.Auth;
-using ShortP2P.Auth.Data;
 using ShortP2P.Client.Data;
-using ShortP2P.Client.Qr;
 using ShortP2P.Client.Services;
-using ShortP2P.Crypto;
 using ShortP2P.Discovery;
 using ShortP2P.Transport;
 using ShortP2P.Transport.Abstractions;
@@ -43,22 +39,17 @@ public partial class NetworkPage : ContentPage
     private const string DetailUnconfirmedSuffix = " · unconfirmed";
 
     private readonly AuthService _auth;
-    private readonly IBluetoothRadioCatalog _bluetoothCatalog;
-    private readonly ILogger<NetworkPage> _logger;
     private readonly UserP2pRuntime _p2p;
     private readonly MeshtasticTransportHost _lora;
     private readonly ObservableCollection<NetworkNodeRow> _nodes = [];
     private readonly ObservableCollection<LoRaPeerRow> _loraPeers = [];
 
-    public NetworkPage(AuthService auth, UserP2pRuntime p2p, IBluetoothRadioCatalog bluetoothCatalog,
-        MeshtasticTransportHost lora, ILogger<NetworkPage> logger)
+    public NetworkPage(AuthService auth, UserP2pRuntime p2p, MeshtasticTransportHost lora)
     {
         InitializeComponent();
         _auth = auth;
         _p2p = p2p;
-        _bluetoothCatalog = bluetoothCatalog;
         _lora = lora;
-        _logger = logger;
         NodesCollection.ItemsSource = _nodes;
         LoRaPeersCollection.ItemsSource = _loraPeers;
     }
@@ -78,12 +69,9 @@ public partial class NetworkPage : ContentPage
     private void ApplyLocalizedUi()
     {
         NodesTitle.Text = LocalizationUtils.GetStringByKey("network.nodes");
-        MyQrSectionLabel.Text = LocalizationUtils.GetStringByKey("network.my_qr");
         AddChatButton.Text = LocalizationUtils.GetStringByKey("network.add_chat");
         MyQrButton.Text = LocalizationUtils.GetStringByKey("network.my_qr");
-        MyAddressesButton.Text = LocalizationUtils.GetStringByKey("network.my_addresses");
         CopyKeyButton.Text = LocalizationUtils.GetStringByKey("network.copy_key");
-        LanScanButton.Text = LocalizationUtils.GetStringByKey("settings.lan");
         RoutingButton.Text = LocalizationUtils.GetStringByKey("settings.routing");
         ServersButton.Text = LocalizationUtils.GetStringByKey("network.servers");
     }
@@ -132,7 +120,6 @@ public partial class NetworkPage : ContentPage
         }
 
         NodesTitle.Text = LocalizationUtils.GetStringByKeyWithFormat("network.nodes_count", _nodes.Count);
-        _ = RenderQrAsync(user);
     }
 
     private void RefreshLoRaPeers()
@@ -176,24 +163,6 @@ public partial class NetworkPage : ContentPage
             : _p2p.LocalScan.IsPeerSeenRecentlyOnLan(id) || p.MessengerServerOnline;
     }
 
-    private async Task RenderQrAsync(UserEntity? u)
-    {
-        if (u == null)
-            return;
-        try
-        {
-            var pub = IdentityKeySerializer.SerializePublic(_auth.GetCurrentPublicKey());
-            // InviteHostsBuilder → NIC enum / public IP — blocking; off UI thread.
-            var png = await Task.Run(() => PeerQrService.EncodeQrPng(PeerQrService.BuildPayload(u, pub)))
-                .ConfigureAwait(true);
-            QrImage.Source = ImageSource.FromStream(() => new MemoryStream(png));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Render network QR");
-        }
-    }
-
     private async void OnNodeTapped(object? sender, TappedEventArgs e)
     {
         NetworkNodeRow? row = null;
@@ -225,14 +194,8 @@ public partial class NetworkPage : ContentPage
     private async void OnMyQrClicked(object? sender, EventArgs e) =>
         await Navigation.PushAsync(MauiProgram.Services.GetRequiredService<MyQrPage>()).ConfigureAwait(true);
 
-    private async void OnMyAddressesClicked(object? sender, EventArgs e) =>
-        await ProfileShare.CopyAddressesAsync(this, _auth, _p2p, _bluetoothCatalog).ConfigureAwait(true);
-
     private async void OnCopyKeysClicked(object? sender, EventArgs e) =>
         await ProfileShare.CopyKeysAsync(this, _auth).ConfigureAwait(true);
-
-    private async void OnLanScanClicked(object? sender, EventArgs e) =>
-        await Navigation.PushAsync(MauiProgram.Services.GetRequiredService<LanScanPage>()).ConfigureAwait(true);
 
     private async void OnRoutingClicked(object? sender, EventArgs e) =>
         await Navigation.PushAsync(MauiProgram.Services.GetRequiredService<RoutingSettingsPage>()).ConfigureAwait(true);

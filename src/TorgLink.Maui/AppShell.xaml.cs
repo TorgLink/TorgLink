@@ -4,12 +4,13 @@ namespace TorgLink.Maui;
 
 public partial class AppShell : Shell
 {
-    public AppShell(ChatsPage chats, ContactsPage contacts, NetworkPage network)
+    public AppShell(ChatsPage chats, ContactsPage contacts, NetworkPage network, SettingsPage settings)
     {
         InitializeComponent();
         ChatsHost.Content = chats;
         ContactsHost.Content = contacts;
         NetworkHost.Content = network;
+        SettingsHost.Content = settings;
         ApplyChrome();
         ApplyLocalizedTitles();
         ThemeService.Changed += (_, _) => MainThread.BeginInvokeOnMainThread(ApplyChrome);
@@ -34,23 +35,27 @@ public partial class AppShell : Shell
         var chats = LocalizationUtils.GetStringByKey("tab.chats");
         var contacts = LocalizationUtils.GetStringByKey("tab.contacts");
         var network = LocalizationUtils.GetStringByKey("tab.network");
+        var settings = LocalizationUtils.GetStringByKey("tab.settings");
 
         // TabBar reads Tab.Title (not ShellContent). Named tabs so we never miss the section.
         ChatsTab.Title = chats;
         ContactsTab.Title = contacts;
         NetworkTab.Title = network;
+        SettingsTab.Title = settings;
 
         ChatsHost.Title = chats;
         ContactsHost.Title = contacts;
         NetworkHost.Title = network;
+        SettingsHost.Title = settings;
 
         SetPageTitle(ChatsHost.Content, chats);
         SetPageTitle(ContactsHost.Content, contacts);
         SetPageTitle(NetworkHost.Content, network);
+        SetPageTitle(SettingsHost.Content, settings);
 
         // Fallback walk for platforms that flatten / wrap TabBar differently
         foreach (var item in Items)
-            ApplyTitlesToItem(item, chats, contacts, network);
+            ApplyTitlesToItem(item, chats, contacts, network, settings);
     }
 
     private static void SetPageTitle(object? content, string title)
@@ -59,27 +64,30 @@ public partial class AppShell : Shell
             page.Title = title;
     }
 
-    private static void ApplyTitlesToItem(ShellItem item, string chats, string contacts, string network)
+    private static void ApplyTitlesToItem(ShellItem item, string chats, string contacts, string network,
+        string settings)
     {
         foreach (var section in item.Items)
-            ApplyTitlesToSection(section, chats, contacts, network);
+            ApplyTitlesToSection(section, chats, contacts, network, settings);
     }
 
-    private static void ApplyTitlesToSection(ShellSection section, string chats, string contacts, string network)
+    private static void ApplyTitlesToSection(ShellSection section, string chats, string contacts, string network,
+        string settings)
     {
-        var title = MatchTabTitle(section, chats, contacts, network);
+        var title = MatchTabTitle(section, chats, contacts, network, settings);
         if (title != null)
             section.Title = title;
 
         foreach (var content in section.Items)
         {
-            var contentTitle = MatchTabTitle(content, chats, contacts, network) ?? title;
+            var contentTitle = MatchTabTitle(content, chats, contacts, network, settings) ?? title;
             if (contentTitle != null)
                 content.Title = contentTitle;
         }
     }
 
-    private static string? MatchTabTitle(BaseShellItem item, string chats, string contacts, string network)
+    private static string? MatchTabTitle(BaseShellItem item, string chats, string contacts, string network,
+        string settings)
     {
         // Match by route/name when available; otherwise by known RU/EN/ES/ZH titles already set.
         var key = item.Route ?? item.Title ?? "";
@@ -89,6 +97,8 @@ public partial class AppShell : Shell
             return contacts;
         if (ContainsAny(key, "network", "сеть", "red", "网络"))
             return network;
+        if (ContainsAny(key, "setting", "настрой", "ajust", "paramètre", "einstell", "设置"))
+            return settings;
         return null;
     }
 

@@ -6,6 +6,8 @@
              Title="My QR">
     <ScrollView>
         <VerticalStackLayout Padding="20" Spacing="12">
+            <Button x:Name="BackButton" Clicked="OnBackClicked"
+                    HorizontalOptions="Start" BackgroundColor="Transparent" Padding="0" />
             <Label x:Name="HintLabel" FontSize="12" TextColor="Gray" />
             <Image x:Name="QrImage"
                    HeightRequest="280"

@@ -14,11 +14,7 @@ public partial class AppHeaderView : ContentView
     {
         InitializeComponent();
         ApplyServerStatus(MessengerServerLinkStatus.Disabled);
-        ApplySettingsAccessibility();
-        SettingsIcon.GestureRecognizers.Add(new TapGestureRecognizer
-        {
-            Command = new Command(async () => await OpenSettingsAsync().ConfigureAwait(true))
-        });
+        ApplyProfileAccessibility();
         var openProfile = new TapGestureRecognizer
         {
             Command = new Command(async () => await OpenProfileAsync().ConfigureAwait(true))
@@ -29,7 +25,7 @@ public partial class AppHeaderView : ContentView
 
     public void Bind(UserEntity? user, UserP2pRuntime p2p)
     {
-        ApplySettingsAccessibility();
+        ApplyProfileAccessibility();
         NickLabel.Text = user?.Nickname ?? "";
         PortLabel.Text = user == null ? "" : LocalizationUtils.GetStringByKeyWithFormat("header.port", user.DataUdpPort);
         if (user == null)
@@ -52,24 +48,11 @@ public partial class AppHeaderView : ContentView
         _ = RefreshServerStatusAsync(p2p);
     }
 
-    private void ApplySettingsAccessibility()
+    private void ApplyProfileAccessibility()
     {
-        var text = LocalizationUtils.GetStringByKey("tab.settings");
-        ToolTipProperties.SetText(SettingsIcon, text);
-        SemanticProperties.SetDescription(SettingsIcon, text);
-        AutomationProperties.SetName(SettingsIcon, text);
         var profile = LocalizationUtils.GetStringByKey("profile.title");
         ToolTipProperties.SetText(SelfAvatarHost, profile);
         SemanticProperties.SetDescription(SelfAvatarHost, profile);
-    }
-
-    private static async Task OpenSettingsAsync()
-    {
-        var current = Shell.Current?.CurrentPage;
-        if (current is null or SettingsPage)
-            return;
-        var page = MauiProgram.Services.GetRequiredService<SettingsPage>();
-        await current.Navigation.PushAsync(page).ConfigureAwait(true);
     }
 
     private static async Task OpenProfileAsync()

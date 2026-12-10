@@ -20,6 +20,12 @@ public sealed class MessengerServersPage : ContentPage
         Keyboard = Keyboard.Url
     };
 
+    private readonly Button _backButton = new()
+    {
+        BackgroundColor = Colors.Transparent,
+        Padding = 0,
+        HorizontalOptions = LayoutOptions.Start
+    };
     private readonly Button _addButton = new();
     private readonly Button _importButton = new();
     private readonly CollectionView _list = new() { SelectionMode = SelectionMode.None };
@@ -38,6 +44,7 @@ public sealed class MessengerServersPage : ContentPage
         _logger = logger;
 
         _list.ItemsSource = _rows;
+        _backButton.Clicked += async (_, _) => await Navigation.PopAsync().ConfigureAwait(true);
         _addButton.Clicked += OnAddClicked;
         _importButton.Clicked += OnImportClicked;
 
@@ -50,11 +57,13 @@ public sealed class MessengerServersPage : ContentPage
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
                 new RowDefinition(GridLength.Auto)
             }
         };
-        root.Add(_introLabel, 0, 0);
+        root.Add(_backButton, 0, 0);
+        root.Add(_introLabel, 0, 1);
         root.Add(new VerticalStackLayout
         {
             Spacing = 8,
@@ -65,10 +74,10 @@ public sealed class MessengerServersPage : ContentPage
                 _addButton,
                 _importButton
             }
-        }, 0, 1);
-        root.Add(_status, 0, 2);
-        root.Add(_list, 0, 3);
-        root.Add(_activeHintLabel, 0, 4);
+        }, 0, 2);
+        root.Add(_status, 0, 3);
+        root.Add(_list, 0, 4);
+        root.Add(_activeHintLabel, 0, 5);
         Content = root;
         ApplyLocalizedUi();
     }
@@ -105,6 +114,7 @@ public sealed class MessengerServersPage : ContentPage
     private void ApplyLocalizedUi()
     {
         Title = LocalizationUtils.GetStringByKey("servers.title");
+        _backButton.Text = LocalizationUtils.GetStringByKey("common.back");
         _introLabel.Text = LocalizationUtils.GetStringByKey("servers.intro");
         _baseUrlLabel.Text = LocalizationUtils.GetStringByKey("servers.base_url");
         _addButton.Text = LocalizationUtils.GetStringByKey("servers.add");

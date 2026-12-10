@@ -3,7 +3,7 @@
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="TorgLink.Maui.AppHeaderView">
-    <Grid Padding="16,10,16,8" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+    <Grid Padding="16,10,16,8" ColumnDefinitions="Auto,*" ColumnSpacing="10">
         <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
             <Grid x:Name="SelfAvatarHost" WidthRequest="28" HeightRequest="28" VerticalOptions="Center">
                 <Border x:Name="SelfAvatarFill" WidthRequest="28" HeightRequest="28" StrokeThickness="0"
@@ -27,12 +27,5 @@
             <Image x:Name="BtIcon" Source="icon_bluetooth.png" WidthRequest="16" HeightRequest="16"
                    VerticalOptions="Center" />
         </HorizontalStackLayout>
-        <Path x:Name="SettingsIcon"
-              Grid.Column="2"
-              Data="M19.4 13a7.7 7.7 0 0 0 .1-1 7.7 7.7 0 0 0-.1-1l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3H9l-.3 2.9a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.7 7.7 0 0 0-.1 1 7.7 7.7 0 0 0 .1 1l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1L9 21h6l.3-2.9a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6zM12 15.5A3.5 3.5 0 1 1 15.5 12 3.5 3.5 0 0 1 12 15.5z"
-              Fill="{DynamicResource MidnightBlue}"
-              Aspect="Uniform"
-              WidthRequest="44" HeightRequest="44"
-              VerticalOptions="Center" HorizontalOptions="End" Margin="2,0,0,0" />
     </Grid>
 </ContentView>

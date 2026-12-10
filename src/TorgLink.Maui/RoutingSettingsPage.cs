@@ -28,6 +28,12 @@ public class RoutingSettingsPage : ContentPage
     private readonly P2pRoutingSettingsStore _store;
     private readonly Switch _suggestBluetoothPairing = new();
 
+    private readonly Button _backButton = new()
+    {
+        BackgroundColor = Colors.Transparent,
+        Padding = 0,
+        HorizontalOptions = LayoutOptions.Start
+    };
     private readonly Label _maxDepthLabel = new();
     private readonly Label _attemptsLabel = new();
     private readonly Label _delayLabel = new();
@@ -54,6 +60,7 @@ public class RoutingSettingsPage : ContentPage
         foreach (var p in LinkTechnologyPresetExtensions.AllPresets)
             _linkTechnology.Items.Add(p.GetDisplayLabel());
         _saveButton.Command = new Command(async () => await SaveAsync());
+        _backButton.Clicked += async (_, _) => await Navigation.PopAsync().ConfigureAwait(true);
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
@@ -62,6 +69,7 @@ public class RoutingSettingsPage : ContentPage
                 Spacing = 12,
                 Children =
                 {
+                    _backButton,
                     _maxDepthLabel,
                     _maxHops,
                     _attemptsLabel,
@@ -118,6 +126,7 @@ public class RoutingSettingsPage : ContentPage
     private void ApplyLocalizedUi()
     {
         Title = LocalizationUtils.GetStringByKey("routing.title");
+        _backButton.Text = LocalizationUtils.GetStringByKey("common.back");
         _maxDepthLabel.Text = LocalizationUtils.GetStringByKey("routing.max_depth");
         _attemptsLabel.Text = LocalizationUtils.GetStringByKey("routing.attempts");
         _delayLabel.Text = LocalizationUtils.GetStringByKey("routing.delay");
