@@ -131,7 +131,7 @@
 
     <Style TargetType="Entry">
         <Setter Property="TextColor" Value="{DynamicResource TextPrimary}" />
-        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="BackgroundColor" Value="{DynamicResource FieldBackground}" />
         <Setter Property="FontFamily" Value="OpenSansRegular" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="PlaceholderColor" Value="{DynamicResource MutedText}" />

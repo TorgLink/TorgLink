@@ -235,11 +235,9 @@ public partial class SettingsPage : ContentPage
         DatabaseHint.Text = LocalizationUtils.GetStringByKey("settings.database_hint");
         EconomyLabel.Text = LocalizationUtils.GetStringByKey("settings.economy");
         StorageTitleLabel.Text = LocalizationUtils.GetStringByKey("settings.storage");
-        ExportKeysButton.Text = LocalizationUtils.GetStringByKey("settings.export_keys");
         ExportProfileButton.Text = LocalizationUtils.GetStringByKey("settings.export_profile");
         ShareProfileButton.Text = LocalizationUtils.GetStringByKey("settings.share_profile");
         RoutingOpenButton.Text = LocalizationUtils.GetStringByKey("settings.routing_open");
-        ConnectionTestButton.Text = LocalizationUtils.GetStringByKey("settings.connection_test");
         LogsButton.Text = LocalizationUtils.GetStringByKey("settings.logs");
         BlacklistButton.Text = LocalizationUtils.GetStringByKey("blacklist.title");
         AboutButton.Text = LocalizationUtils.GetStringByKey("settings.about");
@@ -550,9 +548,6 @@ public partial class SettingsPage : ContentPage
         }
     }
 
-    private async void OnExportKeysClicked(object? sender, EventArgs e) =>
-        await ProfileShare.CopyKeysAsync(this, _auth).ConfigureAwait(true);
-
     private async void OnExportProfileClicked(object? sender, EventArgs e) =>
         await ProfileFileShare.ExportProfileAsync(this, _auth, _profileBackup, _logger).ConfigureAwait(true);
 
@@ -561,9 +556,6 @@ public partial class SettingsPage : ContentPage
 
     private async void OnOpenRoutingClicked(object? sender, EventArgs e) =>
         await Navigation.PushAsync(MauiProgram.Services.GetRequiredService<RoutingSettingsPage>()).ConfigureAwait(true);
-
-    private async void OnConnectionTestClicked(object? sender, EventArgs e) =>
-        await Navigation.PushAsync(MauiProgram.Services.GetRequiredService<LanScanPage>()).ConfigureAwait(true);
 
     private async void OnBlacklistClicked(object? sender, EventArgs e) =>
         await Navigation.PushAsync(MauiProgram.Services.GetRequiredService<BlacklistPage>()).ConfigureAwait(true);

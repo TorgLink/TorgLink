@@ -1806,11 +1806,37 @@ public partial class ChatDetailPage : ContentPage
         }
     }
 
-    private async void OnAddSidebarChatClicked(object? sender, EventArgs e)
+    private async void OnSidebarMenuClicked(object? sender, EventArgs e)
     {
-        var page = MauiProgram.Services.GetRequiredService<AddChatPage>();
-        await Navigation.PushModalAsync(new NavigationPage(page)).ConfigureAwait(true);
-        await RefreshSidebarAsync().ConfigureAwait(true);
+        var chats = LocalizationUtils.GetStringByKey("tab.chats");
+        var contacts = LocalizationUtils.GetStringByKey("tab.contacts");
+        var network = LocalizationUtils.GetStringByKey("tab.network");
+        var settings = LocalizationUtils.GetStringByKey("tab.settings");
+        var addChat = LocalizationUtils.GetStringByKey("network.add_chat");
+        var cancel = LocalizationUtils.GetStringByKey("cancel");
+        var choice = await DisplayActionSheet(string.Empty, cancel, destruction: null,
+                chats, contacts, network, settings, addChat)
+            .ConfigureAwait(true);
+        if (string.IsNullOrEmpty(choice) || choice == cancel)
+            return;
+        if (choice == addChat)
+        {
+            var page = MauiProgram.Services.GetRequiredService<AddChatPage>();
+            await Navigation.PushModalAsync(new NavigationPage(page)).ConfigureAwait(true);
+            await RefreshSidebarAsync().ConfigureAwait(true);
+            return;
+        }
+        if (Shell.Current is not AppShell shell)
+            return;
+        await Navigation.PopAsync().ConfigureAwait(true);
+        if (choice == chats)
+            shell.GoToTab(AppShell.TabKind.Chats);
+        else if (choice == contacts)
+            shell.GoToTab(AppShell.TabKind.Contacts);
+        else if (choice == network)
+            shell.GoToTab(AppShell.TabKind.Network);
+        else if (choice == settings)
+            shell.GoToTab(AppShell.TabKind.Settings);
     }
 
     private void OnSidebarChatRowLoaded(object? sender, EventArgs e)

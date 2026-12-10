@@ -4,18 +4,19 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="TorgLink.Maui.MyQrPage"
              Title="My QR">
-    <ScrollView>
-        <VerticalStackLayout Padding="20" Spacing="12">
-            <Button x:Name="BackButton" Clicked="OnBackClicked"
-                    HorizontalOptions="Start" BackgroundColor="Transparent" Padding="0" />
-            <Label x:Name="HintLabel" FontSize="12" TextColor="Gray" />
-            <Image x:Name="QrImage"
-                   HeightRequest="280"
-                   WidthRequest="280"
-                   Aspect="AspectFit"
-                   HorizontalOptions="Center"
-                   BackgroundColor="#F5F5F5" />
-            <Button x:Name="ShareButton" Clicked="OnShareQrClicked" HorizontalOptions="Center" />
-        </VerticalStackLayout>
-    </ScrollView>
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView Grid.Row="0">
+            <VerticalStackLayout Padding="20" Spacing="12">
+                <Label x:Name="HintLabel" FontSize="12" TextColor="Gray" />
+                <Image x:Name="QrImage"
+                       HeightRequest="280"
+                       WidthRequest="280"
+                       Aspect="AspectFit"
+                       HorizontalOptions="Center"
+                       BackgroundColor="#F5F5F5" />
+                <Button x:Name="ShareButton" Clicked="OnShareQrClicked" HorizontalOptions="Center" />
+            </VerticalStackLayout>
+        </ScrollView>
+        <Button x:Name="BackButton" Grid.Row="1" Clicked="OnBackClicked" Margin="16,8,16,16" />
+    </Grid>
 </ContentPage>

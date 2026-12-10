@@ -20,12 +20,7 @@ public sealed class MessengerServersPage : ContentPage
         Keyboard = Keyboard.Url
     };
 
-    private readonly Button _backButton = new()
-    {
-        BackgroundColor = Colors.Transparent,
-        Padding = 0,
-        HorizontalOptions = LayoutOptions.Start
-    };
+    private readonly Button _backButton = new() { HorizontalOptions = LayoutOptions.Fill };
     private readonly Button _addButton = new();
     private readonly Button _importButton = new();
     private readonly CollectionView _list = new() { SelectionMode = SelectionMode.None };
@@ -50,20 +45,19 @@ public sealed class MessengerServersPage : ContentPage
 
         var root = new Grid
         {
-            Padding = 16,
+            Padding = new Thickness(16, 16, 16, 0),
             RowSpacing = 10,
             RowDefinitions =
             {
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto)
             }
         };
-        root.Add(_backButton, 0, 0);
-        root.Add(_introLabel, 0, 1);
+        root.Add(_introLabel, 0, 0);
         root.Add(new VerticalStackLayout
         {
             Spacing = 8,
@@ -74,10 +68,12 @@ public sealed class MessengerServersPage : ContentPage
                 _addButton,
                 _importButton
             }
-        }, 0, 2);
-        root.Add(_status, 0, 3);
-        root.Add(_list, 0, 4);
-        root.Add(_activeHintLabel, 0, 5);
+        }, 0, 1);
+        root.Add(_status, 0, 2);
+        root.Add(_list, 0, 3);
+        root.Add(_activeHintLabel, 0, 4);
+        _backButton.Margin = new Thickness(0, 8, 0, 16);
+        root.Add(_backButton, 0, 5);
         Content = root;
         ApplyLocalizedUi();
     }

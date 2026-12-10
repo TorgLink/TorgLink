@@ -11,10 +11,10 @@
     <Grid x:Name="ChatRootGrid" ColumnDefinitions="320,*" ColumnSpacing="0">
         <Border x:Name="SidebarPane" Grid.Column="0" BackgroundColor="{DynamicResource ChatSidebarBackground}" StrokeThickness="0" Padding="8,12,8,0">
             <Grid RowDefinitions="Auto,*">
-                <Grid Padding="8,0,8,10" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <Button Grid.Column="1" Text="+" FontSize="22" WidthRequest="36" HeightRequest="36"
-                            CornerRadius="18" BackgroundColor="{DynamicResource Accent}" TextColor="White"
-                            Padding="0" Clicked="OnAddSidebarChatClicked" />
+                <Grid Padding="8,0,8,10" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Button x:Name="SidebarMenuButton" Text="&#x2630;" FontSize="20" WidthRequest="36" HeightRequest="36"
+                            BackgroundColor="Transparent" TextColor="{DynamicResource MidnightBlue}"
+                            Padding="0" Clicked="OnSidebarMenuClicked" />
                 </Grid>
 
                 <CollectionView x:Name="SidebarChats" Grid.Row="1" SelectionMode="None" Margin="0,4,0,0">

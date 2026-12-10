@@ -17,7 +17,7 @@
         <Tab x:Name="NetworkTab" Title="Network" Icon="tab_network.png">
             <ShellContent x:Name="NetworkHost" Title="Network" />
         </Tab>
-        <Tab x:Name="SettingsTab" Title="Settings">
+        <Tab x:Name="SettingsTab" Title="Settings" Icon="{x:Null}">
             <ShellContent x:Name="SettingsHost" Title="Settings" />
         </Tab>
     </TabBar>

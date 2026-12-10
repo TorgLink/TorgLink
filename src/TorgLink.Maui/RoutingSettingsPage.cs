@@ -28,12 +28,7 @@ public class RoutingSettingsPage : ContentPage
     private readonly P2pRoutingSettingsStore _store;
     private readonly Switch _suggestBluetoothPairing = new();
 
-    private readonly Button _backButton = new()
-    {
-        BackgroundColor = Colors.Transparent,
-        Padding = 0,
-        HorizontalOptions = LayoutOptions.Start
-    };
+    private readonly Button _backButton = new() { HorizontalOptions = LayoutOptions.Fill };
     private readonly Label _maxDepthLabel = new();
     private readonly Label _attemptsLabel = new();
     private readonly Label _delayLabel = new();
@@ -61,7 +56,7 @@ public class RoutingSettingsPage : ContentPage
             _linkTechnology.Items.Add(p.GetDisplayLabel());
         _saveButton.Command = new Command(async () => await SaveAsync());
         _backButton.Clicked += async (_, _) => await Navigation.PopAsync().ConfigureAwait(true);
-        Content = new ScrollView
+        var form = new ScrollView
         {
             Content = new VerticalStackLayout
             {
@@ -69,7 +64,6 @@ public class RoutingSettingsPage : ContentPage
                 Spacing = 12,
                 Children =
                 {
-                    _backButton,
                     _maxDepthLabel,
                     _maxHops,
                     _attemptsLabel,
@@ -94,6 +88,17 @@ public class RoutingSettingsPage : ContentPage
                 }
             }
         };
+        _backButton.Margin = new Thickness(16, 8, 16, 16);
+        Content = new Grid
+        {
+            RowDefinitions =
+            [
+                new RowDefinition(GridLength.Star),
+                new RowDefinition(GridLength.Auto)
+            ],
+            Children = { form, _backButton }
+        };
+        Grid.SetRow(_backButton, 1);
         ApplyLocalizedUi();
     }
 

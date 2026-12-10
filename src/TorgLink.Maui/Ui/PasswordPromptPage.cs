@@ -30,15 +30,15 @@ internal sealed class PasswordPromptPage : ContentPage
         errorLabel.SetDynamicResource(Label.TextColorProperty, "Danger");
         _errorLabel = errorLabel;
 
-        var cancelButton = new Button { Text = LocalizationUtils.GetStringByKey("cancel") };
-        cancelButton.SetDynamicResource(Button.TextColorProperty, "MidnightBlue");
-        cancelButton.BackgroundColor = Colors.Transparent;
-        cancelButton.Clicked += async (_, _) => await CloseAsync(null).ConfigureAwait(true);
-
         var okButton = new Button { Text = LocalizationUtils.GetStringByKey("ok") };
         okButton.SetDynamicResource(Button.BackgroundColorProperty, "Accent");
         okButton.SetDynamicResource(Button.TextColorProperty, "ButtonText");
         okButton.Clicked += async (_, _) => await ConfirmAsync().ConfigureAwait(true);
+
+        var backButton = new Button { Text = LocalizationUtils.GetStringByKey("common.back") };
+        backButton.SetDynamicResource(Button.BackgroundColorProperty, "Accent");
+        backButton.SetDynamicResource(Button.TextColorProperty, "ButtonText");
+        backButton.Clicked += async (_, _) => await CloseAsync(null).ConfigureAwait(true);
 
         if (confirmPlaceholder != null)
         {
@@ -46,17 +46,9 @@ internal sealed class PasswordPromptPage : ContentPage
             _confirmEntry.SetDynamicResource(Entry.TextColorProperty, "MidnightBlue");
         }
 
-        var buttons = new Grid
-        {
-            ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star)],
-            ColumnSpacing = 12,
-            Children = { cancelButton, okButton }
-        };
-        Grid.SetColumn(okButton, 1);
-
         var layout = new VerticalStackLayout
         {
-            Padding = new Thickness(24, 32),
+            Padding = new Thickness(24, 24),
             Spacing = 14
         };
         layout.Children.Add(messageLabel);
@@ -64,8 +56,20 @@ internal sealed class PasswordPromptPage : ContentPage
         if (_confirmEntry != null)
             layout.Children.Add(_confirmEntry);
         layout.Children.Add(_errorLabel);
-        layout.Children.Add(buttons);
-        Content = layout;
+        layout.Children.Add(okButton);
+
+        backButton.Margin = new Thickness(24, 8, 24, 16);
+        Content = new Grid
+        {
+            RowDefinitions =
+            [
+                new RowDefinition(GridLength.Star),
+                new RowDefinition(GridLength.Auto)
+            ],
+            Children = { layout, backButton }
+        };
+        Grid.SetRow(layout, 0);
+        Grid.SetRow(backButton, 1);
     }
 
     /// <summary>Single password entry. Null when the user cancels.</summary>

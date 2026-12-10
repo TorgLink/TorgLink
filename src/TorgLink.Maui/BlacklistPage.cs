@@ -12,11 +12,13 @@ public sealed class BlacklistPage : ContentPage
     private readonly PeerBlacklist _blacklist;
     private readonly ObservableCollection<PeerBlacklistEntity> _rows = [];
     private readonly CollectionView _list = new();
+    private readonly Button _backButton = new() { HorizontalOptions = LayoutOptions.Fill };
 
     public BlacklistPage(AuthService auth, PeerBlacklist blacklist)
     {
         _auth = auth;
         _blacklist = blacklist;
+        _backButton.Clicked += async (_, _) => await Navigation.PopAsync().ConfigureAwait(true);
         _list.ItemsSource = _rows;
         _list.EmptyView = new Label
         {
@@ -51,13 +53,26 @@ public sealed class BlacklistPage : ContentPage
             return grid;
         });
 
-        Content = _list;
+        Content = new Grid
+        {
+            Padding = new Thickness(16, 0),
+            RowDefinitions =
+            [
+                new RowDefinition(GridLength.Star),
+                new RowDefinition(GridLength.Auto)
+            ],
+            Children = { _list, _backButton }
+        };
+        Grid.SetRow(_list, 0);
+        Grid.SetRow(_backButton, 1);
+        _backButton.Margin = new Thickness(0, 8, 0, 16);
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         Title = LocalizationUtils.GetStringByKey("blacklist.title");
+        _backButton.Text = LocalizationUtils.GetStringByKey("common.back");
         if (_list.EmptyView is Label empty)
             empty.Text = LocalizationUtils.GetStringByKey("blacklist.empty");
         await ReloadAsync().ConfigureAwait(true);

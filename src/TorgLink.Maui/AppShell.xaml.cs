@@ -4,6 +4,14 @@ namespace TorgLink.Maui;
 
 public partial class AppShell : Shell
 {
+    public enum TabKind
+    {
+        Chats,
+        Contacts,
+        Network,
+        Settings
+    }
+
     public AppShell(ChatsPage chats, ContactsPage contacts, NetworkPage network, SettingsPage settings)
     {
         InitializeComponent();
@@ -56,6 +64,17 @@ public partial class AppShell : Shell
         // Fallback walk for platforms that flatten / wrap TabBar differently
         foreach (var item in Items)
             ApplyTitlesToItem(item, chats, contacts, network, settings);
+    }
+
+    public void GoToTab(TabKind tab)
+    {
+        CurrentItem = tab switch
+        {
+            TabKind.Contacts => ContactsTab,
+            TabKind.Network => NetworkTab,
+            TabKind.Settings => SettingsTab,
+            _ => ChatsTab
+        };
     }
 
     private static void SetPageTitle(object? content, string title)

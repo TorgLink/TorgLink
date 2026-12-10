@@ -34,7 +34,7 @@ public partial class AddChatPage : ContentPage
     private void ApplyLocalizedUi()
     {
         Title = LocalizationUtils.GetStringByKey("addchat.title");
-        CancelToolbar.Text = LocalizationUtils.GetStringByKey("common.back");
+        BackButton.Text = LocalizationUtils.GetStringByKey("common.back");
         NickLabel.Text = LocalizationUtils.GetStringByKey("addchat.nick");
         IdLabel.Text = LocalizationUtils.GetStringByKey("addchat.id");
         PubKeyLabel.Text = LocalizationUtils.GetStringByKey("addchat.pubkey");
@@ -48,7 +48,7 @@ public partial class AddChatPage : ContentPage
         SaveButton.Text = LocalizationUtils.GetStringByKey("save");
     }
 
-    private async void OnCancelClicked(object? sender, EventArgs e)
+    private async void OnBackClicked(object? sender, EventArgs e)
     {
         await Navigation.PopModalAsync().ConfigureAwait(true);
     }

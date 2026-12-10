@@ -84,7 +84,7 @@ public static class ThemeCatalog
         Color.FromArgb("#000000"),
         Color.FromArgb("#0E0E12"),
         Color.FromArgb("#1A1A22"),
-        Color.FromArgb("#E8EAF0"),
+        Colors.WhiteSmoke,
         Color.FromArgb("#6E7380"),
         Color.FromArgb("#1C1C24"),
         Color.FromArgb("#16161C"),

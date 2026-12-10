@@ -26,6 +26,7 @@ public class LogsPage : ContentPage
 
     private readonly ToolbarItem _copyItem = new() { Order = ToolbarItemOrder.Primary, Priority = 0 };
     private readonly ToolbarItem _refreshItem = new() { Order = ToolbarItemOrder.Primary, Priority = 1 };
+    private readonly Button _backButton = new() { HorizontalOptions = LayoutOptions.Fill };
 
     private IDispatcherTimer? _refreshTimer;
 
@@ -33,25 +34,31 @@ public class LogsPage : ContentPage
     {
         _copyItem.Command = new Command(async () => await CopyLogsAsync());
         _refreshItem.Command = new Command(RefreshLogs);
+        _backButton.Clicked += async (_, _) => await Navigation.PopAsync().ConfigureAwait(true);
         ToolbarItems.Add(_copyItem);
         ToolbarItems.Add(_refreshItem);
-        _logEditor.SetValue(Grid.RowProperty, 1);
         Content = new Grid
         {
             Padding = 12,
             RowDefinitions =
             [
+                new RowDefinition(GridLength.Star),
                 new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Star)
+                new RowDefinition(GridLength.Auto)
             ],
-            Children = { _pathLabel, _logEditor }
+            Children = { _logEditor, _pathLabel, _backButton }
         };
+        Grid.SetRow(_logEditor, 0);
+        Grid.SetRow(_pathLabel, 1);
+        Grid.SetRow(_backButton, 2);
+        _backButton.Margin = new Thickness(4, 8, 4, 4);
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
         Title = LocalizationUtils.GetStringByKey("logs.title");
+        _backButton.Text = LocalizationUtils.GetStringByKey("common.back");
         _copyItem.Text = LocalizationUtils.GetStringByKey("copy");
         _refreshItem.Text = LocalizationUtils.GetStringByKey("refresh");
         RefreshLogs();
