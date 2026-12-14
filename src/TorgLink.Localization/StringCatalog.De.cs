@@ -323,6 +323,8 @@ public static partial class StringCatalog
         ["safety.mesh_body"] = "Keine vertrauenswürdigen Server mehr; Wechsel in den Mesh-Modus.",
         ["safety.emergency"] = "Notfall-Trennung",
         ["safety.untrust_hint"] = "Server als nicht vertrauenswürdig markieren und wechseln",
+        ["chat.info"] = "Info",
+        ["chat.info_hint"] = "Schlüssel-Fingerprints und Kanal",
         ["chat.delete_hint"] = "Chat löschen",
         ["chat.path_auto"] = "Pfad: auto",
         ["chat.path_server"] = "Pfad: Server",

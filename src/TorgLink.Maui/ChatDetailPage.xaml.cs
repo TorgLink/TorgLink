@@ -195,6 +195,7 @@ public partial class ChatDetailPage : ContentPage
         _ = ApplyPeerAvatarBestEffortAsync(chat, chat.PeerNickname);
         SetControlHint(BlockPeerButton, LocalizationUtils.GetStringByKey("blacklist.add_hint"));
         SetControlHint(ClearChatButton, LocalizationUtils.GetStringByKey("chat.delete_hint"));
+        ApplyChatInfoButtonText();
         SetControlHint(EmergencyUntrustButton, LocalizationUtils.GetStringByKey("safety.untrust_hint"));
         SetControlHint(PathModeButton, LocalizationUtils.GetStringByKey("chat.path_hint"));
         SetControlHint(BotCommandsButton, LocalizationUtils.GetStringByKey("chat.commands"));
@@ -550,9 +551,44 @@ public partial class ChatDetailPage : ContentPage
         MainThread.BeginInvokeOnMainThread(RefreshPeerPresenceLabel);
     }
 
+    private string _chatInfoText = "";
+
     private void RefreshSafetyLabel(ChatEntity chat)
     {
-        SafetyNumberLabel.Text = PeerSafetyUi.ChatPanel(_auth, chat, _p2pSession);
+        _chatInfoText = PeerSafetyUi.ChatPanel(_auth, chat, _p2pSession);
+        if (ChatInfoOverlay.IsVisible)
+            ChatInfoBody.Text = _chatInfoText;
+    }
+
+    private void ApplyChatInfoButtonText()
+    {
+        var label = LocalizationUtils.GetStringByKey("chat.info");
+        ChatInfoTitle.Text = label;
+        ChatInfoCloseButton.Text = LocalizationUtils.GetStringByKey("close");
+        SetControlHint(ChatInfoButton, LocalizationUtils.GetStringByKey("chat.info_hint"));
+    }
+
+    private void OnChatInfoClicked(object? sender, EventArgs e)
+    {
+        ApplyChatInfoButtonText();
+        ChatInfoBody.Text = _chatInfoText;
+        ChatInfoOverlay.IsVisible = true;
+    }
+
+    private void OnChatInfoDismiss(object? sender, EventArgs e)
+    {
+        ChatInfoOverlay.IsVisible = false;
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (ChatInfoOverlay.IsVisible)
+        {
+            ChatInfoOverlay.IsVisible = false;
+            return true;
+        }
+
+        return base.OnBackButtonPressed();
     }
 
     private static void SetControlHint(View view, string text)

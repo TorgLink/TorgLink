@@ -341,6 +341,8 @@ public static partial class StringCatalog
         ["safety.mesh_body"] = "Больше нет доверенных серверов, переключаюсь в режим mesh.",
         ["safety.emergency"] = "Экстренное отключение",
         ["safety.untrust_hint"] = "Пометить сервер как недоверенный и переключиться",
+        ["chat.info"] = "Инфо",
+        ["chat.info_hint"] = "Отпечатки ключей и канал",
         ["chat.delete_hint"] = "Удалить чат",
         ["chat.path_auto"] = "Путь: авто",
         ["chat.path_server"] = "Путь: сервер",

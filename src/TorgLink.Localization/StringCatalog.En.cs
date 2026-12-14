@@ -341,6 +341,8 @@ public static partial class StringCatalog
         ["safety.mesh_body"] = "No trusted servers left; switching to mesh mode.",
         ["safety.emergency"] = "Emergency disconnect",
         ["safety.untrust_hint"] = "Mark the server as untrusted and switch",
+        ["chat.info"] = "Info",
+        ["chat.info_hint"] = "Key fingerprints and channel",
         ["chat.delete_hint"] = "Delete chat",
         ["chat.path_auto"] = "Path: auto",
         ["chat.path_server"] = "Path: server",

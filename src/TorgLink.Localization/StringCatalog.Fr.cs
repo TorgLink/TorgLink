@@ -323,6 +323,8 @@ public static partial class StringCatalog
         ["safety.mesh_body"] = "Plus aucun serveur de confiance ; bascule en mode mesh.",
         ["safety.emergency"] = "Déconnexion d’urgence",
         ["safety.untrust_hint"] = "Marquer le serveur comme non fiable et basculer",
+        ["chat.info"] = "Infos",
+        ["chat.info_hint"] = "Empreintes de clé et canal",
         ["chat.delete_hint"] = "Supprimer la discussion",
         ["chat.path_auto"] = "Voie : auto",
         ["chat.path_server"] = "Voie : serveur",
