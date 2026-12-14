@@ -1492,8 +1492,8 @@ public partial class ChatDetailPage : ContentPage
             await SyncTrafficQualityAsync().ConfigureAwait(true);
             _voice = new VoiceRecordingSession();
             await _voice.StartAsync(MediaEconomy.SpeechBitrate(_p2p)).ConfigureAwait(true);
-            VoiceButton.Text = "■";
-            VoiceButton.TextColor = Colors.Red;
+            VoiceButton.Text = "";
+            VoiceButton.ImageSource = "icon_stop.png";
             BeginVoiceRecordingIndicator();
         }
         catch (Exception ex)
@@ -1564,8 +1564,8 @@ public partial class ChatDetailPage : ContentPage
 
     private void ResetVoiceButton()
     {
-        VoiceButton.Text = "🎤";
-        VoiceButton.TextColor = TorgLinkTheme.Text;
+        VoiceButton.Text = "";
+        VoiceButton.ImageSource = "icon_mic.png";
     }
 
     private void BeginVoiceRecordingIndicator()
