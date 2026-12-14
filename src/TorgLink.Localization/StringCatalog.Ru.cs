@@ -186,7 +186,7 @@ public static partial class StringCatalog
         ["header.mesh_on"] = "Mesh подключён",
         ["header.mesh_off"] = "Mesh выключен",
         ["header.server_on"] = "Сервер",
-        ["header.server_wait"] = "Сервер…",
+        ["header.server_wait"] = "Ожидание сети...",
         ["header.server_fail"] = "Нет сервера",
         ["header.server_off"] = "Сервер выкл.",
         ["chat.delete"] = "Удалить",

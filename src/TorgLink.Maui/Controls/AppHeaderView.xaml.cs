@@ -9,6 +9,8 @@ public partial class AppHeaderView : ContentView
 {
     private static readonly Color ServerWaiting = Color.FromArgb("#E6B422");
     private int _serverStatusEpoch;
+    private UserP2pRuntime? _p2p;
+    private MessengerServerManager? _manager;
 
     public AppHeaderView()
     {
@@ -21,6 +23,7 @@ public partial class AppHeaderView : ContentView
         };
         SelfAvatarHost.GestureRecognizers.Add(openProfile);
         NickLabel.GestureRecognizers.Add(openProfile);
+        Unloaded += (_, _) => UnsubscribeLinkStatus();
     }
 
     public void Bind(UserEntity? user, UserP2pRuntime p2p)
@@ -45,6 +48,33 @@ public partial class AppHeaderView : ContentView
         MeshLabel.TextColor = meshOn ? TorgLinkTheme.Online : TorgLinkTheme.Muted;
         var btOn = p2p.Settings.EnableBluetoothTransport && p2p.LocalScan.IsBluetoothListening;
         BtIcon.Opacity = btOn ? 1 : 0.28;
+
+        SubscribeLinkStatus(p2p);
+        _ = RefreshServerStatusAsync(p2p);
+    }
+
+    private void SubscribeLinkStatus(UserP2pRuntime p2p)
+    {
+        UnsubscribeLinkStatus();
+        _p2p = p2p;
+        _manager = p2p.MessengerServers?.Manager;
+        if (_manager != null)
+            _manager.LinkStatusChanged += OnLinkStatusChanged;
+    }
+
+    private void UnsubscribeLinkStatus()
+    {
+        if (_manager != null)
+            _manager.LinkStatusChanged -= OnLinkStatusChanged;
+        _manager = null;
+        _p2p = null;
+    }
+
+    private void OnLinkStatusChanged(object? sender, EventArgs e)
+    {
+        var p2p = _p2p;
+        if (p2p == null)
+            return;
         _ = RefreshServerStatusAsync(p2p);
     }
 
@@ -118,4 +148,3 @@ public partial class AppHeaderView : ContentView
         }
     }
 }
-
