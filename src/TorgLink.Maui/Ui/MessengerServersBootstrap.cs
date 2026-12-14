@@ -10,11 +10,10 @@ namespace TorgLink.Maui;
 /// ShortP2P already prefers messenger servers in <c>DeliverOutgoingWireAsync</c> / long-poll inbox,
 /// but <see cref="UserP2pRuntime.EnsureStartedAsync"/> skips <c>MessengerServers.Start()</c>
 /// when LAN discovery fails — without Start(), receive never runs and send falls back to P2P.
+/// Network-inactive recovery runs inside <c>MessengerServerSyncService</c> ping loop (TRL-63).
 /// </summary>
 internal static class MessengerServersBootstrap
 {
-    private static int _serversRechecked;
-
     public static async Task EnsureRunningAsync(
         UserP2pRuntime p2p,
         ILogger? logger = null,
@@ -34,10 +33,6 @@ internal static class MessengerServersBootstrap
             logger?.LogWarning(ex, "MessengerServers.Start failed");
             return;
         }
-
-        // Once per process: restore active/trusted for saved servers (inactive after downtime).
-        if (Interlocked.CompareExchange(ref _serversRechecked, 1, 0) == 0)
-            await RecheckSavedServersAsync(sync.Manager, logger, cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -80,50 +75,5 @@ internal static class MessengerServersBootstrap
         {
             logger?.LogDebug(ex, "PublishChatRequest failed for {PeerId}", peerNetworkIdShort);
         }
-    }
-
-    private static async Task RecheckSavedServersAsync(
-        MessengerServerManager manager,
-        ILogger? logger,
-        CancellationToken cancellationToken)
-    {
-        IReadOnlyList<ShortP2P.Client.Data.MessengerServerEntity> servers;
-        try
-        {
-            servers = await manager.ListAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            logger?.LogDebug(ex, "List messenger servers for recheck failed");
-            return;
-        }
-
-        if (servers.Count == 0)
-            return;
-
-        logger?.LogInformation("Rechecking activity of {Count} messenger server(s)", servers.Count);
-
-        await Parallel.ForEachAsync(
-            servers,
-            new ParallelOptions
-            {
-                MaxDegreeOfParallelism = Math.Clamp(servers.Count, 1, 8),
-                CancellationToken = cancellationToken
-            },
-            async (server, ct) =>
-            {
-                try
-                {
-                    await manager.RecheckServerAsync(server.Id, ct).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    logger?.LogDebug(ex, "Recheck messenger server {BaseUrl} failed", server.BaseUrl);
-                }
-            }).ConfigureAwait(false);
     }
 }

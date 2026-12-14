@@ -133,6 +133,8 @@ public sealed class MessengerServersPage : ContentPage
             meta.Triggers.Add(LowRatingColorTrigger());
 
             var active = new Switch { VerticalOptions = LayoutOptions.Center };
+            // OneWay: VM → UI. Handler updates VM first so WinUI does not snap the thumb back
+            // to the old Active value before SetActiveAsync finishes.
             active.SetBinding(Switch.IsToggledProperty, new Binding(nameof(MessengerServerRowVm.Active),
                 BindingMode.OneWay));
             active.Toggled += OnActiveToggled;
@@ -376,14 +378,18 @@ public sealed class MessengerServersPage : ContentPage
     {
         if (_suppressActiveToggle)
             return;
-        if (sender is not BindableObject { BindingContext: MessengerServerRowVm row } sw)
+        if (sender is not Switch sw)
+            return;
+
+        // CollectionView on Windows may leave BindingContext on an ancestor, not on the Switch.
+        var row = FindRowVm(sw);
+        if (row == null)
             return;
 
         if (e.Value && !row.Trusted)
         {
             _suppressActiveToggle = true;
-            if (sw is Switch switchControl)
-                switchControl.IsToggled = false;
+            sw.IsToggled = false;
             _suppressActiveToggle = false;
             await DisplayAlertAsync(
                 LocalizationUtils.GetStringByKey("servers.untrusted_title"),
@@ -395,22 +401,37 @@ public sealed class MessengerServersPage : ContentPage
         if (row.Active == e.Value)
             return;
 
+        var previous = row.Active;
+        // Optimistic UI: keep the thumb on the value the user chose while we persist.
+        row.Active = e.Value;
+        row.RefreshMeta();
+
         try
         {
             await _manager.SetActiveAsync(row.Id, e.Value).ConfigureAwait(true);
             AppLog.SettingChanged($"MessengerServer.Active:{row.BaseUrl}", e.Value);
-            row.Active = e.Value;
-            row.RefreshMeta();
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "SetActive messenger server {Id}", row.Id);
             _suppressActiveToggle = true;
-            if (sw is Switch switchControl)
-                switchControl.IsToggled = !e.Value;
+            row.Active = previous;
+            row.RefreshMeta();
+            sw.IsToggled = previous;
             _suppressActiveToggle = false;
             await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
+    }
+
+    private static MessengerServerRowVm? FindRowVm(Element element)
+    {
+        for (Element? current = element; current != null; current = current.Parent)
+        {
+            if (current is BindableObject bindable && bindable.BindingContext is MessengerServerRowVm row)
+                return row;
+        }
+
+        return null;
     }
 
     private async void OnAskServersClicked(object? sender, EventArgs e)

@@ -155,7 +155,7 @@ internal static partial class StringCatalog
         ["header.mesh_on"] = "Mesh verbunden",
         ["header.mesh_off"] = "Mesh aus",
         ["header.server_on"] = "Server",
-        ["header.server_wait"] = "Server…",
+        ["header.server_wait"] = "Warte auf Netzwerk...",
         ["header.server_fail"] = "Kein Server",
         ["header.server_off"] = "Server aus",
         ["chat.delete"] = "Löschen",
