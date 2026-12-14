@@ -319,6 +319,8 @@ public static partial class StringCatalog
         ["safety.mesh_body"] = "已无受信任服务器，切换到 mesh 模式。",
         ["safety.emergency"] = "紧急断开",
         ["safety.untrust_hint"] = "将服务器标记为不可信并切换",
+        ["chat.info"] = "信息",
+        ["chat.info_hint"] = "密钥指纹和通道",
         ["chat.delete_hint"] = "删除聊天",
         ["chat.path_auto"] = "路径：自动",
         ["chat.path_server"] = "路径：服务器",

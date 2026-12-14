@@ -8,7 +8,8 @@
              Shell.TabBarIsVisible="False"
              BackgroundColor="{DynamicResource PageBackground}"
              SizeChanged="OnPageSizeChanged">
-    <Grid x:Name="ChatRootGrid" ColumnDefinitions="320,*" ColumnSpacing="0">
+   <Grid>
+   <Grid x:Name="ChatRootGrid" ColumnDefinitions="320,*" ColumnSpacing="0">
         <Border x:Name="SidebarPane" Grid.Column="0" BackgroundColor="{DynamicResource ChatSidebarBackground}" StrokeThickness="0" Padding="8,12,8,0">
             <Grid RowDefinitions="Auto,*">
                 <Grid Padding="8,0,8,10" ColumnDefinitions="Auto,*" ColumnSpacing="8">
@@ -64,8 +65,8 @@
         </Border>
 
         <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto">
-            <Grid RowDefinitions="Auto,Auto" BackgroundColor="{DynamicResource Surface}">
-                <Grid Padding="8,8,12,4" ColumnDefinitions="36,48,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+            <Grid BackgroundColor="{DynamicResource Surface}">
+                <Grid Padding="8,8,12,4" ColumnDefinitions="36,48,*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                     <Button Text="‹" FontSize="28" BackgroundColor="Transparent"
                             TextColor="{DynamicResource MidnightBlue}" Padding="0" Clicked="OnBackClicked" />
                     <Grid Grid.Column="1" WidthRequest="40" HeightRequest="40" x:Name="PeerAvatarHost">
@@ -98,18 +99,17 @@
                             VerticalOptions="Center" Clicked="OnPathModeClicked" />
                     <Button x:Name="BlockPeerButton" Grid.Column="5" Text="&#x1F6AB;" FontSize="18"
                             Padding="0" WidthRequest="40" HeightRequest="40"
-                            BackgroundColor="Transparent" VerticalOptions="Start"
+                            BackgroundColor="Transparent" VerticalOptions="Center"
                             Clicked="OnBlockPeerClicked" />
-                    <Button x:Name="ClearChatButton" Grid.Column="6" Text="&#x1F5D1;&#xFE0F;" FontSize="18"
+                    <ImageButton x:Name="ChatInfoButton" Grid.Column="6" Source="icon_info.png"
+                                 WidthRequest="40" HeightRequest="40" Padding="8"
+                                 BackgroundColor="Transparent" BorderWidth="0" Aspect="AspectFit"
+                                 VerticalOptions="Center" Clicked="OnChatInfoClicked" />
+                    <Button x:Name="ClearChatButton" Grid.Column="7" Text="&#x1F5D1;&#xFE0F;" FontSize="18"
                             Padding="0" WidthRequest="40" HeightRequest="40"
-                            BackgroundColor="Transparent" VerticalOptions="Start"
+                            BackgroundColor="Transparent" VerticalOptions="Center"
                             Clicked="OnClearChatClicked" />
-                </Grid>
-                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="12,0,8,8">
-                    <Label x:Name="SafetyNumberLabel" FontSize="11"
-                           TextColor="{DynamicResource MutedText}" HorizontalTextAlignment="End"
-                           LineBreakMode="WordWrap" VerticalOptions="Center" />
-                    <Button x:Name="EmergencyUntrustButton" Grid.Column="1" Text="&#x1F6A8;" FontSize="16"
+                    <Button x:Name="EmergencyUntrustButton" Grid.Column="8" Text="&#x1F6A8;" FontSize="16"
                             Padding="0" WidthRequest="40" HeightRequest="40"
                             BackgroundColor="Transparent" VerticalOptions="Center"
                             Clicked="OnEmergencyUntrustClicked" />
@@ -227,5 +227,31 @@
                 </Grid>
             </Grid>
         </Grid>
+    </Grid>
+
+    <Grid x:Name="ChatInfoOverlay" IsVisible="False" ZIndex="20">
+        <BoxView Color="#99000000">
+            <BoxView.GestureRecognizers>
+                <TapGestureRecognizer Tapped="OnChatInfoDismiss" />
+            </BoxView.GestureRecognizers>
+        </BoxView>
+        <Border HorizontalOptions="Center" VerticalOptions="Center"
+                WidthRequest="340" MaximumWidthRequest="360" Padding="16" Margin="24"
+                BackgroundColor="{DynamicResource Surface}" StrokeThickness="0"
+                StrokeShape="RoundRectangle 12">
+            <Border.Shadow>
+                <Shadow Brush="#80000000" Offset="0,4" Radius="12" Opacity="0.45" />
+            </Border.Shadow>
+            <VerticalStackLayout Spacing="12">
+                <Label x:Name="ChatInfoTitle" FontSize="16" FontAttributes="Bold"
+                       TextColor="{DynamicResource MidnightBlue}" />
+                <Label x:Name="ChatInfoBody" FontSize="14" LineBreakMode="WordWrap"
+                       TextColor="{DynamicResource MidnightBlue}" />
+                <Button x:Name="ChatInfoCloseButton" HorizontalOptions="End"
+                        Padding="16,8" Clicked="OnChatInfoDismiss"
+                        BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}" />
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
     </Grid>
 </ContentPage>
