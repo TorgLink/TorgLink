@@ -205,25 +205,25 @@ public class RoutingSettingsPage : ContentPage
     {
         if (!int.TryParse(_maxHops.Text, out var mh) || mh is < 1 or > 3)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("routing.err_depth"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("routing.err_depth"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
         if (!int.TryParse(_attempts.Text, out var at) || at < 1)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("routing.err_attempts"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("routing.err_attempts"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
         if (!int.TryParse(_delayMs.Text, out var dm) || dm < 0)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("routing.err_delay"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("routing.err_delay"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
         if (!int.TryParse(_searchTimeoutMs.Text, out var st) || st < 500)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("routing.err_timeout"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("routing.err_timeout"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 

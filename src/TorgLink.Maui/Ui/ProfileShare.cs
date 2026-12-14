@@ -31,7 +31,7 @@ internal static class ProfileShare
         var text = await Task.Run(() => MyTransportEndpointsText.Build(u, p2p.Settings, bt))
             .ConfigureAwait(true);
         await Clipboard.Default.SetTextAsync(text).ConfigureAwait(true);
-        await host.DisplayAlert(LocalizationUtils.GetStringByKey("copied"), LocalizationUtils.GetStringByKey("copied.addresses"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+        await host.DisplayAlertAsync(LocalizationUtils.GetStringByKey("copied"), LocalizationUtils.GetStringByKey("copied.addresses"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
     }
 
     public static async Task CopyKeysAsync(Page host, AuthService auth)
@@ -42,7 +42,7 @@ internal static class ProfileShare
         var pub = IdentityKeySerializer.SerializePublic(auth.GetCurrentPublicKey());
         var text = $"Network id: {u.NetworkIdShort}\nPublic key JSON:\n{pub}";
         await Clipboard.Default.SetTextAsync(text).ConfigureAwait(true);
-        await host.DisplayAlert(LocalizationUtils.GetStringByKey("copied"), LocalizationUtils.GetStringByKey("copied.keys"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+        await host.DisplayAlertAsync(LocalizationUtils.GetStringByKey("copied"), LocalizationUtils.GetStringByKey("copied.keys"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
     }
 }
 

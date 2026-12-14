@@ -25,7 +25,7 @@ internal static class BlacklistUi
 
         var label = string.IsNullOrWhiteSpace(nickname) ? id : nickname.Trim();
         var bodyKey = isBot ? "blacklist.add_body_bot" : "blacklist.add_body";
-        var ok = await host.DisplayAlert(
+        var ok = await host.DisplayAlertAsync(
             LocalizationUtils.GetStringByKey("blacklist.add_title"),
             LocalizationUtils.GetStringByKeyWithFormat(bodyKey, label),
             LocalizationUtils.GetStringByKey("blacklist.add"),

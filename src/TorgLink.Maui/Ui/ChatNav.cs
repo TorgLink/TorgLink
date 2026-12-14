@@ -48,7 +48,7 @@ internal static class ChatNav
             await blacklist.EnsureLoadedAsync(user.Id).ConfigureAwait(true);
             if (blacklist.IsBlocked(user.Id, peer.NetworkId.ToShortString()))
             {
-                await host.DisplayAlert(LocalizationUtils.GetStringByKey("blacklist.title"), LocalizationUtils.GetStringByKey("blacklist.blocked"), LocalizationUtils.GetStringByKey("ok"))
+                await host.DisplayAlertAsync(LocalizationUtils.GetStringByKey("blacklist.title"), LocalizationUtils.GetStringByKey("blacklist.blocked"), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 return;
             }
@@ -64,10 +64,10 @@ internal static class ChatNav
                     await OpenChatAsync(host, result.Chat.Id).ConfigureAwait(true);
                 break;
             case LanChatStartKind.WaitingForPeer:
-                await host.DisplayAlert(LocalizationUtils.GetStringByKey("network.title"), result.Message ?? "", LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+                await host.DisplayAlertAsync(LocalizationUtils.GetStringByKey("network.title"), result.Message ?? "", LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
                 break;
             case LanChatStartKind.Failed:
-                await host.DisplayAlert(LocalizationUtils.GetStringByKey("network.title"), result.Message ?? LocalizationUtils.GetStringByKey("network.error"), LocalizationUtils.GetStringByKey("ok"))
+                await host.DisplayAlertAsync(LocalizationUtils.GetStringByKey("network.title"), result.Message ?? LocalizationUtils.GetStringByKey("network.error"), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 break;
         }

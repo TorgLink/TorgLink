@@ -161,7 +161,7 @@ public partial class LanScanPage : ContentPage
         if (row?.Peer == null)
         {
             if (row != null)
-                await DisplayAlert(LocalizationUtils.GetStringByKey("lan.title"), row.DetailLine,
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("lan.title"), row.DetailLine,
                     LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
@@ -173,7 +173,7 @@ public partial class LanScanPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "LAN scan peer activation");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("lan.title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("lan.title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 }

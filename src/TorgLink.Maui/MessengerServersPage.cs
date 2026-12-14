@@ -244,7 +244,7 @@ public sealed class MessengerServersPage : ContentPage
         var url = _baseUrlEntry.Text?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(url))
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("servers.need_url"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("servers.need_url"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
@@ -261,7 +261,7 @@ public sealed class MessengerServersPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Add messenger server");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             _status.Text = ex.Message;
         }
         finally
@@ -277,7 +277,7 @@ public sealed class MessengerServersPage : ContentPage
 
         if (!MessengerServerQrService.TryBuildPayload(row.BaseUrl, out var payload, out var err))
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("servers.share_title"), err ?? LocalizationUtils.GetStringByKey("servers.share_fail"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("servers.share_title"), err ?? LocalizationUtils.GetStringByKey("servers.share_fail"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             return;
         }
@@ -290,7 +290,7 @@ public sealed class MessengerServersPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Share messenger server QR {Id}", row.Id);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("servers.share_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("servers.share_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 
@@ -308,7 +308,7 @@ public sealed class MessengerServersPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Pick messenger server QR file");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("servers.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("servers.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
@@ -327,14 +327,14 @@ public sealed class MessengerServersPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Read messenger server QR file");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("servers.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("servers.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
         if (!MessengerServerQrService.TryDecodeImage(bytes, out var payload, out var err))
         {
             _logger.LogWarning("Messenger server QR decode failed from file: {Error}", err);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("servers.import_title"), err ?? LocalizationUtils.GetStringByKey("servers.import_read_fail"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("servers.import_title"), err ?? LocalizationUtils.GetStringByKey("servers.import_read_fail"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             return;
         }
@@ -348,7 +348,7 @@ public sealed class MessengerServersPage : ContentPage
             if (existing != null)
             {
                 _status.Text = LocalizationUtils.GetStringByKeyWithFormat("servers.already_status", existing.BaseUrl);
-                await DisplayAlert(
+                await DisplayAlertAsync(
                     LocalizationUtils.GetStringByKey("servers.import_title"),
                     LocalizationUtils.GetStringByKeyWithFormat("servers.already_body", existing.BaseUrl),
                     LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
@@ -364,7 +364,7 @@ public sealed class MessengerServersPage : ContentPage
         {
             _logger.LogWarning(ex, "Import messenger server from QR");
             _status.Text = ex.Message;
-            await DisplayAlert(LocalizationUtils.GetStringByKey("servers.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("servers.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
         finally
         {
@@ -385,7 +385,7 @@ public sealed class MessengerServersPage : ContentPage
             if (sw is Switch switchControl)
                 switchControl.IsToggled = false;
             _suppressActiveToggle = false;
-            await DisplayAlert(
+            await DisplayAlertAsync(
                 LocalizationUtils.GetStringByKey("servers.untrusted_title"),
                 LocalizationUtils.GetStringByKey("servers.untrusted_body"),
                 LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
@@ -409,7 +409,7 @@ public sealed class MessengerServersPage : ContentPage
             if (sw is Switch switchControl)
                 switchControl.IsToggled = !e.Value;
             _suppressActiveToggle = false;
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 
@@ -437,7 +437,7 @@ public sealed class MessengerServersPage : ContentPage
         {
             _logger.LogWarning(ex, "AskServers from messenger server {Id}", row.Id);
             _status.Text = ex.Message;
-            await DisplayAlert(LocalizationUtils.GetStringByKey("servers.ask_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("servers.ask_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
         finally
         {
@@ -463,14 +463,14 @@ public sealed class MessengerServersPage : ContentPage
             {
                 case MessengerServerRecheckStatus.AvailableAndTrusted:
                     _status.Text = LocalizationUtils.GetStringByKeyWithFormat("servers.available_status", result.Server.BaseUrl);
-                    await DisplayAlert(
+                    await DisplayAlertAsync(
                         LocalizationUtils.GetStringByKey("servers.recheck_title"),
                         LocalizationUtils.GetStringByKey("servers.recheck_ok"),
                         LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
                     break;
                 case MessengerServerRecheckStatus.Unreachable:
                     _status.Text = LocalizationUtils.GetStringByKeyWithFormat("servers.unreachable_status", result.Server.BaseUrl);
-                    await DisplayAlert(
+                    await DisplayAlertAsync(
                         LocalizationUtils.GetStringByKey("servers.recheck_title"),
                         string.IsNullOrWhiteSpace(result.ErrorMessage)
                             ? LocalizationUtils.GetStringByKey("servers.recheck_unreachable")
@@ -479,7 +479,7 @@ public sealed class MessengerServersPage : ContentPage
                     break;
                 case MessengerServerRecheckStatus.FingerprintMismatch:
                     _status.Text = LocalizationUtils.GetStringByKeyWithFormat("servers.fp_status", result.Server.BaseUrl);
-                    await DisplayAlert(
+                    await DisplayAlertAsync(
                         LocalizationUtils.GetStringByKey("servers.recheck_title"),
                         LocalizationUtils.GetStringByKeyWithFormat("servers.recheck_fp", result.ExpectedFingerprint, result.ActualFingerprint),
                         LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
@@ -490,7 +490,7 @@ public sealed class MessengerServersPage : ContentPage
         {
             _logger.LogWarning(ex, "Recheck messenger server {Id}", row.Id);
             _status.Text = ex.Message;
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
         finally
         {
@@ -504,7 +504,7 @@ public sealed class MessengerServersPage : ContentPage
         if (sender is not BindableObject { BindingContext: MessengerServerRowVm row })
             return;
 
-        var ok = await DisplayAlert(
+        var ok = await DisplayAlertAsync(
             LocalizationUtils.GetStringByKey("servers.delete_title"),
             LocalizationUtils.GetStringByKeyWithFormat("servers.delete_body", row.BaseUrl),
             LocalizationUtils.GetStringByKey("servers.delete"),
@@ -521,7 +521,7 @@ public sealed class MessengerServersPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Delete messenger server {Id}", row.Id);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 

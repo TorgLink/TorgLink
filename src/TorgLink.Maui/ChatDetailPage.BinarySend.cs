@@ -52,7 +52,7 @@ public partial class ChatDetailPage
         MainThread.BeginInvokeOnMainThread(() => ShowDeliveryIssue(message));
 
     private Task UiAlertAsync(string title, string body) =>
-        MainThread.InvokeOnMainThreadAsync(() => DisplayAlert(title, body, LocalizationUtils.GetStringByKey("ok")));
+        MainThread.InvokeOnMainThreadAsync(() => DisplayAlertAsync(title, body, LocalizationUtils.GetStringByKey("ok")));
 
     private static async Task<IReadOnlyList<FileResult>> PickFilesAsync(PickOptions options)
     {
@@ -286,7 +286,7 @@ public partial class ChatDetailPage
 
             if (!MediaPicker.Default.IsCaptureSupported)
             {
-                await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_unsupported"), LocalizationUtils.GetStringByKey("ok"))
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_unsupported"), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 return;
             }
@@ -294,7 +294,7 @@ public partial class ChatDetailPage
             var cam = await Permissions.RequestAsync<Permissions.Camera>().ConfigureAwait(true);
             if (cam != PermissionStatus.Granted)
             {
-                await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_perm"), LocalizationUtils.GetStringByKey("ok"))
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_perm"), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 return;
             }
@@ -312,18 +312,18 @@ public partial class ChatDetailPage
         }
         catch (FeatureNotSupportedException)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_unsupported"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_unsupported"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         }
         catch (PermissionException)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_perm"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_perm"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         }
         catch (FileNotFoundException ex) when (IsAppxManifestMissing(ex))
         {
             _logger.LogWarning(ex, "Camera photo failed: AppxManifest missing");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_windows_manifest"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_windows_manifest"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         }
         catch (Exception ex)
@@ -378,7 +378,7 @@ public partial class ChatDetailPage
         {
             if (!MediaPicker.Default.IsCaptureSupported)
             {
-                await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_unsupported"), LocalizationUtils.GetStringByKey("ok"))
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_unsupported"), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 return;
             }
@@ -386,7 +386,7 @@ public partial class ChatDetailPage
             var cam = await Permissions.RequestAsync<Permissions.Camera>().ConfigureAwait(true);
             if (cam != PermissionStatus.Granted)
             {
-                await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_perm"), LocalizationUtils.GetStringByKey("ok"))
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_perm"), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 return;
             }
@@ -394,7 +394,7 @@ public partial class ChatDetailPage
             var mic = await Permissions.RequestAsync<Permissions.Microphone>().ConfigureAwait(true);
             if (mic != PermissionStatus.Granted)
             {
-                await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_mic_perm"), LocalizationUtils.GetStringByKey("ok"))
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_mic_perm"), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 return;
             }
@@ -412,18 +412,18 @@ public partial class ChatDetailPage
         }
         catch (FeatureNotSupportedException)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_unsupported"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_unsupported"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         }
         catch (PermissionException)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_perm"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_perm"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         }
         catch (FileNotFoundException ex) when (IsAppxManifestMissing(ex))
         {
             _logger.LogWarning(ex, "Camera video failed: AppxManifest missing");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_windows_manifest"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_windows_manifest"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         }
         catch (Exception ex)

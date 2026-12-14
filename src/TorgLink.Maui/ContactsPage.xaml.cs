@@ -115,7 +115,7 @@ public partial class ContactsPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Contacts scan");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("tab.contacts"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("tab.contacts"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
         finally
         {
@@ -345,7 +345,7 @@ public partial class ContactsPage : ContentPage
         }
         catch (Exception ex)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("tab.contacts"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("tab.contacts"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 }

@@ -317,7 +317,7 @@ public partial class SettingsPage : ContentPage
                 return;
             var warn = LanguageService.TranslationWarning(captured);
             if (!string.IsNullOrEmpty(warn))
-                _ = DisplayAlert(LanguageService.NativeName(captured), warn, LocalizationUtils.GetStringByKey("ok"));
+                _ = DisplayAlertAsync(LanguageService.NativeName(captured), warn, LocalizationUtils.GetStringByKey("ok"));
             LanguageService.Set(captured);
         };
         tile.GestureRecognizers.Add(tap);
@@ -443,7 +443,7 @@ public partial class SettingsPage : ContentPage
         // Show alert that app needs to restart
         MainThread.BeginInvokeOnMainThread(async () =>
         {
-            var result = await DisplayAlert(
+            var result = await DisplayAlertAsync(
                 LocalizationUtils.GetStringByKey("settings.database_change_title"),
                 LocalizationUtils.GetStringByKey("settings.database_change_message"),
                 LocalizationUtils.GetStringByKey("ok"),
@@ -564,7 +564,7 @@ public partial class SettingsPage : ContentPage
         await Navigation.PushAsync(MauiProgram.Services.GetRequiredService<LogsPage>()).ConfigureAwait(true);
 
     private async void OnAboutClicked(object? sender, EventArgs e) =>
-        await DisplayAlert("TorgLink", LocalizationUtils.GetStringByKey("settings.about_body"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+        await DisplayAlertAsync("TorgLink", LocalizationUtils.GetStringByKey("settings.about_body"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
 
     private async void OnLogoutClicked(object? sender, EventArgs e)
     {

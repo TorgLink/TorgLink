@@ -102,7 +102,7 @@ public class LogsPage : ContentPage
             return;
 
         await Clipboard.Default.SetTextAsync(_logEditor.Text).ConfigureAwait(true);
-        await DisplayAlert(LocalizationUtils.GetStringByKey("copied"), LocalizationUtils.GetStringByKey("logs.copied"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+        await DisplayAlertAsync(LocalizationUtils.GetStringByKey("copied"), LocalizationUtils.GetStringByKey("logs.copied"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
     }
 }
 

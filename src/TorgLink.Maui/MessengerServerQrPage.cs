@@ -78,7 +78,7 @@ public sealed class MessengerServerQrPage : ContentPage
         }
         catch (Exception ex)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("qr.title"), LocalizationUtils.GetStringByKeyWithFormat("qr.share_fail", ex.Message), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("qr.title"), LocalizationUtils.GetStringByKeyWithFormat("qr.share_fail", ex.Message), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         }
     }

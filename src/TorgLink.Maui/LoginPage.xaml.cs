@@ -47,7 +47,7 @@ public partial class LoginPage : ContentPage
         if (!ok)
         {
             _logger.LogWarning("Login failed for {Nickname}: {Reason}", nick, err);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("login.sign_in"), err ?? LocalizationUtils.GetStringByKey("login.failed"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("login.sign_in"), err ?? LocalizationUtils.GetStringByKey("login.failed"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             return;
         }
@@ -81,7 +81,7 @@ public partial class LoginPage : ContentPage
             var migration = await IdentityMigrationApplier.ApplyPendingAsync(_auth, chats, _logger)
                 .ConfigureAwait(true);
             if (migration != null)
-                await DisplayAlert(
+                await DisplayAlertAsync(
                     LocalizationUtils.GetStringByKey("ok"),
                     migration,
                     LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);

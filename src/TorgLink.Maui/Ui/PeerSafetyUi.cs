@@ -92,7 +92,7 @@ internal static class PeerSafetyUi
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Emergency untrust failed");
-            await page.DisplayAlert(LocalizationUtils.GetStringByKey("safety.emergency"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await page.DisplayAlertAsync(LocalizationUtils.GetStringByKey("safety.emergency"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 }

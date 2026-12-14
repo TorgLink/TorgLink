@@ -73,7 +73,7 @@ public partial class AddChatPage : ContentPage
         if (!PeerQrService.TryDecodeImage(bytes, out var payload, out var err))
         {
             _logger.LogWarning("QR decode failed from file: {Error}", err);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("qr.title"), err ?? LocalizationUtils.GetStringByKey("addchat.qr_fail"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("qr.title"), err ?? LocalizationUtils.GetStringByKey("addchat.qr_fail"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
@@ -100,7 +100,7 @@ public partial class AddChatPage : ContentPage
                 }
 
                 _logger.LogWarning("System QR scanner returned invalid payload: {Error}", errFromScanner);
-                await DisplayAlert(LocalizationUtils.GetStringByKey("qr.title"), errFromScanner ?? LocalizationUtils.GetStringByKey("addchat.qr_bad"), LocalizationUtils.GetStringByKey("ok"))
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("qr.title"), errFromScanner ?? LocalizationUtils.GetStringByKey("addchat.qr_bad"), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 return;
             }
@@ -116,7 +116,7 @@ public partial class AddChatPage : ContentPage
         {
             if (!MediaPicker.Default.IsCaptureSupported)
             {
-                await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("addchat.cam_unsupported"), LocalizationUtils.GetStringByKey("ok"))
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("addchat.cam_unsupported"), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 return;
             }
@@ -126,13 +126,13 @@ public partial class AddChatPage : ContentPage
         catch (PermissionException ex)
         {
             _logger.LogWarning(ex, "Camera permission denied");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("addchat.cam_perm"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("addchat.cam_perm"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Camera capture failed");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKeyWithFormat("addchat.cam_open", ex.Message), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKeyWithFormat("addchat.cam_open", ex.Message), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             return;
         }
@@ -149,7 +149,7 @@ public partial class AddChatPage : ContentPage
         if (!PeerQrService.TryDecodeImage(bytes, out var payload, out var err))
         {
             _logger.LogWarning("QR decode failed from camera photo: {Error}", err);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("qr.title"), err ?? LocalizationUtils.GetStringByKey("addchat.cam_photo"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("qr.title"), err ?? LocalizationUtils.GetStringByKey("addchat.cam_photo"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
@@ -166,7 +166,7 @@ public partial class AddChatPage : ContentPage
                 status = await Permissions.RequestAsync<Permissions.Camera>().ConfigureAwait(true);
             if (status == PermissionStatus.Granted)
                 return true;
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("addchat.cam_perm"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("addchat.cam_perm"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return false;
         }
         catch (FileNotFoundException ex) when (
@@ -174,14 +174,14 @@ public partial class AddChatPage : ContentPage
             ex.Message.Contains("AppxManifest.xml", StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogWarning(ex, "Camera permission failed: AppxManifest missing");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_windows_manifest"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("chat.camera_windows_manifest"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             return false;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Camera permission request failed");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("addchat.cam_perm_req"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.camera"), LocalizationUtils.GetStringByKey("addchat.cam_perm_req"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return false;
         }
     }
@@ -215,7 +215,7 @@ public partial class AddChatPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "QR auto-install failed");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("qr.title"), LocalizationUtils.GetStringByKeyWithFormat("addchat.auto_fail", ex.Message), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("qr.title"), LocalizationUtils.GetStringByKeyWithFormat("addchat.auto_fail", ex.Message), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         }
     }
@@ -225,7 +225,7 @@ public partial class AddChatPage : ContentPage
         var u = _auth.CurrentUser;
         if (u == null)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("addchat.not_logged"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("addchat.not_logged"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
@@ -235,13 +235,13 @@ public partial class AddChatPage : ContentPage
         var host = PeerHostEntry.Text?.Trim() ?? "";
         if (!int.TryParse(PeerPortEntry.Text, out var port))
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("addchat.bad_port"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("addchat.bad_port"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
         if (nick.Length == 0 || id.Length == 0 || pub.Length == 0 || host.Length == 0)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("addchat.fill_all"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("addchat.fill_all"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
@@ -252,7 +252,7 @@ public partial class AddChatPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Invalid public key when saving chat");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("addchat.bad_key"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("addchat.bad_key"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 

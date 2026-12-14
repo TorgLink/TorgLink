@@ -64,7 +64,7 @@ public partial class RegisterPage : ContentPage
         {
             var reason = DescribePasswordError(policyError!.Value);
             _logger.LogWarning("Registration failed for {Nickname}: {Reason}", nick, reason);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("register.header"), reason, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("register.header"), reason, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
@@ -72,14 +72,14 @@ public partial class RegisterPage : ContentPage
         if (!ok)
         {
             _logger.LogWarning("Registration failed for {Nickname}: {Reason}", nick, err);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("register.header"), LocalizeRegisterError(err), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("register.header"), LocalizeRegisterError(err), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             return;
         }
 
         var id = _auth.CurrentUser?.NetworkIdShort ?? "";
         AppLog.Ui.LogInformation("Registration success for {Nickname} id={Id}", nick, id);
-        await DisplayAlert(LocalizationUtils.GetStringByKey("register.created"), LocalizationUtils.GetStringByKeyWithFormat("register.network_id", id), LocalizationUtils.GetStringByKey("ok"))
+        await DisplayAlertAsync(LocalizationUtils.GetStringByKey("register.created"), LocalizationUtils.GetStringByKeyWithFormat("register.network_id", id), LocalizationUtils.GetStringByKey("ok"))
             .ConfigureAwait(true);
 
         Application.Current!.MainPage = MauiProgram.Services.GetRequiredService<AppShell>();

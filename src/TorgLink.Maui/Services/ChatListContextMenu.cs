@@ -236,7 +236,7 @@ internal static class ChatListContextMenu
             return;
 
         var chat = row.Chat;
-        var confirm = await deps.Host.DisplayAlert(
+        var confirm = await deps.Host.DisplayAlertAsync(
             LocalizationUtils.GetStringByKey("chats.delete_title"),
             LocalizationUtils.GetStringByKeyWithFormat("chats.delete_body", chat.PeerNickname),
             LocalizationUtils.GetStringByKey("delete"),

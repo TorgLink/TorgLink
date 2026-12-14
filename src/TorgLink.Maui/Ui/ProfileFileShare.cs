@@ -30,7 +30,7 @@ internal static class ProfileFileShare
         if (saved)
         {
             AppLog.Ui.LogInformation("Profile exported to {FileName}", name);
-            await host.DisplayAlert(LocalizationUtils.GetStringByKey("profilex.export_title"), LocalizationUtils.GetStringByKey("profilex.exported"), LocalizationUtils.GetStringByKey("ok"))
+            await host.DisplayAlertAsync(LocalizationUtils.GetStringByKey("profilex.export_title"), LocalizationUtils.GetStringByKey("profilex.exported"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         }
     }
@@ -51,7 +51,7 @@ internal static class ProfileFileShare
         var temp = Path.Combine(FileSystem.CacheDirectory, name);
         await File.WriteAllBytesAsync(temp, bytes).ConfigureAwait(true);
 
-        await host.DisplayAlert(
+        await host.DisplayAlertAsync(
                 LocalizationUtils.GetStringByKey("profilex.share_title"),
                 LocalizationUtils.GetStringByKey("profilex.share_channel_warn"),
                 LocalizationUtils.GetStringByKey("ok"))
@@ -69,7 +69,7 @@ internal static class ProfileFileShare
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Share profile failed");
-            await host.DisplayAlert(
+            await host.DisplayAlertAsync(
                     LocalizationUtils.GetStringByKey("profilex.share_title"),
                     LocalizationUtils.GetStringByKeyWithFormat("profilex.share_fail", ex.Message),
                     LocalizationUtils.GetStringByKey("ok"))
@@ -103,7 +103,7 @@ internal static class ProfileFileShare
             if (!ok || fileBytes == null)
             {
                 logger.LogWarning("Profile export failed: {Error}", err);
-                await host.DisplayAlert(title, LocalizeError(err), LocalizationUtils.GetStringByKey("ok"))
+                await host.DisplayAlertAsync(title, LocalizeError(err), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 return null;
             }
@@ -114,7 +114,7 @@ internal static class ProfileFileShare
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Profile export failed");
-            await host.DisplayAlert(title, ex.Message, LocalizationUtils.GetStringByKey("ok"))
+            await host.DisplayAlertAsync(title, ex.Message, LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             return null;
         }
@@ -139,7 +139,7 @@ internal static class ProfileFileShare
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Pick .tlp profile file");
-            await host.DisplayAlert(LocalizationUtils.GetStringByKey("profilex.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok"))
+            await host.DisplayAlertAsync(LocalizationUtils.GetStringByKey("profilex.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             return false;
         }
@@ -159,7 +159,7 @@ internal static class ProfileFileShare
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Read .tlp profile file");
-            await host.DisplayAlert(LocalizationUtils.GetStringByKey("profilex.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok"))
+            await host.DisplayAlertAsync(LocalizationUtils.GetStringByKey("profilex.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             return false;
         }
@@ -177,7 +177,7 @@ internal static class ProfileFileShare
             if (!result.Ok || user == null)
             {
                 logger.LogWarning("Profile import failed: {Error}", result.Error);
-                await host.DisplayAlert(LocalizationUtils.GetStringByKey("profilex.import_title"), LocalizeError(result.Error), LocalizationUtils.GetStringByKey("ok"))
+                await host.DisplayAlertAsync(LocalizationUtils.GetStringByKey("profilex.import_title"), LocalizeError(result.Error), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
                 return false;
             }
@@ -195,7 +195,7 @@ internal static class ProfileFileShare
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Profile import failed");
-            await host.DisplayAlert(LocalizationUtils.GetStringByKey("profilex.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok"))
+            await host.DisplayAlertAsync(LocalizationUtils.GetStringByKey("profilex.import_title"), ex.Message, LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             return false;
         }

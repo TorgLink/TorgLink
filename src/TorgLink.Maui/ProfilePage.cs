@@ -225,7 +225,7 @@ public sealed class ProfilePage : ContentPage
             {
                 var sizeKb = Math.Max(1, (prepared.SizeAfterCrop + 1023) / 1024);
                 var limitKb = PeerProfileLimits.MaxAvatarBytes / 1024;
-                var compress = await DisplayAlert(
+                var compress = await DisplayAlertAsync(
                     LocalizationUtils.GetStringByKey("profile.compress_title"),
                     LocalizationUtils.GetStringByKeyWithFormat("profile.compress_body", sizeKb, limitKb),
                     LocalizationUtils.GetStringByKey("profile.compress_yes"),

@@ -48,7 +48,7 @@ public sealed class ImagePreviewPage : ContentPage
         }
         catch (Exception ex)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("save"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("save"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 

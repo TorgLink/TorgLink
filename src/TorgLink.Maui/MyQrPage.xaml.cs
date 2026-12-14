@@ -64,7 +64,7 @@ public partial class MyQrPage : ContentPage
     {
         if (_currentQrPng == null || _currentQrPng.Length == 0)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("qr.title"), LocalizationUtils.GetStringByKey("qr.not_ready"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("qr.title"), LocalizationUtils.GetStringByKey("qr.not_ready"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
@@ -82,7 +82,7 @@ public partial class MyQrPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Share QR failed");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("qr.title"), LocalizationUtils.GetStringByKeyWithFormat("qr.share_fail", ex.Message), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("qr.title"), LocalizationUtils.GetStringByKeyWithFormat("qr.share_fail", ex.Message), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         }
     }

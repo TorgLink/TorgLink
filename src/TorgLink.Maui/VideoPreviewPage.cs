@@ -89,7 +89,7 @@ public sealed class VideoPreviewPage : ContentPage
         }
         catch (Exception ex)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.video"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.video"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 
@@ -101,7 +101,7 @@ public sealed class VideoPreviewPage : ContentPage
         }
         catch (Exception ex)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("save"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("save"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 

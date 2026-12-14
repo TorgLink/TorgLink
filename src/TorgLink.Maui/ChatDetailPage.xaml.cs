@@ -144,7 +144,7 @@ public partial class ChatDetailPage : ContentPage
             _logger.LogError(ex, "ChatDetailPage appear failed for chat {ChatId}", ChatId);
             try
             {
-                await DisplayAlert(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             }
             catch
             {
@@ -175,7 +175,7 @@ public partial class ChatDetailPage : ContentPage
     {
         if (chat == null)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("chat.not_found"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("chat.not_found"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             await Navigation.PopAsync().ConfigureAwait(true);
             return;
         }
@@ -373,7 +373,7 @@ public partial class ChatDetailPage : ContentPage
                 return;
             await MainThread.InvokeOnMainThreadAsync(async () =>
             {
-                await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKeyWithFormat("chat.udp_fail", ex.Message), LocalizationUtils.GetStringByKey("ok"))
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKeyWithFormat("chat.udp_fail", ex.Message), LocalizationUtils.GetStringByKey("ok"))
                     .ConfigureAwait(true);
             }).ConfigureAwait(false);
         }
@@ -606,7 +606,7 @@ public partial class ChatDetailPage : ContentPage
         var sync = _p2p.MessengerServers;
         if (sync == null)
         {
-            await DisplayAlert(
+            await DisplayAlertAsync(
                 LocalizationUtils.GetStringByKey("chat.commands_title"),
                 LocalizationUtils.GetStringByKey("chat.commands_fail"),
                 LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
@@ -620,7 +620,7 @@ public partial class ChatDetailPage : ContentPage
             var body = commands.Count == 0
                 ? LocalizationUtils.GetStringByKey("chat.commands_empty")
                 : BotCommandText.FormatList(commands);
-            await DisplayAlert(
+            await DisplayAlertAsync(
                 LocalizationUtils.GetStringByKey("chat.commands_title"),
                 body,
                 LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
@@ -628,7 +628,7 @@ public partial class ChatDetailPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Bot commands failed for chat {ChatId}", _chat.Id);
-            await DisplayAlert(
+            await DisplayAlertAsync(
                 LocalizationUtils.GetStringByKey("chat.commands_title"),
                 LocalizationUtils.GetStringByKey("chat.commands_fail"),
                 LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
@@ -651,7 +651,7 @@ public partial class ChatDetailPage : ContentPage
                 RefreshSafetyLabel(fresh);
             }
 
-            await DisplayAlert(
+            await DisplayAlertAsync(
                 LocalizationUtils.GetStringByKey("safety.key_change_title"),
                 LocalizationUtils.GetStringByKeyWithFormat("safety.key_change_body", e.PeerNickname, e.PreviousSafetyNumber, e.NewSafetyNumber),
                 LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
@@ -664,7 +664,7 @@ public partial class ChatDetailPage : ContentPage
             return;
         MainThread.BeginInvokeOnMainThread(async () =>
         {
-            var accept = await DisplayAlert(
+            var accept = await DisplayAlertAsync(
                 LocalizationUtils.GetStringByKey("safety.key_change_title"),
                 PeerSafetyDisplay.FormatKeyChangeProposal(e),
                 LocalizationUtils.GetStringByKey("ok"),
@@ -682,7 +682,7 @@ public partial class ChatDetailPage : ContentPage
             return;
         MainThread.BeginInvokeOnMainThread(async () =>
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("safety.mesh_title"), LocalizationUtils.GetStringByKey("safety.mesh_body"), LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("safety.mesh_title"), LocalizationUtils.GetStringByKey("safety.mesh_body"), LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
         });
     }
@@ -775,6 +775,7 @@ public partial class ChatDetailPage : ContentPage
                 var missing = newest.Where(m => !known.Contains(m.Id)).ToList();
                 if (missing.Count == 0)
                     return;
+                
                 CaptureDurationsAndReleasePayloadBlobs(missing);
                 foreach (var row in missing.OrderByDescending(m => m.SentUtcTicks).ThenByDescending(m => m.Id))
                     _loadedRows.Insert(0, row);
@@ -868,12 +869,14 @@ public partial class ChatDetailPage : ContentPage
                 _loadedRows.Clear();
                 _loadedRows.AddRange(pageDesc);
                 var chronological = pageDesc.Reverse().ToList();
+                
                 SyncMessageItems(chronological);
-                if (_stickToBottom)
-                {
-                    SetScrollToLatestVisible(false);
-                    ScrollMessagesToEnd();
-                }
+
+                if (!_stickToBottom) 
+                    return;
+                
+                SetScrollToLatestVisible(false);
+                ScrollMessagesToEnd();
             }
 
             if (MainThread.IsMainThread)
@@ -944,7 +947,8 @@ public partial class ChatDetailPage : ContentPage
         // (item-reference ScrollTo frequently stops one row short on WinUI).
         var epoch = Interlocked.Increment(ref _scrollToEndEpoch);
         _ignoreScrollForStick = true;
-        Dispatcher.Dispatch(async () =>
+        
+        Dispatcher.Dispatch(async void () =>
         {
             try
             {
@@ -1001,11 +1005,12 @@ public partial class ChatDetailPage : ContentPage
         if (ScrollToLatestButton.IsVisible == visible)
             return;
         ScrollToLatestButton.IsVisible = visible;
-        if (visible)
-        {
-            ScrollToLatestButton.BackgroundColor = TorgLinkTheme.OutgoingBubble;
-            ScrollToLatestLabel.Text = LocalizationUtils.GetStringByKey("chat.scroll_new");
-        }
+
+        if (!visible) 
+            return;
+        
+        ScrollToLatestButton.BackgroundColor = TorgLinkTheme.OutgoingBubble;
+        ScrollToLatestLabel.Text = LocalizationUtils.GetStringByKey("chat.scroll_new");
     }
 
     private void OnScrollToLatestClicked(object? sender, EventArgs e)
@@ -1119,49 +1124,48 @@ public partial class ChatDetailPage : ContentPage
         var (glyph, gColor, show) = DeliveryUiFor(ds, m.Outgoing);
         var bubble = m.Outgoing ? TorgLinkTheme.OutgoingBubble : Color.FromArgb("#009999");
 
-        if (m.PayloadKind == (int)ChatPayloadKind.File)
-            return AttachmentPlaceholder(m, isTransferOffer: false, ds, color, show, glyph, gColor, bubble, ts);
-
-        if (m.PayloadKind == (int)ChatPayloadKind.Image)
-            return AttachmentPlaceholder(m, isTransferOffer: false, ds, color, show, glyph, gColor, bubble, ts);
-
-        if (m.PayloadKind == (int)ChatPayloadKind.TransferOffer)
+        switch (m.PayloadKind)
         {
-            var state = (ChatTransferState)m.TransferState;
-            var localReady = m.Outgoing || state == ChatTransferState.Received;
-            if (localReady)
+            case (int)ChatPayloadKind.File or (int)ChatPayloadKind.Image:
                 return AttachmentPlaceholder(m, isTransferOffer: false, ds, color, show, glyph, gColor, bubble, ts);
-
-            var stateText = state switch
+            case (int)ChatPayloadKind.TransferOffer:
             {
-                ChatTransferState.Transferring => LocalizationUtils.GetStringByKey("chat.state.loading"),
-                ChatTransferState.Failed => LocalizationUtils.GetStringByKey("chat.state.failed"),
-                _ => LocalizationUtils.GetStringByKey("chat.state.tap_download")
-            };
-            return AttachmentPlaceholder(m, isTransferOffer: true, ds, color, show, glyph, gColor, bubble, ts, stateText);
-        }
+                var state = (ChatTransferState)m.TransferState;
+                var localReady = m.Outgoing || state == ChatTransferState.Received;
+                if (localReady)
+                    return AttachmentPlaceholder(m, isTransferOffer: false, ds, color, show, glyph, gColor, bubble, ts);
 
-        return new MessageRowVm
-        {
-            CaptionLine = "",
-            TextBody = m.Text,
-            ShowTextBody = true,
-            IsImage = false,
-            IsFile = false,
-            IsTransferOffer = false,
-            IsVoice = false,
-            VoiceReady = false,
-            MessageId = m.Id,
-            MessageColor = color,
-            ShowDelivery = show,
-            DeliveryGlyph = glyph,
-            DeliveryGlyphColor = gColor,
-            Outgoing = m.Outgoing,
-            BubbleColumn = m.Outgoing ? 0 : 2,
-            DeliveryStatus = ds,
-            BubbleColor = bubble,
-            TimeLabel = ts
-        };
+                var stateText = state switch
+                {
+                    ChatTransferState.Transferring => LocalizationUtils.GetStringByKey("chat.state.loading"),
+                    ChatTransferState.Failed => LocalizationUtils.GetStringByKey("chat.state.failed"),
+                    _ => LocalizationUtils.GetStringByKey("chat.state.tap_download")
+                };
+                return AttachmentPlaceholder(m, isTransferOffer: true, ds, color, show, glyph, gColor, bubble, ts, stateText);
+            }
+            default:
+                return new MessageRowVm
+                {
+                    CaptionLine = "",
+                    TextBody = m.Text,
+                    ShowTextBody = true,
+                    IsImage = false,
+                    IsFile = false,
+                    IsTransferOffer = false,
+                    IsVoice = false,
+                    VoiceReady = false,
+                    MessageId = m.Id,
+                    MessageColor = color,
+                    ShowDelivery = show,
+                    DeliveryGlyph = glyph,
+                    DeliveryGlyphColor = gColor,
+                    Outgoing = m.Outgoing,
+                    BubbleColumn = m.Outgoing ? 0 : 2,
+                    DeliveryStatus = ds,
+                    BubbleColor = bubble,
+                    TimeLabel = ts
+                };
+        }
     }
 
     private MessageRowVm AttachmentPlaceholder(
@@ -1250,9 +1254,8 @@ public partial class ChatDetailPage : ContentPage
             return true;
         if ((ChatTransferState)m.TransferState == ChatTransferState.Received)
             return true;
-        if (!isTransferOffer && m.PayloadKind is (int)ChatPayloadKind.File or (int)ChatPayloadKind.Image)
-            return true;
-        return false;
+        
+        return !isTransferOffer && m.PayloadKind is (int)ChatPayloadKind.File or (int)ChatPayloadKind.Image;
     }
 
     private static int AttachmentSizeBytes(ChatMessageEntity m) =>
@@ -1274,6 +1277,7 @@ public partial class ChatDetailPage : ContentPage
             return null;
         var label = MediaDuration.Format(duration.Value);
         _attachmentDurationLabels[m.Id] = label;
+        
         return label;
     }
 
@@ -1285,20 +1289,19 @@ public partial class ChatDetailPage : ContentPage
             return m.Text;
         if (IsImageAttachment(m))
             return "image.jpg";
-        if (IsVideoAttachment(m))
-            return "video.mp4";
-        return "file";
+        
+        return IsVideoAttachment(m) ? "video.mp4" : "file";
     }
 
     private static string AttachmentKindCaption(ChatMessageEntity m)
     {
         if (IsVoiceAttachment(m))
             return LocalizationUtils.GetStringByKey("chat.caption.voice");
-        if (IsImageAttachment(m))
-            return LocalizationUtils.GetStringByKey("chat.caption.image");
-        if (IsVideoAttachment(m))
-            return LocalizationUtils.GetStringByKey("chat.caption.video");
-        return LocalizationUtils.GetStringByKey("chat.caption.file");
+        
+        return IsImageAttachment(m)
+            ? LocalizationUtils.GetStringByKey("chat.caption.image")
+            : LocalizationUtils.GetStringByKey(IsVideoAttachment(m) 
+                ? "chat.caption.video" : "chat.caption.file");
     }
 
     private static bool IsVoiceAttachment(ChatMessageEntity m) =>
@@ -1346,14 +1349,14 @@ public partial class ChatDetailPage : ContentPage
         }
 
         // User moved away from the bottom (mouse / touch / scrollbar).
-        if (Math.Abs(e.VerticalDelta) > 0.5)
-        {
-            if (_stickToBottom)
-            {
-                _stickToBottom = false;
-                ApplyItemsUpdatingScrollMode();
-            }
-        }
+        if (!(Math.Abs(e.VerticalDelta) > 0.5)) 
+            return;
+
+        if (!_stickToBottom) 
+            return;
+        
+        _stickToBottom = false;
+        ApplyItemsUpdatingScrollMode();
     }
 
     private async void OnMessagesRemainingItemsThresholdReached(object? sender, EventArgs e)
@@ -1364,83 +1367,99 @@ public partial class ChatDetailPage : ContentPage
 
     private async void OnSendClicked(object? sender, EventArgs e)
     {
-        var text = MessageEntry.Text?.Trim() ?? "";
-        if (text.Length == 0)
-            return;
-
-        var user = _auth.CurrentUser;
-        var chat = _chat;
-        if (user == null || chat == null)
-            return;
-
-        var session = EnsureP2pSessionAttached(user, chat);
-        if (session == null)
-        {
-            ShowDeliveryIssue(LocalizationUtils.GetStringByKey("error"));
-            return;
-        }
-
-        if (session.IsMeshtasticPathActive && text.Length > ChatP2PSession.MaxMeshtasticMessageChars)
-        {
-            var warn = string.Format(
-                LocalizationUtils.GetStringByKey("chat.text_meshtastic_too_long"),
-                ChatP2PSession.MaxMeshtasticMessageChars);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.send"), warn, LocalizationUtils.GetStringByKey("ok"))
-                .ConfigureAwait(true);
-            ShowDeliveryIssue(warn);
-            return;
-        }
-
-        ClearDeliveryIssue();
-        _stickToBottom = true;
-        SetScrollToLatestVisible(false);
-
         try
         {
-            // Queues to SQLite + outbound worker; must not wait for handshake.
-            await session.SendTextAsync(text).ConfigureAwait(true);
-            // Clear only after persist — premature clear + dropped AppendLatest looked like "send ate text".
-            MessageEntry.Text = string.Empty;
+            var text = MessageEntry.Text?.Trim() ?? "";
+            if (text.Length == 0)
+                return;
+
+            var user = _auth.CurrentUser;
+            var chat = _chat;
+            if (user == null || chat == null)
+                return;
+
+            var session = EnsureP2pSessionAttached(user, chat);
+            if (session == null)
+            {
+                ShowDeliveryIssue(LocalizationUtils.GetStringByKey("error"));
+                return;
+            }
+
+            if (session.IsMeshtasticPathActive && text.Length > ChatP2PSession.MaxMeshtasticMessageChars)
+            {
+                var warn = string.Format(
+                    LocalizationUtils.GetStringByKey("chat.text_meshtastic_too_long"),
+                    ChatP2PSession.MaxMeshtasticMessageChars);
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.send"), warn, LocalizationUtils.GetStringByKey("ok"))
+                    .ConfigureAwait(true);
+                ShowDeliveryIssue(warn);
+                return;
+            }
+
             ClearDeliveryIssue();
-        }
-        catch (OutboundMessageQueuedException ex)
-        {
-            _logger.LogInformation(ex, "Message queued until peer is on LAN");
-            MessageEntry.Text = string.Empty;
-            ShowDeliveryIssue(ex.Message);
+            _stickToBottom = true;
+            SetScrollToLatestVisible(false);
+
+            try
+            {
+                // Queues to SQLite + outbound worker; must not wait for handshake.
+                await session.SendTextAsync(text).ConfigureAwait(true);
+                // Clear only after persist — premature clear + dropped AppendLatest looked like "send ate text".
+                MessageEntry.Text = string.Empty;
+                ClearDeliveryIssue();
+            }
+            catch (OutboundMessageQueuedException ex)
+            {
+                _logger.LogInformation(ex, "Message queued until peer is on LAN");
+                MessageEntry.Text = string.Empty;
+                ShowDeliveryIssue(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Send message failed");
+                ShowDeliveryIssue(ex.Message);
+            }
+            finally
+            {
+                // Full reload is safer than AppendLatest (which no-ops while _isLoadingRows).
+                await ReloadMessagesAsync().ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Send message failed");
+            _logger.LogWarning(ex, "Send message common error!");
             ShowDeliveryIssue(ex.Message);
-        }
-        finally
-        {
-            // Full reload is safer than AppendLatest (which no-ops while _isLoadingRows).
-            await ReloadMessagesAsync().ConfigureAwait(true);
         }
     }
 
     private async void OnVoiceClicked(object? sender, EventArgs e)
     {
-        var user = _auth.CurrentUser;
-        var chat = _chat;
-        if (user == null || chat == null)
-            return;
-
-        if (EnsureP2pSessionAttached(user, chat) == null)
+        try
         {
-            ShowDeliveryIssue(LocalizationUtils.GetStringByKey("error"));
-            return;
-        }
+            var user = _auth.CurrentUser;
+            var chat = _chat;
+            if (user == null || chat == null)
+                return;
 
-        if (_voice is { IsRecording: true })
+            if (EnsureP2pSessionAttached(user, chat) == null)
+            {
+                ShowDeliveryIssue(LocalizationUtils.GetStringByKey("error"));
+                return;
+            }
+
+            if (_voice is { IsRecording: true })
+            {
+                await StopVoiceRecordingAndSendAsync().ConfigureAwait(true);
+                return;
+            }
+
+            await StartVoiceRecordingAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
         {
-            await StopVoiceRecordingAndSendAsync().ConfigureAwait(true);
-            return;
+            _logger.LogWarning(ex, "Voice message common error!");
+            ShowDeliveryIssue(ex.Message);
         }
-
-        await StartVoiceRecordingAsync().ConfigureAwait(true);
     }
 
     private async Task SyncTrafficQualityAsync()
@@ -1455,7 +1474,7 @@ public partial class ChatDetailPage : ContentPage
         if (_p2pSession?.IsMeshtasticPathActive == true)
         {
             var msg = LocalizationUtils.GetStringByKey("chat.binary_meshtastic_forbidden");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.voice"), msg, LocalizationUtils.GetStringByKey("ok"))
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.voice"), msg, LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
             ShowDeliveryIssue(msg);
             return;
@@ -1585,33 +1604,41 @@ public partial class ChatDetailPage : ContentPage
 
     private async void OnMessageRowTapped(object? sender, TappedEventArgs e)
     {
-        var walk = sender switch
+        try
         {
-            TapGestureRecognizer tg => tg.Parent as Element,
-            Element el => el,
-            _ => null
-        };
-        MessageRowVm? vm = null;
-        for (var el = walk; el != null; el = el.Parent as Element)
-            if (el.BindingContext is MessageRowVm row)
+            var walk = sender switch
             {
-                vm = row;
-                break;
+                TapGestureRecognizer tg => tg.Parent as Element,
+                Element el => el,
+                _ => null
+            };
+            MessageRowVm? vm = null;
+            for (var el = walk; el != null; el = el.Parent as Element)
+                if (el.BindingContext is MessageRowVm row)
+                {
+                    vm = row;
+                    break;
+                }
+
+            if (vm == null || vm.MessageId == 0)
+                return;
+
+            if (vm.IsRetryable)
+            {
+                await RetryFailedMessageAsync(vm.MessageId).ConfigureAwait(true);
+                return;
             }
 
-        if (vm == null || vm.MessageId == 0)
-            return;
+            if (!vm.IsFile && !vm.IsImage)
+                return;
 
-        if (vm.IsRetryable)
-        {
-            await RetryFailedMessageAsync(vm.MessageId).ConfigureAwait(true);
-            return;
+            _ = OpenOrDownloadAttachmentAsync(vm.MessageId);
         }
-
-        if (!vm.IsFile && !vm.IsImage)
-            return;
-
-        _ = OpenOrDownloadAttachmentAsync(vm.MessageId);
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Message row tap error!");
+            ShowDeliveryIssue(ex.Message);
+        }
     }
 
     private async Task OpenOrDownloadAttachmentAsync(int messageId)
@@ -1621,7 +1648,7 @@ public partial class ChatDetailPage : ContentPage
             var row = await _repo.GetMessageAsync(messageId).ConfigureAwait(true);
             if (row == null)
             {
-                await DisplayAlert(LocalizationUtils.GetStringByKey("chat.file"), LocalizationUtils.GetStringByKey("chat.msg_missing"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.file"), LocalizationUtils.GetStringByKey("chat.msg_missing"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
                 return;
             }
 
@@ -1638,7 +1665,7 @@ public partial class ChatDetailPage : ContentPage
                                        !string.IsNullOrWhiteSpace(row.TransferId);
                 if (!canDownloadVoice)
                 {
-                    await DisplayAlert(LocalizationUtils.GetStringByKey("chat.voice"), LocalizationUtils.GetStringByKey("chat.voice_not_ready"), LocalizationUtils.GetStringByKey("ok"))
+                    await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.voice"), LocalizationUtils.GetStringByKey("chat.voice_not_ready"), LocalizationUtils.GetStringByKey("ok"))
                         .ConfigureAwait(true);
                     return;
                 }
@@ -1658,7 +1685,7 @@ public partial class ChatDetailPage : ContentPage
                                   !string.IsNullOrWhiteSpace(row.TransferId);
             if (!canDownloadFile)
             {
-                await DisplayAlert(LocalizationUtils.GetStringByKey("chat.file"), LocalizationUtils.GetStringByKey("chat.msg_missing"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.file"), LocalizationUtils.GetStringByKey("chat.msg_missing"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
                 return;
             }
 
@@ -1667,7 +1694,7 @@ public partial class ChatDetailPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Open attachment failed");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.file"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.file"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 
@@ -1729,7 +1756,7 @@ public partial class ChatDetailPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Voice play failed");
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.playback"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.playback"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 
@@ -1737,7 +1764,7 @@ public partial class ChatDetailPage : ContentPage
     {
         if (row.ImageBlob is not { Length: > 0 } blob)
         {
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.file"), LocalizationUtils.GetStringByKey("chat.msg_missing"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.file"), LocalizationUtils.GetStringByKey("chat.msg_missing"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
             return;
         }
 
@@ -2243,7 +2270,7 @@ public partial class ChatDetailPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Delivery path switch failed for chat {ChatId}", ChatId);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chat.path_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chat.path_title"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
 
         RefreshDeliveryPathButton();
@@ -2269,7 +2296,7 @@ public partial class ChatDetailPage : ContentPage
         if (_p2pSession == null)
             return;
 
-        var confirm = await DisplayAlert(
+        var confirm = await DisplayAlertAsync(
             LocalizationUtils.GetStringByKey("chat.clear_title"),
             LocalizationUtils.GetStringByKey("chat.clear_body"),
             LocalizationUtils.GetStringByKey("delete"),
@@ -2284,12 +2311,12 @@ public partial class ChatDetailPage : ContentPage
         {
             var ok = await _p2pSession.ClearMessagesAsync().ConfigureAwait(true);
             if (!ok)
-                await DisplayAlert(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("chat.clear_fail"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+                await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), LocalizationUtils.GetStringByKey("chat.clear_fail"), LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Clear chat failed for chat {ChatId}", ChatId);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
         finally
         {

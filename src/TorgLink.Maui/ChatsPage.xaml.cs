@@ -217,7 +217,7 @@ public partial class ChatsPage : ContentPage
     {
         MainThread.BeginInvokeOnMainThread(async () =>
         {
-            await DisplayAlert(
+            await DisplayAlertAsync(
                 LocalizationUtils.GetStringByKey("security.threat_title"),
                 LocalizationUtils.GetStringByKeyWithFormat("security.threat_body", e.Server.BaseUrl, e.ExpectedFingerprint, e.ActualFingerprint),
                 LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
@@ -523,7 +523,7 @@ public partial class ChatsPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Open chat {ChatId} failed", chatId);
-            await DisplayAlert(LocalizationUtils.GetStringByKey("chats.open_failed"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chats.open_failed"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
     }
 }
