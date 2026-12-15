@@ -20,6 +20,7 @@ using ShortP2P.Discovery.Pings;
 using ShortP2P.Discovery.Profile;
 using ShortP2P.Discovery.RouteTables;
 using TorgLink.Maui.Services;
+using TorgLink.Groups;
 using ShortP2P.Client.Transport;
 using ShortP2P.Transport;
 using ShortP2P.Transport.Abstractions;
@@ -231,6 +232,10 @@ public static class MauiProgram
         builder.Services.AddTransient<LanScanPage>();
         builder.Services.AddTransient<BlacklistPage>();
         builder.Services.AddTransient<LogsPage>();
+        builder.Services.AddSingleton<IGroupService, StubGroupService>();
+        builder.Services.AddTransient<GroupsHubPage>();
+        builder.Services.AddTransient<CreateGroupPage>();
+        builder.Services.AddTransient<JoinGroupPage>();
         builder.Services.AddTransient<AppShell>();
 
 #if DEBUG

@@ -129,6 +129,8 @@ internal static class Program
         services.AddTransient<MainForm>();
         services.AddTransient<AddChatForm>();
         services.AddTransient<MessengerServersForm>();
+        services.AddSingleton<TorgLink.Groups.IGroupService, TorgLink.Groups.StubGroupService>();
+        services.AddTransient<GroupsHubForm>();
         // LanScanForm is constructed from MainForm with UI callbacks.
 
         // Singletons include IAsyncDisposable-only services (LocalNetworkScanner,

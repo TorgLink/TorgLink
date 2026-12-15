@@ -438,6 +438,23 @@ public partial class ChatsPage : ContentPage
 
     private async void OnAddChatClicked(object? sender, EventArgs e)
     {
+        var choice = await DisplayActionSheetAsync(
+            LocalizationUtils.GetStringByKey("chats.add_menu"),
+            LocalizationUtils.GetStringByKey("cancel"),
+            null,
+            LocalizationUtils.GetStringByKey("network.add_chat"),
+            LocalizationUtils.GetStringByKey("groups.hub.title")).ConfigureAwait(true);
+
+        if (choice == LocalizationUtils.GetStringByKey("groups.hub.title"))
+        {
+            var hub = MauiProgram.Services.GetRequiredService<GroupsHubPage>();
+            await Navigation.PushAsync(hub).ConfigureAwait(true);
+            return;
+        }
+
+        if (choice != LocalizationUtils.GetStringByKey("network.add_chat"))
+            return;
+
         var page = MauiProgram.Services.GetRequiredService<AddChatPage>();
         await Navigation.PushModalAsync(new NavigationPage(page)).ConfigureAwait(true);
         await RefreshAsync().ConfigureAwait(true);

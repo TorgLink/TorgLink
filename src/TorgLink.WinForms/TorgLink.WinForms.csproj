@@ -37,6 +37,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\BotHostClaims.cs" Link="BotHostClaims.cs" />
+    <Compile Include="..\Shared\Groups\BanReasonCode.cs" Link="Groups\BanReasonCode.cs" />
+    <Compile Include="..\Shared\Groups\GroupModels.cs" Link="Groups\GroupModels.cs" />
+    <Compile Include="..\Shared\Groups\IGroupService.cs" Link="Groups\IGroupService.cs" />
+    <Compile Include="..\Shared\Groups\StubGroupService.cs" Link="Groups\StubGroupService.cs" />
     <ProjectReference Include="..\TorgLink.Localization\TorgLink.Localization.csproj" />
     <ProjectReference Include="..\..\ShortP2P\src\Fx48\ShortP2P.Client.Fx48.csproj" />
     <ProjectReference Include="..\..\ShortP2P\src\Fx48\ShortP2P.Auth.Fx48.csproj" />
