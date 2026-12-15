@@ -1,7 +1,18 @@
 # TLP-1: архитектура групп
 
-Ветка: `experimental/TLP-1`.  
-Статус: архитектурный план (не реализация). Код в рамках этого документа не пишется.
+Ветка: `experimental/TLP-1` (реализация — стек `experimental/TLP-1-wave1-infra` … `wave4-ui`).  
+Статус: архитектурный план + зафиксированные решения каналов для v1 MVP; код идёт волнами TRL-67 / TRL-72 / TRL-79 / TRL-91.
+
+### Решения каналов, зафиксированные при старте реализации (2026-12-15)
+
+| Тема | Решение v1 |
+|---|---|
+| Fan-out | **Один put + multi-target / server expand** (§2 №38). Не N× put 1:1. |
+| Mesh | Только **адресная** доставка (unicast). Radio-broadcast TECH **нет** (§2 №53). |
+| Receipts группы | Отдельный UI «доставлено N/M» и per-recipient receipts **не** в MVP UI; CR — ровно один receipt (§2 №39, №41). Полные group receipts — позже отдельным тикетом. |
+| Ручной Mesh | Исходящие по Mesh-ограничениям; **входящий** догон CR/ленты с сервера, если сервер доступен (§2 №40). |
+| UI 12/30 | Счётчик доставки **не** в wave4 MVP (опциональный stub допустим). |
+| SHO-31 | Обязателен на tip ShortP2P до группового Mesh: `IsForbiddenOnMeshtastic` + skip бинарников в очереди; групповой путь тоже enforce (§2 №42). |
 
 Связанные материалы:
 
@@ -1014,11 +1025,13 @@ Sender keys изолируют членов: компрометация устр
 
 ---
 
-## 17. Следующие шаги (без кода)
+## 17. Следующие шаги
 
-1. Подтвердить предложения §16 (каналы §13, ключ/TTL §14).
-2. Обновить odt/генераторы под матрицу, UX Join/роли, каналы, sender keys (chain key на отправителя, distribution).
-3. Короткий контракт операций + GroupEnvelope / wire kinds + RetentionClass на ветке `experimental/TLP-1`.
-4. Влить SHO-31 в используемый tip ShortP2P (**обязательно до кода групп**, §2 №42).
-5. Спроектировать двухклассовый purge на messenger-server (сейчас один `MessageRetention` = 30 дней).
-6. Только после этого — модель данных и UI поверх `ChatRepository` / `ChatP2PSession` / GroupSession.
+1. ~~Подтвердить предложения §16~~ — закрыто; каналы §13 и ключ/TTL §14 зафиксированы.
+2. Обновить odt/генераторы под матрицу, UX Join/роли, каналы, sender keys.
+3. ~~RetentionClass / dual TTL / multi-target~~ — волна 1 (TRL-67).
+4. ~~SHO-31 в tip~~ — волна 1 / ShortP2P `experimental/TLP-1-wave1-infra`.
+5. ~~Транспорт групп~~ — волна 2 (TRL-72).
+6. ~~Клиентский DAL Actual State~~ — волна 3 (TRL-79).
+7. ~~UI каркас~~ — волна 4 (TRL-91); stub `IGroupService`, без привязки к сети.
+8. Дальше: живой GroupSession ↔ UI, полные group receipts, per-recipient UI (вне v1 MVP).
