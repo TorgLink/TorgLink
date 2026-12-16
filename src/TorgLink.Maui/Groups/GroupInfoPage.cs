@@ -15,6 +15,7 @@ public sealed class GroupInfoPage : ContentPage
     private readonly ObservableCollection<MemberRow> _rows = [];
     private readonly CollectionView _list = new();
     private readonly Label _header = new() { FontSize = 18, FontAttributes = FontAttributes.Bold };
+    private readonly Label _attachmentPolicy = new() { FontSize = 13, LineBreakMode = LineBreakMode.WordWrap };
     private readonly Label _bannedHint = new() { FontSize = 13, IsVisible = false };
     private readonly Button _policyButton = new();
     private readonly Button _refreshButton = new();
@@ -27,10 +28,12 @@ public sealed class GroupInfoPage : ContentPage
         _groupId = groupId;
 
         _header.SetDynamicResource(Label.TextColorProperty, "MidnightBlue");
+        _attachmentPolicy.SetDynamicResource(Label.TextColorProperty, "MutedText");
         _bannedHint.SetDynamicResource(Label.TextColorProperty, "MutedText");
         _policyButton.Clicked += async (_, _) =>
         {
             await Navigation.PushAsync(new GroupAttachmentPolicyPage(_groups, _auth, _groupId)).ConfigureAwait(true);
+            await ReloadAsync().ConfigureAwait(true);
         };
         _refreshButton.Clicked += async (_, _) => await ReloadAsync().ConfigureAwait(true);
 
@@ -76,15 +79,17 @@ public sealed class GroupInfoPage : ContentPage
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
                 new RowDefinition(GridLength.Auto)
             ],
-            Children = { _header, _bannedHint, _policyButton, _list, _refreshButton }
+            Children = { _header, _attachmentPolicy, _bannedHint, _policyButton, _list, _refreshButton }
         };
-        Grid.SetRow(_bannedHint, 1);
-        Grid.SetRow(_policyButton, 2);
-        Grid.SetRow(_list, 3);
-        Grid.SetRow(_refreshButton, 4);
+        Grid.SetRow(_attachmentPolicy, 1);
+        Grid.SetRow(_bannedHint, 2);
+        Grid.SetRow(_policyButton, 3);
+        Grid.SetRow(_list, 4);
+        Grid.SetRow(_refreshButton, 5);
     }
 
     protected override async void OnAppearing()
@@ -118,6 +123,12 @@ public sealed class GroupInfoPage : ContentPage
         _header.Text = _summary.Name;
         _bannedHint.IsVisible = _summary.MyStatus == GroupMemberStatus.Banned;
         _policyButton.IsVisible = _summary.MyRole == GroupMemberRole.Owner && _summary.MyStatus == GroupMemberStatus.Active;
+
+        var policy = await _groups.GetAttachmentPolicyAsync(_groupId).ConfigureAwait(true);
+        _attachmentPolicy.Text = GroupAttachmentPolicyInfoFormatter.FormatSummary(
+            policy,
+            LocalizationUtils.GetStringByKey,
+            (key, args) => LocalizationUtils.GetStringByKeyWithFormat(key, args));
 
         var members = await _groups.GetVisibleMembersAsync(_groupId).ConfigureAwait(true);
         _rows.Clear();

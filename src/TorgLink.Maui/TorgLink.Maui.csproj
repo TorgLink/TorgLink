@@ -145,6 +145,8 @@
         <Compile Include="..\Shared\Groups\GroupSummary.cs" Link="Groups\GroupSummary.cs" />
         <Compile Include="..\Shared\Groups\GroupMemberView.cs" Link="Groups\GroupMemberView.cs" />
         <Compile Include="..\Shared\Groups\GroupAttachmentPolicy.cs" Link="Groups\GroupAttachmentPolicy.cs" />
+        <Compile Include="..\Shared\Groups\GroupAttachmentPolicyInfoFormatter.cs" Link="Groups\GroupAttachmentPolicyInfoFormatter.cs" />
+        <Compile Include="..\Shared\Groups\GroupAttachmentPolicyInfoRow.cs" Link="Groups\GroupAttachmentPolicyInfoRow.cs" />
         <Compile Include="..\Shared\Groups\CreateGroupRequest.cs" Link="Groups\CreateGroupRequest.cs" />
         <Compile Include="..\Shared\Groups\JoinGroupRequest.cs" Link="Groups\JoinGroupRequest.cs" />
         <Compile Include="..\Shared\Groups\BanMemberRequest.cs" Link="Groups\BanMemberRequest.cs" />
