@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ShortP2P.Auth;
@@ -9,6 +10,7 @@ using ShortP2P.Client.Services.MessengerServers;
 using ShortP2P.Crypto;
 using ShortP2P.Discovery;
 using ShortP2P.Transport;
+using TorgLink.Groups;
 using TorgLink.Localization;
 
 namespace TorgLink.WinForms;
@@ -311,6 +313,23 @@ public sealed partial class MainForm : AppForm
                     CaptureSelection();
 
                 var items = (await _chats.ListChatsAsync(user.Id).ConfigureAwait(false)).ToList();
+                var groups = _services.GetRequiredService<IGroupService>();
+                if (groups is StubGroupService stub)
+                    stub.SetLocalIdentity(user.NetworkIdShort, user.Nickname);
+                foreach (var g in await groups.ListMyGroupsAsync().ConfigureAwait(false))
+                {
+                    items.Add(new ChatEntity
+                    {
+                        Id = GroupChatListUi.SyntheticChatId(g.GroupId),
+                        PeerNickname = g.ListDisplayName,
+                        PeerNetworkIdShort = GroupChatListUi.NetworkIdKey(g.GroupId),
+                        PeerKeySourceKind = GroupChatListUi.PeerKeySourceKind,
+                        PeerKeySourceDetail = g.MyStatus.ToString(),
+                        UpdatedUtcTicks = DateTime.UtcNow.Ticks
+                    });
+                }
+
+                items = items.OrderByDescending(c => c.UpdatedUtcTicks).ToList();
                 if (IsDisposed)
                     return;
 
@@ -411,7 +430,40 @@ public sealed partial class MainForm : AppForm
         var i = _list.SelectedIndex;
         if (i < 0 || i >= _items.Count)
             return;
-        OpenChat(_items[i]);
+        var chat = _items[i];
+        if (TryOpenGroupChat(chat))
+            return;
+        OpenChat(chat);
+    }
+
+    private bool TryOpenGroupChat(ChatEntity chat)
+    {
+        if (!string.Equals(chat.PeerKeySourceKind, GroupChatListUi.PeerKeySourceKind, StringComparison.Ordinal) ||
+            !GroupChatListUi.TryParseGroupId(chat.PeerNetworkIdShort, out var groupId))
+            return false;
+
+        var groups = _services.GetRequiredService<IGroupService>();
+        if (groups is StubGroupService stub && _auth.CurrentUser != null)
+            stub.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
+
+        var summary = groups.GetGroupAsync(groupId).GetAwaiter().GetResult();
+        if (summary == null || !summary.CanOpenGroupChat)
+        {
+            MessageBox.Show(
+                this,
+                summary?.IsRejected == true
+                    ? LocalizationUtils.GetStringByKey("groups.chat.blocked_rejected")
+                    : LocalizationUtils.GetStringByKey("groups.chat.blocked_pending"),
+                LocalizationUtils.GetStringByKey("groups.chat.title"),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return true;
+        }
+
+        using var form = new GroupChatForm(groups, _auth, groupId);
+        form.ShowDialog(this);
+        ScheduleReload();
+        return true;
     }
 
     private void ScheduleOpenChat(int chatId)

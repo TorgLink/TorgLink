@@ -1,3 +1,5 @@
+using System;
+using System.Windows.Forms;
 using TorgLink.Groups;
 using TorgLink.Localization;
 
@@ -10,6 +12,8 @@ public sealed class JoinGroupForm : Form
     private readonly TextBox _id = new() { Dock = DockStyle.Top };
     private readonly Button _ok = new() { AutoSize = true };
     private readonly Button _cancel = new() { DialogResult = DialogResult.Cancel, AutoSize = true };
+
+    public GroupSummary? Joined { get; private set; }
 
     public JoinGroupForm(IGroupService groups, ShortP2P.Auth.AuthService auth)
     {
@@ -45,11 +49,39 @@ public sealed class JoinGroupForm : Form
         {
             if (_groups is StubGroupService stub && _auth.CurrentUser != null)
                 stub.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
-            if (!Guid.TryParse(_id.Text.Trim(), out var groupId) || groupId == Guid.Empty)
-                groupId = Guid.NewGuid();
-            var summary = _groups.RequestJoinAsync(new JoinGroupRequest { GroupId = groupId }).GetAwaiter().GetResult();
-            using var pending = new GroupPendingForm(_groups, summary.GroupId);
-            pending.ShowDialog(this);
+
+            var raw = _id.Text.Trim();
+            GroupSummary summary;
+            if (_groups is StubGroupService demoStub &&
+                string.Equals(raw, "reject", StringComparison.OrdinalIgnoreCase))
+            {
+                summary = demoStub.RequestRejectedJoinDemoAsync().GetAwaiter().GetResult();
+                MessageBox.Show(
+                    this,
+                    LocalizationUtils.GetStringByKey("groups.chat.blocked_rejected"),
+                    LocalizationUtils.GetStringByKey("groups.join.title"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            else if (_groups is StubGroupService memberStub &&
+                     (string.Equals(raw, "member", StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(raw, "active", StringComparison.OrdinalIgnoreCase)))
+            {
+                summary = memberStub.RequestApprovedMemberDemoAsync().GetAwaiter().GetResult();
+            }
+            else
+            {
+                if (!Guid.TryParse(raw, out var groupId) || groupId == Guid.Empty)
+                    groupId = Guid.NewGuid();
+                summary = _groups.RequestJoinAsync(new JoinGroupRequest { GroupId = groupId }).GetAwaiter().GetResult();
+                if (!summary.CanOpenGroupChat)
+                {
+                    using var pending = new GroupPendingForm(_groups, summary.GroupId);
+                    pending.ShowDialog(this);
+                }
+            }
+
+            Joined = summary;
             DialogResult = DialogResult.OK;
             Close();
         }

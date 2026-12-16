@@ -4,7 +4,7 @@ using TorgLink.Localization;
 
 namespace TorgLink.Maui;
 
-/// <summary>TRL-92: request join → Pending UX.</summary>
+/// <summary>Request join → Pending (or Rejected demo). Listed in chats with badge; chat window stays closed.</summary>
 public sealed class JoinGroupPage : ContentPage
 {
     private readonly IGroupService _groups;
@@ -46,14 +46,54 @@ public sealed class JoinGroupPage : ContentPage
     {
         try
         {
-            if (!Guid.TryParse((_idEntry.Text ?? "").Trim(), out var groupId) || groupId == Guid.Empty)
-                groupId = Guid.NewGuid();
-
             if (_groups is StubGroupService stub && _auth.CurrentUser is { } u)
                 stub.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
 
-            var summary = await _groups.RequestJoinAsync(new JoinGroupRequest { GroupId = groupId }).ConfigureAwait(true);
-            await Navigation.PushAsync(new GroupPendingPage(_groups, summary.GroupId)).ConfigureAwait(true);
+            var raw = (_idEntry.Text ?? "").Trim();
+            GroupSummary summary;
+            if (_groups is StubGroupService demoStub &&
+                string.Equals(raw, "reject", StringComparison.OrdinalIgnoreCase))
+            {
+                summary = await demoStub.RequestRejectedJoinDemoAsync().ConfigureAwait(true);
+            }
+            else if (_groups is StubGroupService memberStub &&
+                     (string.Equals(raw, "member", StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(raw, "active", StringComparison.OrdinalIgnoreCase)))
+            {
+                // Approved member: same chat open/read/write as owner (no badge).
+                summary = await memberStub.RequestApprovedMemberDemoAsync().ConfigureAwait(true);
+            }
+            else
+            {
+                if (!Guid.TryParse(raw, out var groupId) || groupId == Guid.Empty)
+                    groupId = Guid.NewGuid();
+                summary = await _groups.RequestJoinAsync(new JoinGroupRequest { GroupId = groupId })
+                    .ConfigureAwait(true);
+            }
+
+            await Navigation.PopAsync().ConfigureAwait(true);
+            if (summary.CanOpenGroupChat)
+            {
+                await Navigation.PushAsync(new GroupChatPage(_groups, _auth, summary.GroupId))
+                    .ConfigureAwait(true);
+                return;
+            }
+
+            // Pending/Rejected: row appears with badge; do not open chat window.
+            if (summary.IsRejected)
+            {
+                await DisplayAlertAsync(
+                    LocalizationUtils.GetStringByKey("groups.join.title"),
+                    LocalizationUtils.GetStringByKey("groups.chat.blocked_rejected"),
+                    LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            }
+            else if (summary.IsPending)
+            {
+                await DisplayAlertAsync(
+                    LocalizationUtils.GetStringByKey("groups.pending.title"),
+                    LocalizationUtils.GetStringByKey("groups.pending.body"),
+                    LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {

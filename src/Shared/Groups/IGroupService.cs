@@ -21,15 +21,14 @@ public interface IGroupService
     Task<GroupSummary?> GetGroupAsync(Guid groupId, CancellationToken ct = default);
 
     /// <summary>
-    /// Roster for Active/Banned members. Pending callers must not receive full roster
-    /// (plan §2 №29) — returns empty and sets pendingOnlyName.
-    /// Owner/Admins lists exclude bots as Owner/Admin (plan §2 №50).
+    /// Roster for Active/Banned members. Pending/Rejected callers must not receive full roster.
+    /// Owner/Admins lists exclude bots as Owner/Admin.
     /// </summary>
     Task<IReadOnlyList<GroupMemberView>> GetVisibleMembersAsync(Guid groupId, CancellationToken ct = default);
 
     Task<GroupAttachmentPolicy> GetAttachmentPolicyAsync(Guid groupId, CancellationToken ct = default);
 
-    /// <summary>Owner-only; one SetAttachmentPolicy CR packet (plan §2 №37).</summary>
+    /// <summary>Owner-only; one SetAttachmentPolicy CR packet.</summary>
     Task SetAttachmentPolicyAsync(SetAttachmentPolicyRequest request, CancellationToken ct = default);
 
     Task BanMemberAsync(BanMemberRequest request, CancellationToken ct = default);

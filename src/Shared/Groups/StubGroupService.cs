@@ -138,12 +138,87 @@ public sealed class StubGroupService : IGroupService
             }
             else if (me.Status == GroupMemberStatus.Left || me.Status == GroupMemberStatus.Banned)
             {
-                // Sticky ban preserved on re-join (§2 №15); Left → Pending.
+                // Sticky ban preserved on re-join; Left → Pending.
                 if (me.Status != GroupMemberStatus.Banned)
                     me.Status = GroupMemberStatus.PendingJoin;
                 me.Role = GroupMemberRole.Member;
             }
 
+            return Task.FromResult(ToSummary(rec));
+        }
+    }
+
+    /// <summary>
+    /// Demo helper: create/list a group where the local user is Rejected (stop-sign in chat list).
+    /// </summary>
+    public Task<GroupSummary> RequestRejectedJoinDemoAsync(CancellationToken ct = default) =>
+        CreateJoinDemoAsync("Rejected group", GroupMemberStatus.Rejected, ct);
+
+    /// <summary>
+    /// Demo helper: local user is an approved Active member — same open/read/write chat as owner.
+    /// </summary>
+    public Task<GroupSummary> RequestApprovedMemberDemoAsync(CancellationToken ct = default) =>
+        CreateJoinDemoAsync("Approved member group", GroupMemberStatus.Active, ct);
+
+    /// <summary>Owner/Admin stub: PendingJoin → Active for a target (or local user if blank).</summary>
+    public Task<GroupSummary> ApproveJoinAsync(Guid groupId, string? targetNetworkId = null,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            if (!_groups.TryGetValue(groupId, out var rec))
+                throw new InvalidOperationException("Group not found.");
+            var actor = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId);
+            if (actor == null || actor.Status != GroupMemberStatus.Active ||
+                actor.Role is not (GroupMemberRole.Owner or GroupMemberRole.Admin))
+                throw new InvalidOperationException("Only active owner/admin can approve join.");
+
+            var targetId = string.IsNullOrWhiteSpace(targetNetworkId) ? _localNetworkId : targetNetworkId!.Trim();
+            var target = rec.Members.FirstOrDefault(m => m.NetworkId == targetId);
+            if (target == null)
+                throw new InvalidOperationException("Join request not found.");
+            if (target.Status == GroupMemberStatus.Banned)
+                throw new InvalidOperationException("Banned member cannot be approved; unban first.");
+            if (target.Status is not (GroupMemberStatus.PendingJoin or GroupMemberStatus.Rejected))
+                return Task.FromResult(ToSummary(rec));
+
+            target.Status = GroupMemberStatus.Active;
+            target.Role = GroupMemberRole.Member;
+            return Task.FromResult(ToSummary(rec));
+        }
+    }
+
+    private Task<GroupSummary> CreateJoinDemoAsync(string name, GroupMemberStatus myStatus,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            var id = Guid.NewGuid();
+            var rec = new GroupRecord
+            {
+                GroupId = id,
+                Name = name,
+                OwnerNetworkId = "owner-demo-nid",
+                Policy = new GroupAttachmentPolicy()
+            };
+            rec.Members.Add(new GroupMemberView
+            {
+                NetworkId = "owner-demo-nid",
+                DisplayName = "Owner",
+                Role = GroupMemberRole.Owner,
+                Status = GroupMemberStatus.Active
+            });
+            rec.Members.Add(new GroupMemberView
+            {
+                NetworkId = _localNetworkId,
+                DisplayName = _localDisplayName,
+                Role = GroupMemberRole.Member,
+                Status = myStatus,
+                IsBot = false
+            });
+            _groups[id] = rec;
             return Task.FromResult(ToSummary(rec));
         }
     }
@@ -166,13 +241,14 @@ public sealed class StubGroupService : IGroupService
                 return Task.FromResult((IReadOnlyList<GroupMemberView>)Array.Empty<GroupMemberView>());
 
             var me = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId);
-            if (me == null || me.Status == GroupMemberStatus.PendingJoin)
+            if (me == null ||
+                me.Status is GroupMemberStatus.PendingJoin or GroupMemberStatus.Rejected)
             {
-                // Pending: no full roster (§2 №29).
+                // Pending/Rejected: no full roster.
                 return Task.FromResult((IReadOnlyList<GroupMemberView>)Array.Empty<GroupMemberView>());
             }
 
-            // Bots never shown as Owner/Admin in UI (§2 №50).
+            // Bots never shown as Owner/Admin in UI.
             var list = rec.Members
                 .Where(m => m.Status is GroupMemberStatus.Active or GroupMemberStatus.Banned)
                 .Where(m => !(m.IsBot && m.Role is GroupMemberRole.Owner or GroupMemberRole.Admin))
@@ -271,7 +347,7 @@ public sealed class StubGroupService : IGroupService
     {
         if (member == null || member.IsBot)
             return false;
-        // Members (and banned) see Owner/Admins and may open 1:1 (§2 №13, №28).
+        // Members (and banned) see Owner/Admins and may open 1:1.
         if (member.Role is GroupMemberRole.Owner or GroupMemberRole.Admin &&
             member.Status == GroupMemberStatus.Active)
             return myStatus is GroupMemberStatus.Active or GroupMemberStatus.Banned;

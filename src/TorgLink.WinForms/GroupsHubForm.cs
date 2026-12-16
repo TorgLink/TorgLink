@@ -36,14 +36,26 @@ public sealed class GroupsHubForm : Form
         _create.Click += (_, _) =>
         {
             using var f = new CreateGroupForm(_groups, _auth);
-            if (f.ShowDialog(this) == DialogResult.OK)
-                Reload();
+            if (f.ShowDialog(this) != DialogResult.OK || f.Created == null)
+                return;
+            Reload();
+            if (f.Created.CanOpenGroupChat)
+            {
+                using var chat = new GroupChatForm(_groups, _auth, f.Created.GroupId);
+                chat.ShowDialog(this);
+            }
         };
         _join.Click += (_, _) =>
         {
             using var f = new JoinGroupForm(_groups, _auth);
-            f.ShowDialog(this);
+            if (f.ShowDialog(this) != DialogResult.OK)
+                return;
             Reload();
+            if (f.Joined is { CanOpenGroupChat: true } joined)
+            {
+                using var chat = new GroupChatForm(_groups, _auth, joined.GroupId);
+                chat.ShowDialog(this);
+            }
         };
         _open.Click += (_, _) => OpenSelected();
         _list.DoubleClick += (_, _) => OpenSelected();
@@ -73,10 +85,7 @@ public sealed class GroupsHubForm : Form
         _items = _groups.ListMyGroupsAsync().GetAwaiter().GetResult().ToList();
         _list.Items.Clear();
         foreach (var g in _items)
-        {
-            var mark = g.IsPending ? $" [{LocalizationUtils.GetStringByKey("groups.pending.waiting")}]" : "";
-            _list.Items.Add(g.Name + mark);
-        }
+            _list.Items.Add(g.ListDisplayName);
     }
 
     private void OpenSelected()
@@ -85,15 +94,28 @@ public sealed class GroupsHubForm : Form
         if (i < 0 || i >= _items.Count)
             return;
         var g = _items[i];
-        if (g.IsPending)
+        if (!g.CanOpenGroupChat)
         {
-            using var pending = new GroupPendingForm(_groups, g.GroupId);
-            pending.ShowDialog(this);
+            if (g.IsPending)
+            {
+                using var pending = new GroupPendingForm(_groups, g.GroupId);
+                pending.ShowDialog(this);
+            }
+            else
+            {
+                MessageBox.Show(
+                    this,
+                    LocalizationUtils.GetStringByKey(
+                        g.IsRejected ? "groups.chat.blocked_rejected" : "groups.chat.blocked_pending"),
+                    LocalizationUtils.GetStringByKey("groups.chat.title"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
         }
         else
         {
-            using var info = new GroupInfoForm(_groups, _auth, g.GroupId);
-            info.ShowDialog(this);
+            using var chat = new GroupChatForm(_groups, _auth, g.GroupId);
+            chat.ShowDialog(this);
         }
         Reload();
     }

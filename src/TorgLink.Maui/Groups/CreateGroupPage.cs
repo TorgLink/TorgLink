@@ -4,13 +4,12 @@ using TorgLink.Localization;
 
 namespace TorgLink.Maui;
 
-/// <summary>TRL-92: create group (stub facade).</summary>
 public sealed class CreateGroupPage : ContentPage
 {
     private readonly IGroupService _groups;
     private readonly AuthService _auth;
     private readonly Entry _nameEntry = new();
-    private readonly Editor _descEditor = new() { AutoSize = EditorAutoSizeOption.TextChanges, HeightRequest = 80 };
+    private readonly Editor _descEditor = new() { AutoSize = EditorAutoSizeOption.TextChanges, HeightRequest = 96 };
     private readonly Button _createButton = new();
     private readonly Label _hint = new() { FontSize = 13 };
 
@@ -18,12 +17,8 @@ public sealed class CreateGroupPage : ContentPage
     {
         _groups = groups;
         _auth = auth;
-        Shell.SetNavBarIsVisible(this, true);
-
         _createButton.Clicked += OnCreateClicked;
         _hint.SetDynamicResource(Label.TextColorProperty, "MutedText");
-        _nameEntry.SetDynamicResource(Entry.TextColorProperty, "MidnightBlue");
-        _descEditor.SetDynamicResource(Editor.TextColorProperty, "MidnightBlue");
 
         Content = new ScrollView
         {
@@ -33,7 +28,7 @@ public sealed class CreateGroupPage : ContentPage
                 Spacing = 12,
                 Children =
                 {
-                    new Label { FontAttributes = FontAttributes.Bold }.Also(l =>
+                    new Label().Also(l =>
                     {
                         l.SetDynamicResource(Label.TextColorProperty, "MidnightBlue");
                         NameLabel = l;
@@ -85,12 +80,9 @@ public sealed class CreateGroupPage : ContentPage
                 Description = _descEditor.Text
             }).ConfigureAwait(true);
 
-            await DisplayAlertAsync(
-                LocalizationUtils.GetStringByKey("groups.create.title"),
-                LocalizationUtils.GetStringByKeyWithFormat("groups.create.created", summary.Name),
-                LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
-
-            await Navigation.PushAsync(new GroupInfoPage(_groups, _auth, summary.GroupId)).ConfigureAwait(true);
+            // Owner is Active → show in chat list and open group chat immediately.
+            await Navigation.PopAsync().ConfigureAwait(true);
+            await Navigation.PushAsync(new GroupChatPage(_groups, _auth, summary.GroupId)).ConfigureAwait(true);
         }
         catch (Exception ex)
         {

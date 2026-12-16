@@ -10,4 +10,7 @@ public sealed class GroupSummary
     public GroupMemberStatus MyStatus { get; set; }
     public GroupMemberRole? MyRole { get; set; }
     public bool IsPending => MyStatus == GroupMemberStatus.PendingJoin;
+    public bool IsRejected => MyStatus == GroupMemberStatus.Rejected;
+    public bool CanOpenGroupChat => GroupChatListUi.CanOpenGroupChat(MyStatus);
+    public string ListDisplayName => GroupChatListUi.DisplayName(Name, MyStatus);
 }

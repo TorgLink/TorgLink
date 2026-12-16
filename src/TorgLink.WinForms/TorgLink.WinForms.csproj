@@ -40,6 +40,7 @@
     <Compile Include="..\Shared\Groups\BanReasonCode.cs" Link="Groups\BanReasonCode.cs" />
     <Compile Include="..\Shared\Groups\GroupMemberRole.cs" Link="Groups\GroupMemberRole.cs" />
     <Compile Include="..\Shared\Groups\GroupMemberStatus.cs" Link="Groups\GroupMemberStatus.cs" />
+    <Compile Include="..\Shared\Groups\GroupChatListUi.cs" Link="Groups\GroupChatListUi.cs" />
     <Compile Include="..\Shared\Groups\GroupSummary.cs" Link="Groups\GroupSummary.cs" />
     <Compile Include="..\Shared\Groups\GroupMemberView.cs" Link="Groups\GroupMemberView.cs" />
     <Compile Include="..\Shared\Groups\GroupAttachmentPolicy.cs" Link="Groups\GroupAttachmentPolicy.cs" />

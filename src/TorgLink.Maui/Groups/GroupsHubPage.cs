@@ -32,7 +32,7 @@ public sealed class GroupsHubPage : ContentPage
         _list.ItemTemplate = new DataTemplate(() =>
         {
             var name = new Label { FontAttributes = FontAttributes.Bold, FontSize = 16 };
-            name.SetBinding(Label.TextProperty, nameof(GroupSummary.Name));
+            name.SetBinding(Label.TextProperty, nameof(GroupSummary.ListDisplayName));
             var sub = new Label { FontSize = 12 };
             sub.SetDynamicResource(Label.TextColorProperty, "MutedText");
             sub.SetBinding(Label.TextProperty, nameof(GroupSummary.GroupId));
@@ -100,9 +100,22 @@ public sealed class GroupsHubPage : ContentPage
         if (e.CurrentSelection.FirstOrDefault() is not GroupSummary g)
             return;
         _list.SelectedItem = null;
-        if (g.IsPending)
-            await Navigation.PushAsync(new GroupPendingPage(_groups, g.GroupId)).ConfigureAwait(true);
-        else
-            await Navigation.PushAsync(new GroupInfoPage(_groups, _auth, g.GroupId)).ConfigureAwait(true);
+        if (!g.CanOpenGroupChat)
+        {
+            if (g.IsPending)
+            {
+                await Navigation.PushAsync(new GroupPendingPage(_groups, g.GroupId)).ConfigureAwait(true);
+                return;
+            }
+
+            await DisplayAlertAsync(
+                LocalizationUtils.GetStringByKey("groups.chat.title"),
+                LocalizationUtils.GetStringByKey(
+                    g.IsRejected ? "groups.chat.blocked_rejected" : "groups.chat.blocked_pending"),
+                LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            return;
+        }
+
+        await Navigation.PushAsync(new GroupChatPage(_groups, _auth, g.GroupId)).ConfigureAwait(true);
     }
 }
