@@ -391,7 +391,8 @@ Quorum rules (from diagrams; unit NetworkId, without initiator, without bots; **
 |---|---|
 | 0 | Auto-confirm |
 | 1 or 2 | 100% of those NetworkIds |
-| ≥ 3 | ≥ floor(N × 0.75) |
+| 3..7 inclusive | simple majority ≥ floor(N/2)+1 |
+| ≥ 8 | ≥ floor(N × 0.75) |
 
 **24-hour activity (§2 #34):** a NetworkId counts in N if the **local node accepted at least one ping from it** in the last 24 hours. MSG / vote / TECH alone **do not** replace ping for this criterion (ping is a separate presence signal). Members without a fresh ping do not block quorum and do not lose membership: their timely vote counts, but their absence does not prevent reaching the threshold from “pinged” members. This removes the deadlock “300 members, two thirds long offline — no decisions”.
 
