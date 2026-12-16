@@ -455,6 +455,8 @@ sequenceDiagram
 
 ### 6.3a. Лимиты вложений группы (хозяин)
 
+**TRL-97 (scaffold):** client attach flow reads group `AttachmentPolicy` and, when the file exceeds the type limit, offers **compress-to-fit** with an **automatically chosen** quality (no manual quality slider in the first dialog). Shared: `GroupAttachCompressToFit` / ShortP2P `GroupAttachmentCompressPlanner`.
+
 Хозяин задаёт политику бинарных вложений в группе **одним** CR `SetAttachmentPolicy` (все переключатели и размеры в одном `ChangeData` — §2 №37; экономия трафика):
 
 | Тип | Переключатель | Размер по умолчанию (max) |

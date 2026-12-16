@@ -456,6 +456,11 @@ public static partial class StringCatalog
         ["groups.policy.title"] = "Política de adjuntos",
         ["groups.policy.video"] = "Vídeo",
         ["groups.policy.voice"] = "Voz",
+        ["groups.attach.compress_title"] = "¿Comprimir adjunto?",
+        ["groups.attach.compress_body"] =
+            "El archivo supera el límite del grupo ({0}). ¿Comprimir al límite con calidad automática ({1})?",
+        ["groups.attach.compress_yes"] = "Comprimir",
+        ["groups.attach.type_blocked"] = "Este tipo de adjunto está desactivado en el grupo.",
         ["groups.role.admin"] = "Admin",
         ["groups.role.member"] = "Miembro",
         ["groups.role.owner"] = "Dueño",

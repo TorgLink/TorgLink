@@ -456,6 +456,11 @@ public static partial class StringCatalog
         ["groups.policy.title"] = "Anhangrichtlinie",
         ["groups.policy.video"] = "Video",
         ["groups.policy.voice"] = "Sprachnachrichten",
+        ["groups.attach.compress_title"] = "Anhang komprimieren?",
+        ["groups.attach.compress_body"] =
+            "Datei überschreitet das Gruppenlimit ({0}). Auf Limit komprimieren mit automatischer Qualität ({1})?",
+        ["groups.attach.compress_yes"] = "Komprimieren",
+        ["groups.attach.type_blocked"] = "Dieser Anhangstyp ist in der Gruppe deaktiviert.",
         ["groups.role.admin"] = "Admin",
         ["groups.role.member"] = "Mitglied",
         ["groups.role.owner"] = "Eigentümer",

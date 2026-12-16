@@ -452,6 +452,11 @@ public static partial class StringCatalog
         ["groups.policy.title"] = "附件策略",
         ["groups.policy.video"] = "视频",
         ["groups.policy.voice"] = "语音",
+        ["groups.attach.compress_title"] = "压缩附件？",
+        ["groups.attach.compress_body"] =
+            "文件超出群组限制（{0}）。以自动质量（{1}）压缩到限制内？",
+        ["groups.attach.compress_yes"] = "压缩",
+        ["groups.attach.type_blocked"] = "该群组已禁用此附件类型。",
         ["groups.role.admin"] = "管理员",
         ["groups.role.member"] = "成员",
         ["groups.role.owner"] = "群主",

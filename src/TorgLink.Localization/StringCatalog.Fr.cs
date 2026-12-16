@@ -456,6 +456,11 @@ public static partial class StringCatalog
         ["groups.policy.title"] = "Politique des pièces jointes",
         ["groups.policy.video"] = "Vidéo",
         ["groups.policy.voice"] = "Messages vocaux",
+        ["groups.attach.compress_title"] = "Compresser la pièce jointe ?",
+        ["groups.attach.compress_body"] =
+            "Le fichier dépasse la limite du groupe ({0}). Compresser à la limite avec une qualité automatique ({1}) ?",
+        ["groups.attach.compress_yes"] = "Compresser",
+        ["groups.attach.type_blocked"] = "Ce type de pièce jointe est désactivé pour le groupe.",
         ["groups.role.admin"] = "Admin",
         ["groups.role.member"] = "Membre",
         ["groups.role.owner"] = "Propriétaire",

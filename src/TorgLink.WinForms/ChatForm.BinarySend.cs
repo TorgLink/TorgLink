@@ -111,6 +111,20 @@ public sealed partial class ChatForm
         return (compressed, ImageAttachmentCompressor.SuggestMimeAfterCompression(), null);
     }
 
+    /// <summary>
+    /// TRL-97 hook point: when attach runs in a group chat, call
+    /// <see cref="TorgLink.Groups.GroupAttachCompressToFit.TryCreateOfferAsync"/>,
+    /// show compress-to-fit dialog using offer.SuggestedJpegQuality, then send.
+    /// 1:1 chats keep <see cref="FitOutgoingImage"/> / MediaEconomy limits.
+    /// </summary>
+    private static Task<TorgLink.Groups.GroupAttachCompressOffer?> TryOfferGroupCompressToFitAsync(
+        TorgLink.Groups.IGroupService groups,
+        Guid groupId,
+        string mime,
+        int sourceBytes,
+        CancellationToken ct = default) =>
+        TorgLink.Groups.GroupAttachCompressToFit.TryCreateOfferAsync(groups, groupId, mime, sourceBytes, ct);
+
     private async Task OnAttachDocumentAsync()
     {
         var user = _auth.CurrentUser;

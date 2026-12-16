@@ -474,6 +474,11 @@ public static partial class StringCatalog
         ["groups.policy.title"] = "Политика вложений",
         ["groups.policy.video"] = "Видео",
         ["groups.policy.voice"] = "Голос",
+        ["groups.attach.compress_title"] = "Сжать вложение?",
+        ["groups.attach.compress_body"] =
+            "Файл больше лимита группы ({0}). Сжать до лимита с автоматическим качеством ({1})?",
+        ["groups.attach.compress_yes"] = "Сжать",
+        ["groups.attach.type_blocked"] = "Этот тип вложений отключён для группы.",
         ["groups.role.admin"] = "Админ",
         ["groups.role.member"] = "Участник",
         ["groups.role.owner"] = "Хозяин",

@@ -474,6 +474,11 @@ public static partial class StringCatalog
         ["groups.policy.title"] = "Attachment policy",
         ["groups.policy.video"] = "Video",
         ["groups.policy.voice"] = "Voice",
+        ["groups.attach.compress_title"] = "Compress attachment?",
+        ["groups.attach.compress_body"] =
+            "File exceeds the group limit ({0}). Compress to fit with automatic quality ({1})?",
+        ["groups.attach.compress_yes"] = "Compress",
+        ["groups.attach.type_blocked"] = "This attachment type is disabled for the group.",
         ["groups.role.admin"] = "Admin",
         ["groups.role.member"] = "Member",
         ["groups.role.owner"] = "Owner",
