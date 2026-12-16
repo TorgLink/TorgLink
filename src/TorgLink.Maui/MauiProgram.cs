@@ -233,6 +233,7 @@ public static class MauiProgram
         builder.Services.AddTransient<BlacklistPage>();
         builder.Services.AddTransient<LogsPage>();
         builder.Services.AddSingleton<IGroupService, StubGroupService>();
+        builder.Services.AddSingleton<IGroupAttachmentCompressOffer, StubGroupAttachmentCompressOffer>();
         builder.Services.AddTransient<GroupsHubPage>();
         builder.Services.AddTransient<CreateGroupPage>();
         builder.Services.AddTransient<JoinGroupPage>();

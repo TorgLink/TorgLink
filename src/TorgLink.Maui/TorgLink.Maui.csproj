@@ -145,6 +145,8 @@
         <Compile Include="..\Shared\Groups\GroupSummary.cs" Link="Groups\GroupSummary.cs" />
         <Compile Include="..\Shared\Groups\GroupMemberView.cs" Link="Groups\GroupMemberView.cs" />
         <Compile Include="..\Shared\Groups\GroupAttachmentPolicy.cs" Link="Groups\GroupAttachmentPolicy.cs" />
+        <Compile Include="..\Shared\Groups\GroupAttachmentPolicyInfoFormatter.cs" Link="Groups\GroupAttachmentPolicyInfoFormatter.cs" />
+        <Compile Include="..\Shared\Groups\GroupAttachmentPolicyInfoRow.cs" Link="Groups\GroupAttachmentPolicyInfoRow.cs" />
         <Compile Include="..\Shared\Groups\CreateGroupRequest.cs" Link="Groups\CreateGroupRequest.cs" />
         <Compile Include="..\Shared\Groups\JoinGroupRequest.cs" Link="Groups\JoinGroupRequest.cs" />
         <Compile Include="..\Shared\Groups\BanMemberRequest.cs" Link="Groups\BanMemberRequest.cs" />
@@ -154,6 +156,11 @@
         <Compile Include="..\Shared\Groups\GroupDeliveryStatusUi.cs" Link="Groups\GroupDeliveryStatusUi.cs" />
         <Compile Include="..\Shared\Groups\IGroupService.cs" Link="Groups\IGroupService.cs" />
         <Compile Include="..\Shared\Groups\StubGroupService.cs" Link="Groups\StubGroupService.cs" />
+        <Compile Include="..\Shared\Groups\GroupAttachmentKind.cs" Link="Groups\GroupAttachmentKind.cs" />
+        <Compile Include="..\Shared\Groups\GroupAttachmentSendDecision.cs" Link="Groups\GroupAttachmentSendDecision.cs" />
+        <Compile Include="..\Shared\Groups\GroupAttachmentCompressOffer.cs" Link="Groups\GroupAttachmentCompressOffer.cs" />
+        <Compile Include="..\Shared\Groups\IGroupAttachmentCompressOffer.cs" Link="Groups\IGroupAttachmentCompressOffer.cs" />
+        <Compile Include="..\Shared\Groups\StubGroupAttachmentCompressOffer.cs" Link="Groups\StubGroupAttachmentCompressOffer.cs" />
         <Compile Include="..\Shared\LoRa\LoRaTransportSettings.cs" Link="LoRa\LoRaTransportSettings.cs" />
         <Compile Include="..\Shared\LoRa\LoRaTransportSettingsStore.cs" Link="LoRa\LoRaTransportSettingsStore.cs" />
         <Compile Include="..\Shared\LoRa\LoRaMeshPeerInfo.cs" Link="LoRa\LoRaMeshPeerInfo.cs" />

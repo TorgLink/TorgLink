@@ -19,6 +19,12 @@ public sealed class GroupInfoForm : Form
     private readonly Button _dm = new() { AutoSize = true };
     private readonly Button _ban = new() { AutoSize = true };
     private readonly Button _policy = new() { AutoSize = true };
+    private readonly Label _attachmentPolicy = new()
+    {
+        AutoSize = false,
+        Dock = DockStyle.Fill,
+        Padding = new Padding(8, 4, 8, 4)
+    };
     private readonly Label _hint = new() { AutoSize = true };
     private List<GroupMemberView> _members = new();
     private GroupSummary? _summary;
@@ -41,10 +47,13 @@ public sealed class GroupInfoForm : Form
         top.Controls.Add(_dm);
         top.Controls.Add(_ban);
         top.Controls.Add(_policy);
+        var policyPanel = new Panel { Dock = DockStyle.Top, Height = 96, Padding = new Padding(0) };
+        policyPanel.Controls.Add(_attachmentPolicy);
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 28, Padding = new Padding(8, 4, 8, 4) };
         bottom.Controls.Add(_hint);
         Controls.Add(_list);
         Controls.Add(bottom);
+        Controls.Add(policyPanel);
         Controls.Add(top);
 
         _dm.Click += (_, _) => OnDm();
@@ -52,7 +61,8 @@ public sealed class GroupInfoForm : Form
         _policy.Click += (_, _) =>
         {
             using var f = new GroupAttachmentPolicyForm(_groups, _auth, _groupId);
-            f.ShowDialog(this);
+            if (f.ShowDialog(this) == DialogResult.OK)
+                Reload();
         };
     }
 
@@ -75,6 +85,12 @@ public sealed class GroupInfoForm : Form
             ? LocalizationUtils.GetStringByKey("groups.banned.can_dm_staff")
             : LocalizationUtils.GetStringByKey("groups.delivery.aggregate_only");
         _policy.Visible = _summary?.MyRole == GroupMemberRole.Owner && _summary.MyStatus == GroupMemberStatus.Active;
+
+        var policy = _groups.GetAttachmentPolicyAsync(_groupId).GetAwaiter().GetResult();
+        _attachmentPolicy.Text = GroupAttachmentPolicyInfoFormatter.FormatSummary(
+            policy,
+            LocalizationUtils.GetStringByKey,
+            (key, args) => LocalizationUtils.GetStringByKeyWithFormat(key, args));
 
         _members = _groups.GetVisibleMembersAsync(_groupId).GetAwaiter().GetResult().ToList();
         _list.Items.Clear();
