@@ -1,1024 +1,1037 @@
-# TLP-1: архитектура групп
+# TLP-1: groups architecture
 
-Ветка: `experimental/TLP-1`.  
-Статус: архитектурный план (не реализация). Код в рамках этого документа не пишется.
+Branch: `experimental/TLP-1` (implementation — stack `experimental/TLP-1-wave1-infra` … `wave4-ui`).  
+Status: architecture plan + locked channel decisions for v1 MVP; code lands in waves TRL-67 / TRL-72 / TRL-79 / TRL-91.
 
-Связанные материалы:
+### Channel decisions locked at implementation start (2026-12-15)
 
-- `group-support-schema.odt` / `.png` — сущности, Change Request, кворум, эталон доверия
-- `group-for-users-*.png` — упрощённый рассказ для сайта / соцсетей
-- `group-interactions-*.png` — схема взаимодействий (кратко)
-- `group-interactions-pro-*.png` — подробная схема для специалистов
-- генераторы `_gen_group_*.py` — источник текстов схем
+| Topic | v1 decision |
+|---|---|
+| Fan-out | **One put + multi-target / server expand** (§2 #38). Not N× 1:1 puts. |
+| Mesh | **Addressed** delivery only (unicast). Radio-broadcast TECH **no** (§2 #53). |
+| Group receipts | **LOCK (cancelled, not deferred):** aggregates “N/M” / “12/30” / “100/100” and per-recipient UI **are not built**. Delivery signal = receipt from a **peer (member)** **or** receipt from the **server** (whichever worked). For CR — exactly one such receipt (§2 #39, #41). |
+| Manual Mesh | Outbound under Mesh limits; **inbound** catch-up of CR/feed from the server when the server is available (§2 #40). |
+| UI 12/30 | **Cancelled permanently:** no delivery counters “N of M” and none planned (no stub, no separate ticket). |
+| SHO-31 | Required on ShortP2P tip before group Mesh: `IsForbiddenOnMeshtastic` + skip binaries in queue; group path enforces the same (§2 #42). |
 
-Опора на код сегодня (1:1, без групп):
+Related materials:
 
-- Клиент: локальная SQLite (`ChatMessageEntity`, `ChatRepository`), сессия `ChatP2PSession`, ключи/шифрование в ShortP2P.Crypto / Messenger.
-- Сервер: store-and-forward непрозрачного шифротекста (`Message.EncryptedDataBase64`, `Blob`/`BlobChunk`), лимит `MessageLimits.MaxCiphertextBytes` = 256 KiB; сервер не читает содержимое.
-- Meshtastic/LoRa: бинарники запрещены (`EnsureMeshtasticAllowsBinary`), текст ≤ 250 символов (`MaxMeshtasticMessageChars`); политика каналов для групп — §13.
-- Путь доставки 1:1: `ChatDeliveryPath` Auto/Server/Mesh; сервер хранит `EncryptedDataBase64` + device fan-out; ChatWire kinds в `ChatWireCodec`.
+- `group-support-schema.odt` / `.png` — entities, Change Request, quorum, trust reference
+- `group-for-users-*.png` — simplified story for website / social
+- `group-interactions-*.png` — interaction diagram (short)
+- `group-interactions-pro-*.png` — detailed diagram for specialists
+- generators `_gen_group_*.py` — source of diagram texts
+
+Code baseline today (1:1, no groups):
+
+- Client: local SQLite (`ChatMessageEntity`, `ChatRepository`), session `ChatP2PSession`, keys/crypto in ShortP2P.Crypto / Messenger.
+- Server: store-and-forward of opaque ciphertext (`Message.EncryptedDataBase64`, `Blob`/`BlobChunk`), limit `MessageLimits.MaxCiphertextBytes` = 256 KiB; server does not read content.
+- Meshtastic/LoRa: binaries forbidden (`EnsureMeshtasticAllowsBinary`), text ≤ 250 chars (`MaxMeshtasticMessageChars`); channel policy for groups — §13.
+- 1:1 delivery path: `ChatDeliveryPath` Auto/Server/Mesh; server stores `EncryptedDataBase64` + device fan-out; ChatWire kinds in `ChatWireCodec`.
 
 ---
 
-## 0. Контекст: TorgLink / ShortP2P сегодня → группы
+## 0. Context: TorgLink / ShortP2P today → groups
 
-Сегодня чат — **1:1**: пара NetworkId, локальная лента на устройстве, доставка по каналам (сервер / UDP / Bluetooth / LoRa), шифрование на клиентах. Сервер хранит шифротекст и раздаёт, не арбитр прав.
+Today chat is **1:1**: a NetworkId pair, local feed on device, delivery over channels (server / UDP / Bluetooth / LoRa), encryption on clients. The server stores ciphertext and distributes it; it is not a rights arbiter.
 
-Группы добавляют **общую идентичность группы** и **общий состав**, но сохраняют ту же философию доверия:
+Groups add a **shared group identity** and **shared membership**, while keeping the same trust philosophy:
 
-| Что | Где живёт правда | Что делает сервер |
+| What | Where truth lives | What the server does |
 |---|---|---|
-| Состав, роли, бан, заявки, имя/аватар | Локальное **актуальное состояние** на каждом члене после CR + кворума | Опционально хранит/отдаёт запечатанные CR и апрувы |
-| Лента сообщений | Локальная лента на устройстве после проверки подписи MSG | Опционально store-and-forward шифротекста MSG |
-| Закрытые ключи | Только на клиентах | Ключей нет |
+| Membership, roles, ban, join requests, name/avatar | Local **Actual State** on each member after CR + quorum | Optionally stores/serves sealed CR and approvals |
+| Message feed | Local feed on device after MSG signature check | Optionally store-and-forward of MSG ciphertext |
+| Private keys | Clients only | No keys |
 
-**Предложение:** групповой шифротекст на сервере — тот же контракт «непрозрачное тело + адресация по NetworkId (и опц. opaque GroupId в метаданных маршрутизации)», без таблицы состава группы на сервере. Групповой ключ и TTL сервера — §14.
-
----
-
-## 1. Цели
-
-1. Зафиксировать роли и права так, чтобы их можно было проверить на клиенте без решения «за пользователя» со стороны сервера.
-2. Развести два контура: **CR** (состав/роли/мета + кворум) и **MSG** (сообщения, только подпись).
-3. Согласовать решения пользователя о ролях, экранах и правилах группы (§2; картинки `group-for-users-*`) со схемами протокола в `plans/` и с текущими паттернами ShortP2P.
-4. Явно пометить **предложения** там, где пользователь ещё не ответил.
+**Proposal:** group ciphertext on the server uses the same contract “opaque body + addressing by NetworkId (and optional opaque GroupId in routing metadata)”, with no group roster table on the server. Group key and server TTL — §14.
 
 ---
 
-## 2. Зафиксированные решения (нельзя терять)
+## 1. Goals
 
-| № | Тема | Решение |
+1. Lock roles and permissions so they can be verified on the client without the server deciding “for the user”.
+2. Separate two planes: **CR** (membership/roles/meta + quorum) and **MSG** (messages, signature only).
+3. Align user decisions on roles, screens, and group rules (§2; images `group-for-users-*`) with protocol diagrams in `plans/` and current ShortP2P patterns.
+4. Explicitly mark **proposals** where the user has not answered yet.
+
+---
+
+## 2. Locked decisions (must not be lost)
+
+| # | Topic | Decision |
 |---|---|---|
-| 1 | Роли | Хозяин (Owner), Админ, Участник; хозяин = создатель по умолчанию |
-| 2 | Имя и аватар группы | Только хозяин |
-| 3 | Одобрение заявок | Хозяин и **Active** админ (Banned админ — нет, §2 №23) |
-| 4 | Разбан: кто | Хозяин и **Active** админ (тот же объём ограничений, что бан; Banned админ — нет) |
-| 5 | Разбан: после | Сразу **Active**; новая заявка не нужна |
-| 6 | Выход хозяина | Нельзя без передачи владения (`ChangeOwner`) |
-| 7 | Власть админа | Нет власти над другим админом и над хозяином |
-| 8 | Удаление сообщений | Жёсткое (hard delete) |
-| 9 | Окно правки своего | Концепт есть; в **v1 — без конечного лимита времени** (правка своего разрешена пока сообщение есть в ленте). Конечный срок (N минут после отправки) — **следующая фаза** |
-| 10 | Боты и кворум | Боты не голосуют и не входят в знаменатель |
-| 11 | Единица кворума | **NetworkId** среди людей (`isBot = false`, статус Active); в знаменатель N входят только NetworkId, от которых локальный узел принял **≥1 пинг за последние 24 часа** (§2 №34) |
-| 12 | UX заявки на вход | При подаче заявки: UI «Ожидаем одобрения» (локализуемо); в лог — полное сообщение, что заявка ждёт одобрения узлами группы / кворума |
-| 13 | Видимость ролей в UI | Участник видит хозяина и админов, их контакты (модель контактов TorgLink), может открыть личный 1:1 чат |
-| 14 | Липкий бан (sticky ban) | Выход (`Leave`) и повторная заявка **не** снимают бан; снять бан может только хозяин или **Active** админ через `UnbanMember` |
-| 15 | Повторный вход забаненного | Заявку **принимают** (не REJECT из‑за бана); после одобрения бан **сохраняется** (Status остаётся Banned, пока не будет Unban) |
-| 16 | Вложения: переключатели хозяина | Хозяин включает/выключает типы: фото / видео / голос / прочие бинарные; плюс максимальные размеры |
-| 17 | Вложения: размеры по умолчанию | Фото **100 KiB**; видео **1 MiB**; документы/прочие **5 MiB**; голос — **по умолчанию разрешён**, `MaxVoiceBytes` = **90 KiB** (92 160 B). Правило: **1 минута** на **экономичном** режиме, **OGG Opus**, средняя сжатость (TorgLink Economy **12 kbit/s**); число — измерение Concentus + округление вверх до 10 KiB (§6.3a) |
-| 18 | TTL сервера: актуальное состояние | Шифротекст, нужный для догона **Actual State** (снапшоты / цепочка CR / Sender Key Distribution) — **не более 6 месяцев** с `CreatedUtc` (§14) |
-| 19 | TTL сервера: лента Add/Edit/Delete | Шифротекст MSG о добавлении / правке / удалении в группе (и коротких TECH той же плоскости) — **не более 1 суток** с `CreatedUtc` (§14) |
-| 20 | Сервер и состав | Сервер **не** хранит и **не** применяет состав участников как сущность; только непрозрачные тела + маршрутизация Src/Tgt NetworkId (+ опц. opaque поля клиента). Состав — только на клиентах после CR |
-| 21 | Догон Actual State: порядок опроса | Клиент запрашивает актуальное состояние / недостающие State-кадры в порядке: **1) сервер → 2) известные узлы по UDP → 3) Bluetooth → 4) LoRa/Meshtastic**. Сервер — предпочтительный транспорт, не арбитр прав (§8, §13.5a) |
-| 22 | Границы частей | Подтверждено §4.1: Actual State на клиенте; CR vs MSG; опциональный сервер без прав и ключей; каналы не подменяют политику; UI ролей из локально принятого состава |
-| 23 | Забаненный админ | Пока `Role=Admin` и `Status=Banned` (до `UnbanMember`): **не** пишет MSG, **не** голосует (как любой Banned) **и не** инициирует админские CR/действия (одобрение заявок, приглашение, exclude/ban/unban, удаление чужих MSG). Поле Role можно не снимать — права режет Status. После Unban → Active права админа возвращаются, если Role всё ещё Admin |
-| 24 | Причины бана | Закрытый `BanReasonCode` (enum, wire uint8) в CR `BanMember`; UI — ключи `groups.ban.reason.*`. Полный список v1 — таблица §4.3 BanReason. Код не меняет sticky/Unban. Неизвестный код на старом клиенте: показать «Другое», бан применить |
-| 25 | Видимость причины бана | Причину (код + строка каталога) видят: забаненный; хозяин; Active-админы; **и остальные члены с `Role=Member`**. Pending-заявитель полный состав не видит (§2 №29) |
-| 26 | Таймаут незакрытого CR | **24 часа** wall-clock от `CreateUtc`; по истечении — Expired, голоса сброшены; новый CR с новым id |
-| 27 | Выход (Leave) — не CR | Выход **не** Change Request: локальное действие + подписанное **TECH-уведомление** `LeaveNotice` (без кворума). По приёму и проверке подписи все узлы удаляют NetworkId из состава (Status=Left, без прав). На сервере состава участников группы **нет** (§2 №20); если у клиента настроена серверная fan-out-группа для рассылки, уходящий и оставшиеся **убирают** его NetworkId из списка целей при последующих put (§13.4). Хозяин не выходит без `ChangeOwner`; липкий бан и его причина **сохраняются** (§2 №14–15); поле Role у Left не даёт прав — §16 п.27; триггер re-share sender key — §14.2 |
-| 28 | Забаненный видит хозяина/админов | Забаненный участник **видит** хозяина и админов и может **открыть 1:1** с ними (эскалация); писать в группу и голосовать по-прежнему **нельзя** |
-| 29 | Pending не видит состав | Заявитель в статусе Pending **не** видит полный состав группы; максимум — **имя группы** и статус «Ожидаем одобрения» |
-| 30 | Целевой размер группы v1 | До **~50 человеческих NetworkId** на группу при наличии сервера; больше — отдельная фаза. Чистый mesh — существенно меньше (**предложение:** ориентир ≤ 10 online) |
-| 31 | Групповое шифрование v1 | **Sender keys** (не общий GCK): у каждого Active-члена свой chain key на группу; получатель хранит ключи всех остальных отправителей. Компрометация устройства читает только ленту его владельца; уход/бан: удалить его chain state; **свой** sender key каждый оставшийся член **re-share автоматически** (§2 №44). Подпись личная (эталон); раздача и ротация — §14 |
-| 44 | Re-share sender key | После локального применения `ExcludeMember` / `BanMember` / принятого TECH `LeaveNotice` **каждый** оставшийся Active-член **автоматически** делает re-share **своего** chain key (новое поколение + distribution оставшимся). Явный TECH/CR для своей ротации не обязателен; **принудительной** ротации чужого ключа через CR **нет** — каждый крутит только свой |
-| 45 | TTL 1:1 на том же сервере | Трафик **1:1** на том же сервере остаётся с единым TTL **30 дней** (текущий `MessageRetention`). Двухклассовый State/Ephemeral — для **групп**; 1:1 на Ephemeral 1 сутки **не** переводим в этой фазе |
-| 46 | Стирание у исключённого | По умолчанию у исключённого/вышедшего **стереть локально**: ленту группы, свой chain key и chain state чужих отправителей (keyring группы). Новых distribution не получать. У оставшихся: удалить его chain state + **авто** re-share своих ключей (§2 №44) |
-| 47 | Тег `RetentionClass` | Клиент при put ставит прозрачный `RetentionClass`: **`State = 0`**, **`Ephemeral = 1`**. Сервер чистит двумя TTL по тегу + `CreatedUtc`, **не** читая тело и **не** зная состава. Для **обратной совместимости**: если тег отсутствует — на сервере по умолчанию **`State`**. Ошибочный класс даёт только неверный TTL, не права |
-| 48 | После `ChangeOwner` | Прежний хозяин становится **Member** (не Admin, не второй Owner) |
-| 49 | Role при Leave / rejoin | При Leave (Status=Left) поле **Role оставляем для истории** (прав нет). При новом вступлении (Approve после Leave/Exclude или новая заявка) Role ставится **Member** автоматически (не восстанавливаем старую Admin/Owner) |
-| 50 | Боты и роли v1 | `isBot=true` **не** Owner и **не** Admin в v1; в кворум не входят (§2 №10–11). Роль в ленте — как участник без голоса, если бота пускают в группу |
-| 51 | Причина бана обязательна | При новом `BanMember` код причины **обязателен**: UI и протокол требуют выбор **1–15**. `Unspecified = 0` только для старых кадров / отсутствия поля (обратная совместимость), не как допустимый выбор при новом бане |
-| 52 | Комментарий к причине бана | Дополнительно к коду 1–15 допускается **короткий свободный текст ≤ 30 символов** на **всех** каналах (Server/UDP/Mesh), если весь CR укладывается в лимиты канала. Не заменяет обязательный enum |
-| 53 | Mesh: только unicast | На Mesh — **только адресная** доставка членам (unicast к известным MeshId). Radio-broadcast для TECH/алертов в v1 **нет** |
-| 32 | Снапшот Actual State: формат | Снапшот для новичка — **полный дамп**: члены группы (NetworkId + эталоны fingerprint/pubkey + isBot), роли (Role) и статусы (Status) каждого, политика группы (имя, аватар-ID, AttachmentPolicy с переключателями и лимитами). Не «только цепочка CR»; цепочка остаётся журналом, снапшот — итоговое состояние на момент выдачи |
-| 33 | Снапшот Actual State: подпись | Снапшот подписывается **каждым голосовавшим**: коллекция подписей кворума на **хэш снапшота** (подписи NetworkId людей Active, участвовавших в последнем применённом CR). Новичок проверяет, что порог кворума набран (правила §5), прежде чем применить снапшот. Одной подписи хозяина **недостаточно** |
-| 34 | Кворум: база по активности | Знаменатель кворума (N) — **только люди, от которых локальный узел принял хотя бы один пинг за последние 24 часа**. Критерий активности: **принятый ping** от данного NetworkId (не MSG/голос/TECH как замена пинга). Давно без пинга **не входят** в N: иначе в группе, где большинство офлайн давно, ни один CR не соберёт порог. Владение правами при этом не теряется: член без свежего пинга остаётся членом (Status=Active, роль сохраняется), просто в N текущего CR не считается; его голос, если придёт в срок, **учитывается**, но его отсутствие не блокирует кворум. Журнал последних принятых пингов — локально на узле (±5 мин окна часов сохраняются) |
-| 35 | Rate limit сервера и приоритет CR | С одного NetworkId на сервер — **не более 10 запросов в минуту**; сверх лимита — ответ **HTTP 429**. На клиенте: CR и апрувы кворума **приоритетнее** исходящих MSG/вложений **> 10 KiB** (сначала уходят CR/апрувы, потом массивные тела) |
-| 36 | Отклонение заявки | Отдельного CR `RejectMember` **нет**. Заявка либо одобряется (`ApproveMember`), либо остаётся неодобренной и **истекает** (Expired) / снимается заявителем (Cancelled). Явного «отклонено» в протоколе нет |
-| 37 | Упаковка политики вложений | Один CR `SetAttachmentPolicy`: все переключатели и max sizes в одном `ChangeData` (экономия трафика / кворума). Отдельных CR на каждый тип/лимит **нет** |
-| 38 | Fan-out сервера v1 | **Один put** с ciphertext + **список целей** (multi-target / server expand list): сервер раздаёт по inbox устройств целей. Не N× независимых put с клиента. Сервер по-прежнему **не** хранит roster группы и не решает права — только маршрутизация по переданному списку NetworkId (§13.4) |
-| 39 | Receipts в группе (CR) | Для CR нужен **ровно один** receipt доставки: от **первого узла**, принявшего CR, **или** при поступлении CR на **любой** из доступных серверов (что раньше / что сработало). Не собирать N receipts со всех членов. Кворум голосов — отдельно от этого receipt. На Mesh отдельный receipt **не** требуется, если уже есть один от первого узла или от сервера |
-| 40 | Догон ленты при ручном Mesh | Даже при ручном Mesh у отправителя: **входящий** догон ленты (Ephemeral: MSG Add/Edit/Delete) при **доступном сервере** начинается с сервера (тот же приоритет, что Actual State §2 №21). Исходящие по-прежнему с ограничениями Mesh |
-| 41 | UI доставки в группе | В v1 — только **общий** статус доставки сообщения/CR (в духе одного receipt §2 №39). Счётчик «доставлено 12/30» и per-recipient UI **не** делаем |
-| 42 | Предшественник SHO-31 | До кода групп **обязательно** влить в tip ShortP2P ветку SHO-31 (`IsForbiddenOnMeshtastic`, skip queued binary retries, strip Meshtastic destinations). Без этого групповой Mesh снова будет пытаться слать бинарники из очереди |
-| 43 | Blob вложений ленты | Blob тел вложений ленты на сервере — класс **Ephemeral**, TTL **≤ 1 суток** (как MSG Add/Edit/Delete), иначе тело переживает метаданные Delete |
+| 1 | Roles | Owner, Admin, Member; owner = creator by default |
+| 2 | Group name and avatar | Owner only |
+| 3 | Approving join requests | Owner and **Active** admin (Banned admin — no, §2 #23) |
+| 4 | Unban: who | Owner and **Active** admin (same restriction scope as ban; Banned admin — no) |
+| 5 | Unban: after | Immediately **Active**; no new join request needed |
+| 6 | Owner leave | Not allowed without transferring ownership (`ChangeOwner`) |
+| 7 | Admin power | No power over another admin or over the owner |
+| 8 | Message deletion | Hard delete |
+| 9 | Edit-own window | Concept exists; in **v1 — no finite time limit** (edit own while the message remains in the feed). Finite window (N minutes after send) — **next phase** |
+| 10 | Bots and quorum | Bots do not vote and are not in the denominator |
+| 11 | Quorum unit | **NetworkId** among humans (`isBot = false`, Active status); denominator N includes only NetworkIds from which the local node received **≥1 ping in the last 24 hours** (§2 #34) |
+| 12 | Join-request UX | On submit: UI «Ожидаем одобрения» (“Awaiting approval”; localizable); in log — full message that the request awaits approval by group nodes / quorum |
+| 13 | Role visibility in UI | Member sees owner and admins, their contacts (TorgLink contact model), can open a private 1:1 chat |
+| 14 | Sticky ban | Leave (`Leave`) and re-apply **do not** clear the ban; only owner or **Active** admin can clear via `UnbanMember` |
+| 15 | Re-join of banned user | Request is **accepted** (not REJECT because of ban); after approval the ban **remains** (Status stays Banned until Unban) |
+| 16 | Attachments: owner toggles | Owner enables/disables types: photo / video / voice / other binary; plus max sizes |
+| 17 | Attachments: default sizes | Photo **100 KiB**; video **1 MiB**; documents/other **5 MiB**; voice — **allowed by default**, `MaxVoiceBytes` = **90 KiB** (92 160 B). Rule: **1 minute** in **economy** mode, **OGG Opus**, medium compression (TorgLink Economy **12 kbit/s**); figure — Concentus measurement + round up to 10 KiB (§6.3a) |
+| 18 | Server TTL: Actual State | Ciphertext needed for **Actual State** catch-up (snapshots / CR chain / Sender Key Distribution) — **at most 6 months** from `CreatedUtc` (§14) |
+| 19 | Server TTL: Add/Edit/Delete feed | Ciphertext of MSG add / edit / delete in the group (and short TECH of the same plane) — **at most 1 day** from `CreatedUtc` (§14) |
+| 20 | Server and membership | Server **does not** store or apply member roster as an entity; only opaque bodies + routing Src/Tgt NetworkId (+ optional opaque client fields). Membership — only on clients after CR |
+| 21 | Actual State catch-up: poll order | Client requests Actual State / missing State frames in order: **1) server → 2) known nodes over UDP → 3) Bluetooth → 4) LoRa/Meshtastic**. Server is preferred transport, not a rights arbiter (§8, §13.5a) |
+| 22 | Part boundaries | Confirmed §4.1: Actual State on client; CR vs MSG; optional server without rights or keys; channels do not replace policy; role UI from locally accepted membership |
+| 23 | Banned admin | While `Role=Admin` and `Status=Banned` (until `UnbanMember`): **does not** send MSG, **does not** vote (like any Banned) **and does not** initiate admin CR/actions (approve joins, invite, exclude/ban/unban, delete others’ MSG). Role field may stay — Status cuts rights. After Unban → Active, admin rights return if Role is still Admin |
+| 24 | Ban reasons | Closed `BanReasonCode` (enum, wire uint8) in CR `BanMember`; UI — keys `groups.ban.reason.*`. Full v1 list — §4.3 BanReason table. Code does not change sticky/Unban. Unknown code on old client: show “Other”, still apply ban |
+| 25 | Ban-reason visibility | Reason (code + catalog string) is visible to: the banned user; owner; Active admins; **and other members with `Role=Member`**. Pending applicant does not see full membership (§2 #29) |
+| 26 | Open CR timeout | **24 hours** wall-clock from `CreateUtc`; then Expired, votes cleared; new CR with new id |
+| 27 | Leave — not a CR | Leave is **not** a Change Request: local action + signed **TECH notice** `LeaveNotice` (no quorum). On receive and signature check all nodes remove the NetworkId from membership (Status=Left, no rights). Server has **no** group roster (§2 #20); if the client has a server fan-out target list, the leaving member and remaining members **remove** that NetworkId from targets on later puts (§13.4). Owner cannot leave without `ChangeOwner`; sticky ban and its reason **remain** (§2 #14–15); Role on Left grants no rights — §16 item 27; sender-key re-share trigger — §14.2 |
+| 28 | Banned sees owner/admins | A banned member **sees** owner and admins and may **open 1:1** with them (escalation); writing to the group and voting remain **forbidden** |
+| 29 | Pending does not see membership | Applicant with Pending status **does not** see full group membership; at most — **group name** and status «Ожидаем одобрения» (“Awaiting approval”) |
+| 30 | Target group size v1 | Up to **~50 human NetworkIds** per group when a server is available; larger — separate phase. Pure mesh — substantially smaller (**proposal:** guide ≤ 10 online) |
+| 31 | Group encryption v1 | **Sender keys** (not shared GCK): each Active member has their own chain key per group; receiver stores keys of all other senders. Device compromise reads only that owner’s feed; leave/ban: delete their chain state; **each** remaining member **automatically re-shares their own** sender key (§2 #44). Signature remains personal (trust reference); distribution and rotation — §14 |
+| 44 | Re-share sender key | After local apply of `ExcludeMember` / `BanMember` / accepted TECH `LeaveNotice`, **every** remaining Active member **automatically** re-shares **their own** chain key (new generation + distribution to remaining). Explicit TECH/CR for own rotation is optional; **forced** rotation of someone else’s key via CR **does not exist** — each rotates only their own |
+| 45 | 1:1 TTL on same server | **1:1** traffic on the same server stays on a single TTL of **30 days** (current `MessageRetention`). Dual-class State/Ephemeral is for **groups**; 1:1 is **not** moved to Ephemeral 1 day in this phase |
+| 46 | Wipe at excluded member | By default the excluded/left member **wipes locally**: group feed, own chain key, and other senders’ chain state (group keyring). No new distributions. Remaining members: delete their chain state + **auto** re-share own keys (§2 #44) |
+| 47 | `RetentionClass` tag | Client sets transparent `RetentionClass` on put: **`State = 0`**, **`Ephemeral = 1`**. Server purges with two TTLs by tag + `CreatedUtc`, **without** reading the body and **without** knowing membership. For **backward compatibility**: if tag is absent — server defaults to **`State`**. Wrong class only yields wrong TTL, not rights |
+| 48 | After `ChangeOwner` | Former owner becomes **Member** (not Admin, not a second Owner) |
+| 49 | Role on Leave / rejoin | On Leave (Status=Left) keep **Role for history** (no rights). On new join (Approve after Leave/Exclude or new request) Role is set to **Member** automatically (do not restore former Admin/Owner) |
+| 50 | Bots and roles v1 | `isBot=true` is **not** Owner and **not** Admin in v1; not in quorum (§2 #10–11). Feed role — like a member without a vote, if a bot is allowed into the group |
+| 51 | Ban reason required | On new `BanMember` the reason code is **required**: UI and protocol require choosing **1–15**. `Unspecified = 0` only for old frames / missing field (backward compatibility), not as a valid new-ban choice |
+| 52 | Ban-reason comment | In addition to code 1–15, a **short free-text ≤ 30 characters** is allowed on **all** channels (Server/UDP/Mesh) if the whole CR fits channel limits. Does not replace the required enum |
+| 53 | Mesh: unicast only | On Mesh — **addressed** delivery to members only (unicast to known MeshIds). Radio-broadcast for TECH/alerts in v1 **no** |
+| 32 | Actual State snapshot: format | Snapshot for a newcomer — **full dump**: group members (NetworkId + fingerprint/pubkey trust refs + isBot), Role and Status of each, group policy (name, avatar id, AttachmentPolicy with toggles and limits). Not “CR chain only”; the chain remains a journal, the snapshot is the resulting state at issue time |
+| 33 | Actual State snapshot: signature | Snapshot is signed by **every voter**: collection of quorum signatures over the **snapshot hash** (signatures of Active human NetworkIds that participated in the last applied CR). Newcomer verifies quorum threshold (§5) before applying. Owner signature alone is **not enough** |
+| 34 | Quorum: activity base | Quorum denominator (N) — **only humans from whom the local node received at least one ping in the last 24 hours**. Activity criterion: **accepted ping** from that NetworkId (MSG/vote/TECH are not substitutes for ping). Long-silent members **are not in N**: otherwise in a group where most are long offline, no CR can reach threshold. Rights are not lost: a member without a fresh ping stays a member (Status=Active, role kept), just is not counted in N for the current CR; their vote, if it arrives in time, **counts**, but their absence does not block quorum. Journal of last accepted pings — local on the node (±5 min clock window preserved) |
+| 35 | Server rate limit and CR priority | From one NetworkId to the server — **at most 10 requests per minute**; over limit — **HTTP 429**. On client: CR and quorum approvals are **higher priority** than outbound MSG/attachments **> 10 KiB** (CR/approvals leave first, then large bodies) |
+| 36 | Rejecting a join request | No separate CR `RejectMember`. Request is either approved (`ApproveMember`) or stays unapproved and **expires** (Expired) / is withdrawn by applicant (Cancelled). No explicit “rejected” in protocol |
+| 37 | Attachment policy packing | One CR `SetAttachmentPolicy`: all toggles and max sizes in one `ChangeData` (traffic / quorum savings). No separate CR per type/limit |
+| 38 | Server fan-out v1 | **One put** with ciphertext + **target list** (multi-target / server expand list): server distributes to target devices’ inboxes. Not N× independent puts from the client. Server still **does not** store group roster and does not decide rights — only routing by the provided NetworkId list (§13.4) |
+| 39 | Group receipts (CR) | **LOCK:** delivery signal = **one** receipt: from a **peer (member)** that accepted the frame, **or** from the **server** on successful server delivery (whichever first / worked). Do not collect N receipts or build “delivered N/M”. Vote quorum is separate from this receipt. On Mesh a separate receipt is **not** required if one already exists from peer or server |
+| 40 | Feed catch-up under manual Mesh | Even with manual Mesh at the sender: **inbound** feed catch-up (Ephemeral: MSG Add/Edit/Delete) when the **server is available** starts with the server (same priority as Actual State §2 #21). Outbound still under Mesh limits |
+| 41 | Group delivery UI | **LOCK (cancelled):** only a **shared** status from one receipt (§2 #39) — peer **or** server. Aggregates “12/30”, “100/100”, “N of M” and per-recipient UI **are not built** (not “later” — **will not exist**) |
+| 42 | SHO-31 predecessor | Before group code, **must** merge SHO-31 into ShortP2P tip (`IsForbiddenOnMeshtastic`, skip queued binary retries, strip Meshtastic destinations). Without this, group Mesh will again try to send binaries from the queue |
+| 43 | Feed attachment blobs | Attachment body blobs on the server — class **Ephemeral**, TTL **≤ 1 day** (same as MSG Add/Edit/Delete), otherwise the body outlives Delete metadata |
 
 ---
 
-## 3. Критика текущего / заявленного подхода
+## 3. Critique of the current / stated approach
 
-### 3.1. Слабые места
+### 3.1. Weak points
 
-1. **Дамп прав без слоя доверия.** Матрица «хозяин/админ/участник» сама по себе не даёт одинаковой картины на всех устройствах. Без подписей и локального кворума сервер или один клиент легко становятся скрытым арбитром.
-2. **Смешение CR и MSG.** Если удаление чужого сообщения или смена состава идут одним путём, либо лента дорожает (кворум на каждое сообщение), либо состав дешевеет и становится подделываемым.
-3. **Расхождение схем и решений.** В odt/генераторах `SetAvatar` ещё у админа; боты в кворуме и единица кворума в odt ещё открыты — решения пользователя уже закрыли это, материалы нужно синхронизировать.
-4. **Жёсткое удаление без политики догона.** Позже присоединившийся не видит текст; без явного правила «MessageId отсутствует = удалено / никогда не было» ленты разъедутся.
-5. **Заявка на вход без явного UX-состояния.** Если не разделить «заявка ушла» и «кворум/одобрение идёт», пользователь думает, что вход мгновенный, а узлы ещё голосуют.
-6. **Видимость ролей без привязки к контактам.** Если хозяин/админы показаны только строкой NetworkId без карточки контакта и перехода в 1:1, нельзя нормально написать им в личный чат.
+1. **Rights dump without a trust layer.** An “owner/admin/member” matrix alone does not yield the same picture on all devices. Without signatures and local quorum, the server or one client easily becomes a hidden arbiter.
+2. **Mixing CR and MSG.** If deleting another’s message or changing membership share one path, either the feed becomes expensive (quorum on every message) or membership becomes cheap and forgeable.
+3. **Diagrams vs decisions drift.** In odt/generators `SetAvatar` is still with admin; bots in quorum and quorum unit in odt are still open — user decisions already closed these; materials must be synced.
+4. **Hard delete without catch-up policy.** A late joiner never sees the text; without an explicit rule “MessageId missing = deleted / never existed”, feeds diverge.
+5. **Join request without an explicit UX state.** If “request sent” and “quorum/approval in progress” are not separated, the user expects instant join while nodes are still voting.
+6. **Role visibility without contact binding.** If owner/admins are shown only as a NetworkId string without a contact card and 1:1 navigation, users cannot properly message them privately.
 
-### 3.2. Риски
+### 3.2. Risks
 
-- Два мира: UI-права и сетевая правда после офлайна / переупорядочивания.
-- Компрометация ключа члена → валидные MSG без кворума; ключ хозяина → инициация ChangeOwner (всё ещё нужен кворум).
-- Пики опросов CR по слабым каналам при частых сменах состава.
-- Стоимость сопровождения: размазанные проверки роли в UI вместо единого реестра ChangeType ↔ роль ↔ кворум.
+- Two worlds: UI rights vs network truth after offline / reordering.
+- Member key compromise → valid MSG without quorum; owner key → can initiate ChangeOwner (quorum still required).
+- CR poll spikes on weak channels under frequent membership changes.
+- Maintenance cost: scattered role checks in UI instead of one ChangeType ↔ role ↔ quorum registry.
 
-### 3.3. Цена сопровождения
+### 3.3. Maintenance cost
 
-Каждое новое право без типа CR и без теста REJECT ломает и протокол, и экраны. Дешевле держать один реестр операций и локальный движок применения Actual State.
+Every new right without a CR type and without a REJECT test breaks both protocol and screens. Cheaper to keep one operation registry and a local Actual State apply engine.
 
 ---
 
-## 4. Предлагаемый вариант
+## 4. Proposed approach
 
-### 4.1. Границы частей (подтверждено пользователем, §2 №22)
+### 4.1. Part boundaries (confirmed by user, §2 #22)
 
-| Часть | Делает | Не делает |
+| Part | Does | Does not |
 |---|---|---|
-| **Group Actual State (клиент)** | Хранит Group, Membership, Role, Ban, JoinRequest, эталоны NetworkId+fingerprint+pubkey | Не доверяет серверу как арбитру |
-| **Контур CR** | Состав, роли, бан/разбан, имя/аватар, одобрение заявок; локальный кворум по NetworkId людей | Не голосует за обычные сообщения |
-| **Контур MSG** | Add / Edit / Delete; только подпись + эталон | Не меняет состав и роли |
-| **Сервер (опц.)** | хранение/раздача запечатанных копий; fan-out по адресатам | Не голосует, не решает права, ключей нет |
-| **Каналы** | Догон Actual State: сервер → UDP → Bluetooth → LoRa (§2 №21); исходящий fan-out — §13 | Не подменяют политику прав; сервер не арбитр состава |
-| **UI ролей / контактов** | Список хозяина и админов из локально принятого состава; карточки; переход в 1:1 | Не берёт роли с сервера «как истину» |
+| **Group Actual State (client)** | Stores Group, Membership, Role, Ban, JoinRequest, NetworkId+fingerprint+pubkey trust refs | Does not trust the server as arbiter |
+| **CR plane** | Membership, roles, ban/unban, name/avatar, join approvals; local quorum by human NetworkId | Does not vote on ordinary messages |
+| **MSG plane** | Add / Edit / Delete; signature + trust ref only | Does not change membership or roles |
+| **Server (optional)** | store/serve sealed copies; fan-out to addressees | Does not vote, does not decide rights, no keys |
+| **Channels** | Actual State catch-up: server → UDP → Bluetooth → LoRa (§2 #21); outbound fan-out — §13 | Do not replace rights policy; server is not membership arbiter |
+| **Role / contact UI** | Owner and admin list from locally accepted membership; cards; navigate to 1:1 | Does not take roles from the server “as truth” |
 
-### 4.2. Почему так лучше
+### 4.2. Why this is better
 
-1. Совпадает с уже согласованными схемами и с моделью 1:1 ShortP2P (клиент решает, сервер хранит шифротекст).
-2. Дорогие операции редки (CR); лента остаётся дешёвой (MSG).
-3. Кворум по NetworkId без ботов устойчив к мультиустройствам и не размывается ботами.
-4. UX заявки и видимость хозяина/админов опираются на **локально принятое** состояние — без второго источника правды.
+1. Matches already agreed diagrams and the 1:1 ShortP2P model (client decides, server stores ciphertext).
+2. Expensive operations are rare (CR); the feed stays cheap (MSG).
+3. Quorum by NetworkId without bots is resilient to multi-device and is not diluted by bots.
+4. Join UX and owner/admin visibility rest on **locally accepted** state — no second source of truth.
 
-### 4.3. Данные (сущности)
+### 4.3. Data (entities)
 
 #### Group
 
 - `GroupId` (GUID)
-- `Name`, `Description`, `Avatar` (id/ссылка; по LoRa тело не гоняется)
+- `Name`, `Description`, `Avatar` (id/link; body not carried over LoRa)
 - `Status`: Active / Non-Active
 - `OwnerNetworkId`
-- Политика вложений (только хозяин меняет): `AllowPhoto`, `AllowVideo`, `AllowVoice`, `AllowOtherBinary`; `MaxPhotoBytes` (default 100 KiB), `MaxVideoBytes` (default 1 MiB), `MaxOtherBinaryBytes` / docs (default 5 MiB); `AllowVoice` по умолчанию **вкл**; `MaxVoiceBytes` default **90 KiB** (92 160 B) — правило «**1 минута** / экономичный / OGG Opus / средняя сжатость»
+- Attachment policy (owner only changes): `AllowPhoto`, `AllowVideo`, `AllowVoice`, `AllowOtherBinary`; `MaxPhotoBytes` (default 100 KiB), `MaxVideoBytes` (default 1 MiB), `MaxOtherBinaryBytes` / docs (default 5 MiB); `AllowVoice` default **on**; `MaxVoiceBytes` default **90 KiB** (92 160 B) — rule “**1 minute** / economy / OGG Opus / medium compression”
 
 #### Membership
 
 - `GroupId`, `NetworkId`
-- `NickName`, `Avatar` (профиль участника в группе)
+- `NickName`, `Avatar` (member profile in the group)
 - `isBot`
-- `Role`: Owner | Admin | Member (хозяин также OwnerNetworkId на Group)
-- `Status`: Active | Banned | PendingJoin | Left (Left — после добровольного выхода; **предложение**)
+- `Role`: Owner | Admin | Member (owner also OwnerNetworkId on Group)
+- `Status`: Active | Banned | PendingJoin | Left (Left — after voluntary leave; **proposal**)
 
 #### Role
 
-**Не** отдельная таблица людей и **не** мнение сервера. Роль — поле (или однозначный вывод) записи `Membership` в **локально принятом** Actual State.
+**Not** a separate people table and **not** a server opinion. Role is a field (or deterministic derivation) of the `Membership` record in the **locally accepted** Actual State.
 
-Три значения: `Owner` | `Admin` | `Member`. На экране: Хозяин / Админ / Участник.
+Three values: `Owner` | `Admin` | `Member`. On screen: Owner / Admin / Member.
 
-##### Инварианты (после применения CR)
+##### Invariants (after applying a CR)
 
-| Инвариант | Смысл |
+| Invariant | Meaning |
 |---|---|
-| Owner ровно один | Ровно одна запись Membership с `Role=Owner`; её `NetworkId` **совпадает** с `Group.OwnerNetworkId`. Двух хозяев нет. Нулевого хозяина у Active-группы нет (после создания создатель — Owner; смена только через `ChangeOwner`). |
-| Admin — ноль или много | Любое число `Role=Admin`. Пустой список админов допустим. |
-| Member — остальные Active | Всякий `Status=Active`, `isBot=false`, кто не Owner и не Admin, имеет `Role=Member`. Нет четвёртой человеческой роли в v1. |
+| Exactly one Owner | Exactly one Membership with `Role=Owner`; its `NetworkId` **matches** `Group.OwnerNetworkId`. No two owners. No zero owner on an Active group (after creation creator is Owner; change only via `ChangeOwner`). |
+| Admin — zero or many | Any number of `Role=Admin`. Empty admin list is allowed. |
+| Member — other Active | Every `Status=Active`, `isBot=false`, who is neither Owner nor Admin, has `Role=Member`. No fourth human role in v1. |
 
-«Проекция» значит: список «хозяин / админы / участники» в UI **строится фильтрами** по Membership, а не копируется вторым реестром. Если фильтр и поле Role разошлись — REJECT / починить Actual State, не «показать как на сервере».
+“Projection” means: the UI list “owner / admins / members” is **built by filters** over Membership, not copied into a second registry. If filter and Role field diverge — REJECT / repair Actual State, do not “show as on the server”.
 
-##### Role и Status — ортогональны
+##### Role and Status are orthogonal
 
 | Status | Owner | Admin | Member |
 |---|---|---|---|
-| Active | Пишет MSG, инициирует CR хозяина, голосует | Пишет MSG, инициирует CR админа (не на Owner/Admin), голосует | Пишет MSG, голосует, CR состава не инициирует |
-| Banned | Недопустимо без предварительного `ChangeOwner` (иначе группа без хозяина) | Роль **может** остаться Admin, но до Unban: нет MSG, нет голоса, **нет админских действий** (§2 №23). В UI «Администраторы» — только `Role=Admin` **и** `Status=Active` (§6.5) | Не пишет, не голосует; бан липкий (§2 №14–15) |
-| PendingJoin | Нет | Нет | Заявитель ещё не Membership Active; роли группы у него нет |
-| Left | Owner не Leave без `ChangeOwner` | После принятого TECH `LeaveNotice` (§2 №27): Status=Left; **Role оставляем для истории** (§2 №49), прав нет | То же |
+| Active | Sends MSG, initiates owner CR, votes | Sends MSG, initiates admin CR (not against Owner/Admin), votes | Sends MSG, votes, does not initiate membership CR |
+| Banned | Invalid without prior `ChangeOwner` (otherwise group has no owner) | Role **may** remain Admin, but until Unban: no MSG, no vote, **no admin actions** (§2 #23). In UI “Administrators” — only `Role=Admin` **and** `Status=Active` (§6.5) | Does not write, does not vote; ban is sticky (§2 #14–15) |
+| PendingJoin | No | No | Applicant is not yet Membership Active; has no group role |
+| Left | Owner does not Leave without `ChangeOwner` | After accepted TECH `LeaveNotice` (§2 #27): Status=Left; **keep Role for history** (§2 #49), no rights | Same |
 
-`Ban` / `Unban` / выход (`LeaveNotice`) **не** обязаны менять поле Role; права смотрят на **пару** (Role, Status=Active). Для админа при Banned это **зафиксировано** (§2 №23): админские CR с его подписи → REJECT, пока Status ≠ Active. Снять админа навсегда — отдельный `RemoveAdmin` (Admin → Member). При Leave: Role **оставляем для истории**, Status=Left (§2 №49). При новом вступлении Role = **Member** автоматически (§2 №49); старый Admin/Owner не восстанавливается. Исключение (`ExcludeMember`) убирает из состава (или Status=Left) — права роли не действуют.
+`Ban` / `Unban` / leave (`LeaveNotice`) **need not** change the Role field; rights look at the **pair** (Role, Status=Active). For a banned admin this is **locked** (§2 #23): admin CR under their signature → REJECT while Status ≠ Active. Permanently demote admin — separate `RemoveAdmin` (Admin → Member). On Leave: **keep Role for history**, Status=Left (§2 #49). On new join Role = **Member** automatically (§2 #49); former Admin/Owner is not restored. Exclude (`ExcludeMember`) removes from membership (or Status=Left) — role rights do not apply.
 
-##### Как меняется Role (только CR)
+##### How Role changes (CR only)
 
-| Переход | CR | Кто инициирует |
+| Transition | CR | Who initiates |
 |---|---|---|
-| (создание группы) → Owner | локально, N=0 | создатель |
-| Member Active → Admin | `AddAdmin` | только Owner |
-| Admin → Member | `RemoveAdmin` | только Owner |
-| Owner A → Owner B; A становится **Member** | `ChangeOwner` | только текущий Owner; нужен кворум (§2 №48) |
-| Join Approved → Member (или Banned, если липкий бан) | `ApproveMember` | Owner или Admin |
+| (group creation) → Owner | local, N=0 | creator |
+| Member Active → Admin | `AddAdmin` | Owner only |
+| Admin → Member | `RemoveAdmin` | Owner only |
+| Owner A → Owner B; A becomes **Member** | `ChangeOwner` | current Owner only; quorum required (§2 #48) |
+| Join Approved → Member (or Banned, if sticky ban) | `ApproveMember` | Owner or Admin |
 
-**Зафиксировано (§2 №48):** после успешного `ChangeOwner` прежний хозяин становится **Member** (не Admin и не второй Owner).
+**Locked (§2 #48):** after successful `ChangeOwner` the former owner becomes **Member** (not Admin and not a second Owner).
 
-Боты: `isBot=true` **не** Owner и **не** Admin в v1 (**зафиксировано §2 №50**); в кворум и в «остальные Active» для знаменателя не входят (§2 №10–11). Роль бота в ленте — как участник без голоса, если его вообще пускают в группу.
+Bots: `isBot=true` is **not** Owner and **not** Admin in v1 (**locked §2 #50**); not in quorum and not in “other Active” for the denominator (§2 #10–11). Bot role in the feed — like a member without a vote, if allowed into the group at all.
 
-##### Отказы
+##### Rejections
 
-- Второй Owner без `ChangeOwner` → REJECT.
-- `AddAdmin` на уже Owner → REJECT.
-- `RemoveAdmin` / Ban / Exclude админа **другим админом** → REJECT (§2 №7).
-- TECH `LeaveNotice` от Owner без `ChangeOwner` → REJECT (не применять, оставить Owner в составе; уходящему UI — сначала передать владение).
-- UI, показывающий роль с сервера или из непроверенного кадра → запрещено; только после локального кворума/подписи.
+- Second Owner without `ChangeOwner` → REJECT.
+- `AddAdmin` on already Owner → REJECT.
+- `RemoveAdmin` / Ban / Exclude of an admin **by another admin** → REJECT (§2 #7).
+- TECH `LeaveNotice` from Owner without `ChangeOwner` → REJECT (do not apply, keep Owner in membership; leaving UI — transfer ownership first).
+- UI showing a role from the server or an unverified frame → forbidden; only after local quorum/signature.
 
-##### Зачем не хранить Role отдельно от Membership
+##### Why not store Role apart from Membership
 
-Иначе появятся два списка («роль» и «членство»), которые разъедутся после офлайна. Цена сопровождения: один фильтр `Role + Status` на клиенте, тесты инварианта «ровно один Active Owner».
+Otherwise two lists (“role” and “membership”) diverge after offline. Maintenance cost: one `Role + Status` filter on the client, invariant tests “exactly one Active Owner”.
 
 #### Ban
 
-- Цель: `NetworkId`
-- Инициатор, TimestampUTC, `BanReasonCode` (закрытый список, §4.3 BanReason; новый бан: **1–15 обязателен**, §2 №51), опц. `BanReasonComment` ≤ 30 символов (§2 №52)
-- После успешного CR `BanMember`: Status = Banned; не пишет MSG, не голосует; если цель была Admin — **дополнительно** не инициирует админские действия до Unban (§2 №23)
-- `UnbanMember` → Status = Active сразу; инициатор — только хозяин или **Active** админ (админ — не на Owner/Admin). Забаненный админ Unban инициировать не может.
-- **Липкий бан:** запись бана привязана к `(GroupId, NetworkId)` и **не** очищается при `Leave`, при истечении членства и при повторной подаче JoinRequest. Снять бан можно **только** успешным `UnbanMember` от хозяина/админа.
+- Target: `NetworkId`
+- Initiator, TimestampUTC, `BanReasonCode` (closed list, §4.3 BanReason; new ban: **1–15 required**, §2 #51), optional `BanReasonComment` ≤ 30 characters (§2 #52)
+- After successful CR `BanMember`: Status = Banned; does not send MSG, does not vote; if target was Admin — **additionally** does not initiate admin actions until Unban (§2 #23)
+- `UnbanMember` → Status = Active immediately; initiator — only owner or **Active** admin (admin — not against Owner/Admin). A banned admin cannot initiate Unban.
+- **Sticky ban:** ban record is bound to `(GroupId, NetworkId)` and is **not** cleared on `Leave`, membership expiry, or re-submit of JoinRequest. Ban can be cleared **only** by successful `UnbanMember` from owner/admin.
 
-##### BanReason (причина) — зафиксировано §2 №24
+##### BanReason — locked §2 #24
 
-Свободный текст как единственная причина **не** используем: перевод, размер CR на LoRa, подписанные обвинения. Сервер код не разбирает.
+Free text as the only reason is **not** used: translation, CR size on LoRa, signed accusations. Server does not interpret the code.
 
 ```text
 enum BanReasonCode : uint8
 {
-    Unspecified     = 0,  // нет кода / старый кадр; UI: «Причина не указана»
-    Misconduct      = 1,  // некорректное поведение
-    Insult          = 2,  // оскорбления
-    Profanity       = 3,  // мат
-    Scam            = 4,  // мошенничество (в т.ч. фишинг / вредоносные ссылки)
-    Pornography     = 5,  // порнография
-    Violence        = 6,  // насилие
-    Spam            = 7,  // спам
-    Ads             = 8,  // реклама
-    Harassment      = 9,  // преследование
-    Impersonation   = 10, // выдача себя за другого
-    Privacy         = 11, // чужие личные данные
-    Illegal         = 12, // запрещённое законом содержимое
-    Compromised     = 13, // скомпрометированный доступ
-    MeshAbuse       = 14, // засорение эфира
-    Other           = 15  // другое
+    Unspecified     = 0,  // no code / old frame; UI: “Reason not specified”
+    Misconduct      = 1,  // misconduct
+    Insult          = 2,  // insults
+    Profanity       = 3,  // profanity
+    Scam            = 4,  // scam (incl. phishing / malicious links)
+    Pornography     = 5,  // pornography
+    Violence        = 6,  // violence
+    Spam            = 7,  // spam
+    Ads             = 8,  // advertising
+    Harassment      = 9,  // harassment
+    Impersonation   = 10, // impersonation
+    Privacy         = 11, // others’ personal data
+    Illegal         = 12, // illegal content
+    Compromised     = 13, // compromised access
+    MeshAbuse       = 14, // airtime abuse
+    Other           = 15  // other
 }
 ```
 
-Значения `16…255` зарезервированы; неизвестный код на клиенте → как `Other`, бан применяется.
+Values `16…255` are reserved; unknown code on client → treat as `Other`, ban still applies.
 
-| Wire | Enum | Ключ UI | Экран (RU) | Смысл |
+| Wire | Enum | UI key | Screen (EN) | Meaning |
 |---:|---|---|---|---|
-| 0 | `Unspecified` | `groups.ban.reason.unspecified` | Причина не указана | Только старые кадры / нет поля. Новый бан: выбор **1–15 обязателен** (§2 №51) |
-| 1 | `Misconduct` | `groups.ban.reason.misconduct` | Некорректное поведение | Общая корзина, если точнее не подходит |
-| 2 | `Insult` | `groups.ban.reason.insult` | Оскорбления | Нападки на человека |
-| 3 | `Profanity` | `groups.ban.reason.profanity` | Мат | Лексика; не то же, что оскорбление |
-| 4 | `Scam` | `groups.ban.reason.scam` | Мошенничество | Обман, выманивание, фишинг, вредоносные ссылки |
-| 5 | `Pornography` | `groups.ban.reason.pornography` | Порнография | |
-| 6 | `Violence` | `groups.ban.reason.violence` | Насилие | Угрозы / призывы к физической расправе |
-| 7 | `Spam` | `groups.ban.reason.spam` | Спам | Повтор, рассылка, засорение ленты |
-| 8 | `Ads` | `groups.ban.reason.ads` | Реклама | Коммерция без массового флуда |
-| 9 | `Harassment` | `groups.ban.reason.harassment` | Преследование | Систематическое доставание |
-| 10 | `Impersonation` | `groups.ban.reason.impersonation` | Выдача себя за другого | Подмена личности, ника, ключа |
-| 11 | `Privacy` | `groups.ban.reason.privacy` | Чужие личные данные | Слив телефонов, адресов, документов третьих лиц |
-| 12 | `Illegal` | `groups.ban.reason.illegal` | Запрещённое законом содержимое | Одна корзина; сервер не классифицирует |
-| 13 | `Compromised` | `groups.ban.reason.compromised` | Скомпрометированный доступ | Отзыв члена + re-share sender keys (§14), не «вина» |
-| 14 | `MeshAbuse` | `groups.ban.reason.mesh_abuse` | Засорение эфира | Злоупотребление LoRa/mesh, не только спам ленты |
-| 15 | `Other` | `groups.ban.reason.other` | Другое | Опц. комментарий ≤ 30 символов (§2 №52) |
+| 0 | `Unspecified` | `groups.ban.reason.unspecified` | Reason not specified | Old frames / missing field only. New ban: choose **1–15 required** (§2 #51) |
+| 1 | `Misconduct` | `groups.ban.reason.misconduct` | Misconduct | General bucket when nothing finer fits |
+| 2 | `Insult` | `groups.ban.reason.insult` | Insults | Attacks on a person |
+| 3 | `Profanity` | `groups.ban.reason.profanity` | Profanity | Lexicon; not the same as insult |
+| 4 | `Scam` | `groups.ban.reason.scam` | Scam | Fraud, phishing, malicious links |
+| 5 | `Pornography` | `groups.ban.reason.pornography` | Pornography | |
+| 6 | `Violence` | `groups.ban.reason.violence` | Violence | Threats / calls to physical harm |
+| 7 | `Spam` | `groups.ban.reason.spam` | Spam | Repetition, mass send, feed flooding |
+| 8 | `Ads` | `groups.ban.reason.ads` | Advertising | Commerce without mass flood |
+| 9 | `Harassment` | `groups.ban.reason.harassment` | Harassment | Systematic bothering |
+| 10 | `Impersonation` | `groups.ban.reason.impersonation` | Impersonation | Identity / nick / key spoofing |
+| 11 | `Privacy` | `groups.ban.reason.privacy` | Others’ personal data | Leaking phones, addresses, third-party documents |
+| 12 | `Illegal` | `groups.ban.reason.illegal` | Illegal content | One bucket; server does not classify |
+| 13 | `Compromised` | `groups.ban.reason.compromised` | Compromised access | Revoke member + re-share sender keys (§14), not “guilt” |
+| 14 | `MeshAbuse` | `groups.ban.reason.mesh_abuse` | Airtime abuse | LoRa/mesh abuse, not only feed spam |
+| 15 | `Other` | `groups.ban.reason.other` | Other | Optional comment ≤ 30 chars (§2 #52) |
 
-В v1 **нет** отдельных кодов: офтопик, политика, религия.
+In v1 there are **no** separate codes for: off-topic, politics, religion.
 
-Код **не** влияет на sticky/Unban. `Compromised` на клиенте **предложение:** наряду с баном подсказать re-share sender keys.
+The code **does not** affect sticky/Unban. For `Compromised` on the client — **proposal:** alongside ban, suggest re-share of sender keys.
 
-**Кто видит причину:** забаненный, хозяин, Active-админы и остальные члены с `Role=Member` — зафиксировано §2 №25. Заявитель в Pending полный состав (и чужие причины бана) не видит (§2 №29).
+**Who sees the reason:** banned user, owner, Active admins, and other members with `Role=Member` — locked §2 #25. Pending applicant does not see full membership (or others’ ban reasons) (§2 #29).
 
-**Комментарий (§2 №52):** опциональное поле текста **≤ 30 символов** вместе с кодом 1–15; разрешено на Server/UDP/Mesh, если весь CR укладывается в лимиты канала (§13).
+**Comment (§2 #52):** optional text field **≤ 30 characters** with code 1–15; allowed on Server/UDP/Mesh if the whole CR fits channel limits (§13).
 
 #### JoinRequest
 
 - `JoinRequestId` (GUID)
-- `GroupId`, `ApplicantNetworkId`, fingerprint/pubkey заявителя
-- `Status`: Pending | Approved | Expired | Cancelled (**без** Rejected: отдельного отклонения нет, §2 №36)
-- `CreatedUtc`, антиповтор
-- Пока Pending: заявитель **не** Member Active
-- **Забаненный заявитель:** наличие бана **не** причина отказать заявке автоматически. Хозяин/админ могут одобрить JoinRequest; после Approved бан **сохраняется** → участник снова в составе как Banned (не пишет MSG, не голосует), пока не сделают Unban → Active. «Отклонить из‑за бана» отдельным CR нельзя — бан и так sticky после Approve.
-- Неодобренная заявка: ждёт до истечения (таймаут JoinRequest / CR-окна) → Expired; заявитель может Cancelled. UI: «не одобрено / истекло», не «RejectMember».
+- `GroupId`, `ApplicantNetworkId`, applicant fingerprint/pubkey
+- `Status`: Pending | Approved | Expired | Cancelled (**no** Rejected: no separate reject, §2 #36)
+- `CreatedUtc`, anti-replay
+- While Pending: applicant is **not** Member Active
+- **Banned applicant:** an existing ban is **not** automatic grounds to refuse the request. Owner/admin may approve JoinRequest; after Approved the ban **remains** → member is back in membership as Banned (no MSG, no vote) until Unban → Active. Cannot “reject because of ban” via a separate CR — ban is already sticky after Approve.
+- Unapproved request: waits until expiry (JoinRequest / CR-window timeout) → Expired; applicant may Cancelled. UI: “not approved / expired”, not “RejectMember”.
 
 #### ChangeRequest (CR)
 
-- `ChangeType`, `ChangeData`, `Fingerprint`, `Signature`, `TimestampUTC`, id запроса
-- Типы (нормализованные под решения):  
-  `ChangeOwner`, `AddAdmin`, `RemoveAdmin`, `SetName`, `SetAvatar`, `SetAttachmentPolicy` (один пакет на всю политику — §2 №37), `ApproveMember`, `AddMember` (приглашение), `ExcludeMember`, `BanMember`, `UnbanMember`.  
-  **`Leave` здесь нет:** выход — не CR, а локальное действие + TECH `LeaveNotice` без кворума (§2 №27).  
-  **`RejectMember` здесь нет:** явного отклонения заявки нет (§2 №36) — только Approve или истечение/отмена.
-- Только хозяин: ChangeOwner, AddAdmin, RemoveAdmin, SetName, SetAvatar, SetAttachmentPolicy
-- Хозяин и **Active** админ: Approve, Add/Exclude/Ban/Unban (админ — не на Owner/Admin; Banned админ — нет, §2 №23)
+- `ChangeType`, `ChangeData`, `Fingerprint`, `Signature`, `TimestampUTC`, request id
+- Types (normalized to decisions):  
+  `ChangeOwner`, `AddAdmin`, `RemoveAdmin`, `SetName`, `SetAvatar`, `SetAttachmentPolicy` (one packet for whole policy — §2 #37), `ApproveMember`, `AddMember` (invite), `ExcludeMember`, `BanMember`, `UnbanMember`.  
+  **`Leave` is not here:** leave is not a CR but a local action + TECH `LeaveNotice` without quorum (§2 #27).  
+  **`RejectMember` is not here:** no explicit join reject (§2 #36) — only Approve or expiry/cancel.
+- Owner only: ChangeOwner, AddAdmin, RemoveAdmin, SetName, SetAvatar, SetAttachmentPolicy
+- Owner and **Active** admin: Approve, Add/Exclude/Ban/Unban (admin — not against Owner/Admin; Banned admin — no, §2 #23)
 
 #### Message (MSG)
 
 - `MessageId` (GUID), `GroupId`, `AuthorNetworkId`, `TimestampUTC`, payload, `Fingerprint`, `Signature`
-- Операции: Add / Edit (свои) / Delete (свои | чужие по роли) — hard delete
-- Без кворума
+- Operations: Add / Edit (own) / Delete (own | others by role) — hard delete
+- No quorum
 
-#### Ключи и подписи
+#### Keys and signatures
 
-- Эталон на узле: `NetworkId` + fingerprint открытого ключа + материал verify
-- Проверка любого CR/MSG: (1) NetworkId ∈ эталон, (2) fingerprint совпал, (3) подпись тела верна — иначе REJECT
-- Антиповтор: id + UTC в окне ±5 мин; повтор id — отброс
-- Ключи содержимого группы — **sender keys** (chain key на отправителя, §2 №31), **отделены** от ключей подписи личности; раздача, хранение и ротация — §14
+- Trust reference on the node: `NetworkId` + public-key fingerprint + verify material
+- Any CR/MSG check: (1) NetworkId ∈ trust ref, (2) fingerprint matches, (3) body signature valid — else REJECT
+- Anti-replay: id + UTC within ±5 min window; duplicate id — drop
+- Group content keys — **sender keys** (per-sender chain key, §2 #31), **separated** from identity signature keys; distribution, storage, rotation — §14
 
-### 4.4. Матрица прав
+### 4.4. Rights matrix
 
-Обозначения: **CR** — Change Request + кворум; **MSG** — только подпись.  
-Колонка **Админ** = `Role=Admin` **и** `Status=Active`. Забаненный админ в эту колонку **не** входит (§2 №23).
+Legend: **CR** — Change Request + quorum; **MSG** — signature only.  
+Column **Admin** = `Role=Admin` **and** `Status=Active`. A banned admin is **not** in this column (§2 #23).
 
-| Действие | Хозяин | Админ (Active) | Участник | Не-участник / Pending / Banned |
+| Action | Owner | Admin (Active) | Member | Non-member / Pending / Banned |
 |---|---|---|---|---|
-| Создать группу | — (создатель) | Нет | Нет | Да (новая группа) |
-| Запросить вступление | — | — | — | Да → JoinRequest Pending |
-| Одобрить заявку | CR ApproveMember | CR ApproveMember | Нет | Нет |
-| Отклонить заявку явно | Нет (§2 №36) | Нет | Нет | Нет |
-| Добавить (приглашение) | CR | CR | Нет | Нет |
-| Выйти | Нет без ChangeOwner | TECH LeaveNotice | TECH LeaveNotice | — |
-| Исключить / бан / разбан | CR | CR* | Нет | Нет |
-| Назначить / снять админа | CR | Нет | Нет | Нет |
-| ChangeOwner | CR | Нет | Нет | Нет |
-| Имя / аватар группы | CR | Нет | Нет | Нет |
-| Переключатели вложений + max size | CR | Нет | Нет | Нет |
-| Писать / править своё / удалить своё | MSG | MSG | MSG | Нет |
-| Удалить чужое | MSG hard | MSG hard | Нет | Нет |
-| Видеть хозяина и админов, открыть 1:1 | Да | Да | Да | Banned — **да** (§2 №28); Pending — только имя группы и статус «Ожидаем одобрения», без состава (§2 №29) |
+| Create group | — (creator) | No | No | Yes (new group) |
+| Request join | — | — | — | Yes → JoinRequest Pending |
+| Approve join | CR ApproveMember | CR ApproveMember | No | No |
+| Explicitly reject join | No (§2 #36) | No | No | No |
+| Add (invite) | CR | CR | No | No |
+| Leave | No without ChangeOwner | TECH LeaveNotice | TECH LeaveNotice | — |
+| Exclude / ban / unban | CR | CR* | No | No |
+| Add / remove admin | CR | No | No | No |
+| ChangeOwner | CR | No | No | No |
+| Group name / avatar | CR | No | No | No |
+| Attachment toggles + max size | CR | No | No | No |
+| Write / edit own / delete own | MSG | MSG | MSG | No |
+| Delete others’ | MSG hard | MSG hard | No | No |
+| See owner and admins, open 1:1 | Yes | Yes | Yes | Banned — **yes** (§2 #28); Pending — only group name and status «Ожидаем одобрения» (“Awaiting approval”), no membership (§2 #29) |
 
-\* Админ не действует на хозяина и другого админа.  
-\*\* Banned (в т.ч. с Role=Admin): нет MSG в группу, нет голоса, нет админских CR; Unban не делает сам себе. Leave по-прежнему не снимает бан.
+\* Admin does not act on the owner or another admin.  
+\*\* Banned (including Role=Admin): no MSG to the group, no vote, no admin CR; cannot Unban self. Leave still does not clear the ban.
 
-### 4.5. Отказы и стоимость изменений
+### 4.5. Rejections and change cost
 
-- Нет подписи / эталона → локальный REJECT.
-- Нет кворума → CR висит до таймаута (**предложение** в §7).
-- Leave (TECH `LeaveNotice`) хозяина без ChangeOwner → REJECT.
-- Админ → Owner/Admin → REJECT.
-- CR от `Role=Admin` при `Status=Banned` → REJECT (§2 №23), в том числе Approve/Ban/Unban/Exclude/AddMember и удаление чужого MSG.
-- Смена «аватар только хозяин» уже зафиксирована; поправить odt/генератор.
-- Hard delete: политика догона обязательна (§8), иначе дорогой хаос в поддержке.
+- No signature / trust ref → local REJECT.
+- No quorum → CR hangs until timeout (**proposal** in §7).
+- Leave (TECH `LeaveNotice`) by owner without ChangeOwner → REJECT.
+- Admin → Owner/Admin → REJECT.
+- CR from `Role=Admin` with `Status=Banned` → REJECT (§2 #23), including Approve/Ban/Unban/Exclude/AddMember and deleting others’ MSG.
+- “Avatar owner-only” is already locked; fix odt/generator.
+- Hard delete: catch-up policy is mandatory (§8), otherwise expensive support chaos.
 
 ---
 
-## 5. Два контура: CR vs MSG
+## 5. Two planes: CR vs MSG
 
 ```mermaid
 flowchart LR
-  subgraph CR["Контур CR — состав / роли / мета"]
-    A[Подпись инициатора] --> B[Рассылка членам]
-    B --> C[Локальная проверка эталона]
-    C --> D[Голос NetworkId людей]
-    D --> E{Кворум?}
-    E -->|да| F[Применить Actual State]
-    E -->|нет| G[Ждать / истечь]
+  subgraph CR["CR plane — membership / roles / meta"]
+    A[Initiator signature] --> B[Distribute to members]
+    B --> C[Local trust-ref check]
+    C --> D[Human NetworkId vote]
+    D --> E{Quorum?}
+    E -->|yes| F[Apply Actual State]
+    E -->|no| G[Wait / expire]
   end
-  subgraph MSG["Контур MSG — лента"]
-    H[Подпись автора] --> I[Рассылка]
-    I --> J[Проверка эталона + подписи]
-    J --> K[Лента: UTC / MessageId]
+  subgraph MSG["MSG plane — feed"]
+    H[Author signature] --> I[Distribute]
+    I --> J[Trust-ref + signature check]
+    J --> K[Feed: UTC / MessageId]
   end
-  S[(Сервер шифротекста)] -.-> B
+  S[(Ciphertext server)] -.-> B
   S -.-> I
 ```
 
-Правила кворума (из схем; единица NetworkId, без инициатора, без ботов; **база N — только люди, активные за последние 24 часа**, §2 №34):
+Quorum rules (from diagrams; unit NetworkId, without initiator, without bots; **N base — only humans active in last 24 hours**, §2 #34):
 
-| N (активные за 24 ч без инициатора) | Правило |
+| N (active in 24h excluding initiator) | Rule |
 |---|---|
-| 0 | Автоподтверждение |
-| 1 или 2 | 100% этих NetworkId |
+| 0 | Auto-confirm |
+| 1 or 2 | 100% of those NetworkIds |
 | ≥ 3 | ≥ floor(N × 0.75) |
 
-**Активность за 24 часа (§2 №34):** NetworkId считается в N, если **локальный узел принял от него хотя бы один пинг** за последние 24 часа. MSG / голос / TECH сами по себе **не** заменяют пинг в этом критерии (пинг — отдельный сигнал присутствия). Члены без свежего пинга не блокируют кворум и не теряют членства: их голос, пришедший в срок, учитывается, но отсутствие не мешает набрать порог из «пингованных». Это снимает тупик «300 членов, две трети давно офлайн — решений нет».
+**24-hour activity (§2 #34):** a NetworkId counts in N if the **local node accepted at least one ping from it** in the last 24 hours. MSG / vote / TECH alone **do not** replace ping for this criterion (ping is a separate presence signal). Members without a fresh ping do not block quorum and do not lose membership: their timely vote counts, but their absence does not prevent reaching the threshold from “pinged” members. This removes the deadlock “300 members, two thirds long offline — no decisions”.
 
 ---
 
-## 6. Потоки (создание / администрирование / работа)
+## 6. Flows (create / administer / operate)
 
-### 6.1. Создание группы
-
-```mermaid
-sequenceDiagram
-  actor U as Создатель
-  participant L as Локальный клиент
-  participant P as Пиры (позже)
-  U->>L: Создать группу (имя, опц. аватар)
-  L->>L: GroupId, Owner=U, эталон Owner, Actual State
-  L-->>U: Группа Active, роль Хозяин
-  Note over L,P: Пока один человек — кворум N=0 на стартовые CR не нужен
-```
-
-### 6.2. Заявка на вступление (JoinRequest) + UX
-
-**Кто уведомляет заявителя:** только **локальный клиент заявителя** сразу после успешной постановки JoinRequest в Pending и постановки исходящего CR/заявки в исходящую очередь. Сервер **не** шлёт «бизнес-уведомление об одобрении» — у него нет семантики заявки, только сервер шифротекста.
-
-**Идемпотентность:**
-
-- Повторная отправка с тем же `JoinRequestId` — не создаёт второе Pending; UI не дублирует тост.
-- Повтор с новым id при уже Pending на ту же пару (GroupId, ApplicantNetworkId) — **предложение:** REJECT локально («заявка уже ожидает»).
-- Повторный показ UI при перезапуске приложения: если Status=Pending — снова показать спокойный статус «Ожидаем одобрения», без повторного полного лог-события как новой подачи (**предложение:** лог «подача» один раз; далее debug/trace при resume).
+### 6.1. Creating a group
 
 ```mermaid
 sequenceDiagram
-  actor A as Заявитель
-  participant CA as Клиент заявителя
-  participant S as Сервер (опц.)
-  participant M as Узлы хозяина/админов
-  A->>CA: Подать заявку
-  CA->>CA: JoinRequest Pending + идемпотентный JoinRequestId
-  CA-->>A: UI: «Ожидаем одобрения» (локализация)
-  CA->>CA: Log (полный текст): заявка ожидает одобрения узлами группы / кворума
-  CA->>S: put sealed JoinRequest (опц.)
-  CA->>M: доставка заявки (сервер/UDP/BT/LoRa)
-  M->>M: хозяин или Active-админ инициирует ApproveMember CR
-  M->>M: кворум по NetworkId людей
-  M->>CA: результат (Approved → Active + эталон)
-  CA-->>A: UI: вступили / истекло / не одобрено
+  actor U as Creator
+  participant L as Local client
+  participant P as Peers (later)
+  U->>L: Create group (name, optional avatar)
+  L->>L: GroupId, Owner=U, Owner trust ref, Actual State
+  L-->>U: Group Active, role Owner
+  Note over L,P: While one person — quorum N=0 not needed for starter CR
 ```
 
-Строки:
+### 6.2. Join request (JoinRequest) + UX
 
-- UI (коротко, локализуемо): ключ вроде `groups.join.pending` → «Ожидаем одобрения».
-- Лог (полный смысл, без урезания): например  
+**Who notifies the applicant:** only the **applicant’s local client** immediately after successfully placing JoinRequest in Pending and placing the outbound CR/request in the outbound queue. The server **does not** send a “business approval notification” — it has no join semantics, only ciphertext store-and-forward.
+
+**Idempotency:**
+
+- Resend with the same `JoinRequestId` — does not create a second Pending; UI does not duplicate the toast.
+- Resend with a new id while Pending already exists for the same (GroupId, ApplicantNetworkId) — **proposal:** REJECT locally (“request already pending”).
+- Re-show UI on app restart: if Status=Pending — again show calm status «Ожидаем одобрения» (“Awaiting approval”), without repeating a full log event as a new submit (**proposal:** log “submit” once; then debug/trace on resume).
+
+```mermaid
+sequenceDiagram
+  actor A as Applicant
+  participant CA as Applicant client
+  participant S as Server (optional)
+  participant M as Owner/admin nodes
+  A->>CA: Submit join request
+  CA->>CA: JoinRequest Pending + idempotent JoinRequestId
+  CA-->>A: UI: «Ожидаем одобрения» (“Awaiting approval”; localization)
+  CA->>CA: Log (full text): request awaits approval by group nodes / quorum
+  CA->>S: put sealed JoinRequest (optional)
+  CA->>M: deliver request (server/UDP/BT/LoRa)
+  M->>M: owner or Active admin initiates ApproveMember CR
+  M->>M: quorum by human NetworkId
+  M->>CA: result (Approved → Active + trust ref)
+  CA-->>A: UI: joined / expired / not approved
+```
+
+Strings:
+
+- UI (short, localizable): key like `groups.join.pending` → «Ожидаем одобрения» (“Awaiting approval”).
+- Log (full meaning, not truncated): e.g.  
   `Join request {JoinRequestId} for group {GroupId} is pending approval by group nodes (quorum/CR).`
 
-### 6.3. Одобрение / бан / разбан / смена ролей
+### 6.3. Approve / ban / unban / role changes
 
-- ApproveMember / Ban / Unban / Exclude — CR от Owner или **Active** Admin (*ограничения админа; Banned админ — REJECT, §2 №23).
-- Unban → Active сразу; **единственный** способ снять бан (Leave/rejoin бан не снимают).
-- ApproveMember при активном бане на того же NetworkId: **разрешён**; после кворума бан остаётся (sticky), статус Banned до Unban.
-- AddAdmin / RemoveAdmin / ChangeOwner / SetName / SetAvatar / лимиты вложений — только Owner.
+- ApproveMember / Ban / Unban / Exclude — CR from Owner or **Active** Admin (*admin restrictions; Banned admin — REJECT, §2 #23).
+- Unban → Active immediately; the **only** way to clear a ban (Leave/rejoin do not clear it).
+- ApproveMember with an active ban on the same NetworkId: **allowed**; after quorum the ban remains (sticky), Banned until Unban.
+- AddAdmin / RemoveAdmin / ChangeOwner / SetName / SetAvatar / attachment limits — Owner only.
 
-### 6.3a. Лимиты вложений группы (хозяин)
+### 6.3a. Group attachment limits (owner)
 
-Хозяин задаёт политику бинарных вложений в группе **одним** CR `SetAttachmentPolicy` (все переключатели и размеры в одном `ChangeData` — §2 №37; экономия трафика):
+Owner sets binary attachment policy in the group with **one** CR `SetAttachmentPolicy` (all toggles and sizes in one `ChangeData` — §2 #37; traffic savings):
 
-| Тип | Переключатель | Размер по умолчанию (max) |
+| Type | Toggle | Default max size |
 |---|---|---|
-| Фото | вкл/выкл | **100 KiB** |
-| Видео | вкл/выкл | **1 MiB** |
-| Голос | вкл/выкл; **по умолчанию вкл** | **90 KiB** (92 160 B) — см. правило и измерение ниже |
-| Прочие бинарные / документы | вкл/выкл | **5 MiB** |
+| Photo | on/off | **100 KiB** |
+| Video | on/off | **1 MiB** |
+| Voice | on/off; **default on** | **90 KiB** (92 160 B) — see rule and measurement below |
+| Other binary / documents | on/off | **5 MiB** |
 
-**Правило голоса (зафиксировано пользователем):** размер по умолчанию = **1 минута** голосового на **экономичном** режиме, контейнер **OGG**, **средняя** степень сжатия.
+**Voice rule (locked by user):** default size = **1 minute** of voice in **economy** mode, container **OGG**, **medium** compression.
 
-**Параметры кодера (TorgLink):**
+**Encoder parameters (TorgLink):**
 
-| Параметр | Значение | Источник |
+| Parameter | Value | Source |
 |---|---|---|
-| Режим | `TrafficQualityMode.Economy` («Экономия») | `MediaEconomy` |
-| Кодек / контейнер | Opus в OGG (`audio/ogg`), mono, `OPUS_APPLICATION_VOIP` | `OggOpusEncoder` / `VoiceRecordHelper` |
+| Mode | `TrafficQualityMode.Economy` (“Economy”) | `MediaEconomy` |
+| Codec / container | Opus in OGG (`audio/ogg`), mono, `OPUS_APPLICATION_VOIP` | `OggOpusEncoder` / `VoiceRecordHelper` |
 | Encoder clock | 48 000 Hz | `OpusCodecFactory.CreateEncoder(48000, 1, …)` |
-| PCM записи | Android 48 kHz; Windows MAUI 16 kHz mono PCM16 | `VoiceRecordingSession` |
-| Bitrate Economy (средняя сжатость в TorgLink) | **12 000 bit/s** | `MediaEconomy.EconomyVoiceBitrateBps` (переопределяет ShortP2P Economy **6 000**) |
-| Отдельного Opus «quality/medium» нет | сжатие задаётся **bitrate** режима | — |
+| Recording PCM | Android 48 kHz; Windows MAUI 16 kHz mono PCM16 | `VoiceRecordingSession` |
+| Economy bitrate (medium compression in TorgLink) | **12 000 bit/s** | `MediaEconomy.EconomyVoiceBitrateBps` (overrides ShortP2P Economy **6 000**) |
+| No separate Opus “quality/medium” | compression is set by mode **bitrate** | — |
 
-**Измерение (Concentus 2.2.2 + Concentus.Oggfile 1.0.7, те же API, что у приложения):** 60 с, bitrate 12 000, VOIP mono → OGG:
+**Measurement (Concentus 2.2.2 + Concentus.Oggfile 1.0.7, same APIs as the app):** 60 s, bitrate 12 000, VOIP mono → OGG:
 
-| Сигнал | PCM rate | Размер файла |
+| Signal | PCM rate | File size |
 |---|---|---|
-| Речь-подобный шум | 48 kHz | **90 321 B (88,2 KiB)** |
-| Речь-подобный шум | 16 kHz | **89 252 B (87,2 KiB)** |
-| Тон 440 Hz (справочно) | 48 kHz | 51 796 B (простой сигнал сжимается сильнее) |
-| CBR-оценка | — | `12 000×60/8` = 90 000 B |
+| Speech-like noise | 48 kHz | **90 321 B (88.2 KiB)** |
+| Speech-like noise | 16 kHz | **89 252 B (87.2 KiB)** |
+| 440 Hz tone (reference) | 48 kHz | 51 796 B (simple signal compresses more) |
+| CBR estimate | — | `12 000×60/8` = 90 000 B |
 
-**Выбранный лимит группы (подтверждено пользователем):** **90 KiB = 92 160 B** — округление **вверх** от измеренных ~88 KiB до ближайших 10 KiB (с запасом на метки OGG / вариации речи). При смене кодера важнее **правило** («1 мин / Economy / OGG / средняя сжатость»), число пересчитать тем же способом.
+**Chosen group limit (confirmed by user):** **90 KiB = 92 160 B** — round **up** from measured ~88 KiB to nearest 10 KiB (headroom for OGG tags / speech variation). If the encoder changes, the **rule** matters more (“1 min / Economy / OGG / medium compression”); recompute the number the same way.
 
-Клиент отправителя и получателя сверяют MSG/вложение с локально принятой политикой; нарушение → REJECT локально (сервер по-прежнему не разбирает тип содержимого, только общий потолок сервера вроде 256 KiB ciphertext).
+Sender and receiver clients check MSG/attachment against locally accepted policy; violation → REJECT locally (server still does not parse content type, only the general server ceiling such as 256 KiB ciphertext).
 
-### 6.4. Сообщения
+### 6.4. Messages
 
-- Active Member/Admin/Owner шлёт AddMessage + Actual State-метаданные.
-- Приём: эталон + подпись; лента по UTC, tie-break MessageId; вне ±5 мин — не в ленту.
-- Delete — hard; Edit своих — **без лимита времени в v1** (§2 №9); конечный срок — следующая фаза.
+- Active Member/Admin/Owner sends AddMessage + Actual State metadata.
+- Receive: trust ref + signature; feed by UTC, MessageId tie-break; outside ±5 min — not into the feed.
+- Delete — hard; Edit own — **no time limit in v1** (§2 #9); finite window — next phase.
 
-### 6.5. UI: хозяин, админы, контакты, личный чат
+### 6.5. UI: owner, admins, contacts, private chat
 
-Источник данных: **локально принятый** состав после применения CR (не «мнение сервера»).
+Data source: **locally accepted** membership after CR apply (not “server opinion”).
 
-| Элемент UI | Данные | Поведение |
+| UI element | Data | Behavior |
 |---|---|---|
-| Блок «Хозяин» | Membership Role=Owner | Карточка: ник, аватар контакта если есть в локальной книге, NetworkId |
-| Список «Администраторы» | Role=Admin, Status=Active | То же |
-| Контакт | Существующая модель контактов TorgLink / ChatEntity peer | Если NetworkId уже в контактах — показать карточку контакта; иначе — **предложение:** карточка «по NetworkId группы» с действием «Добавить в контакты» |
-| Открыть личный чат | Навигация / deep-link в существующий 1:1 `ChatP2PSession` | Если чата нет — создать 1:1 как сейчас при добавлении чата по NetworkId; если есть — открыть |
+| “Owner” block | Membership Role=Owner | Card: nick, contact avatar if in local book, NetworkId |
+| “Administrators” list | Role=Admin, Status=Active | Same |
+| Contact | Existing TorgLink / ChatEntity peer contact model | If NetworkId already in contacts — show contact card; else — **proposal:** “by group NetworkId” card with “Add to contacts” |
+| Open private chat | Navigation / deep-link into existing 1:1 `ChatP2PSession` | If no chat — create 1:1 as today when adding a chat by NetworkId; if exists — open |
 
 ```mermaid
 sequenceDiagram
-  actor U as Участник
-  participant G as Экран группы
+  actor U as Member
+  participant G as Group screen
   participant AS as Local Actual State
-  participant C as Контакты / ChatRepository
+  participant C as Contacts / ChatRepository
   participant P as ChatP2PSession 1:1
-  U->>G: Открыть «Участники / Админы»
-  G->>AS: Owner + Admins (принятый состав)
-  AS-->>G: список NetworkId + роли
-  G->>C: сопоставить с контактами
-  U->>G: Открыть чат с админом
-  G->>C: найти/создать ChatEntity 1:1
-  C->>P: EnsureChatSession / открыть UI чата
+  U->>G: Open “Members / Admins”
+  G->>AS: Owner + Admins (accepted membership)
+  AS-->>G: NetworkId list + roles
+  G->>C: map to contacts
+  U->>G: Open chat with admin
+  G->>C: find/create ChatEntity 1:1
+  C->>P: EnsureChatSession / open chat UI
 ```
 
-**Зафиксировано (§2 №28):** забаненный участник **видит** хозяина и админов и может **открыть 1:1** с ними для эскалации; писать в группу и голосовать по-прежнему нельзя.  
-**Зафиксировано (§2 №29):** заявитель в Pending **не** видит полный состав; максимум — имя группы и статус «Ожидаем одобрения».
+**Locked (§2 #28):** a banned member **sees** owner and admins and may **open 1:1** with them for escalation; writing to the group and voting remain forbidden.  
+**Locked (§2 #29):** a Pending applicant **does not** see full membership; at most — group name and status «Ожидаем одобрения» (“Awaiting approval”).
 
 ---
 
-## 7. Краевые случаи и параллелизм
+## 7. Edge cases and concurrency
 
-| Вопрос | Предложение по умолчанию |
+| Question | Default proposal |
 |---|---|
-| Таймаут незакрытого CR | **24 часа** wall-clock с момента CreateUtc; по истечении — Expired, голоса сброшены; новый CR с новым id (§2 №26) |
-| Exclude/Ban во время открытого CR | Пересчитать N и порог по **текущим** активным за 24 ч людям (§2 №34); уже собранные голоса от исключённых NetworkId отбросить |
-| Формат Leave | **Не CR:** локальное действие + подписанный TECH `LeaveNotice` (без кворума), §2 №27; для Owner — REJECT без предварительного ChangeOwner |
-| Два одновременных CR | Применять в порядке (TimestampUTC, ChangeRequestId); конфликтующие по одному полю — второй REJECT после применения первого |
-| Несколько устройств одного NetworkId | Один голос; апрув с любого устройства личности засчитывается как голос этого NetworkId (идемпотентно по id CR + NetworkId) |
-| Повтор JoinRequest | См. §6.2 |
-| Leave при Banned | Бан остаётся; Leave не Unban |
-| Rejoin после Leave при старом бане | JoinRequest принимается; Approve не снимает бан; нужен отдельный Unban |
-| Hard delete при догоне | См. §8 |
-| Часы вне ±5 мин | Не применять до входа в окно; не расширять окно молча |
-| Админ одобряет заявку, параллельно RemoveAdmin | Если к моменту локального применения инициатор уже не Admin/Owner — REJECT этого Approve |
-| Админ инициировал CR, параллельно его Ban | К моменту применения: если инициатор Banned — REJECT его админского CR (§2 №23); голос Banned в кворуме не считать |
+| Open CR timeout | **24 hours** wall-clock from CreateUtc; then Expired, votes cleared; new CR with new id (§2 #26) |
+| Exclude/Ban during an open CR | Recalculate N and threshold from **current** humans active in 24h (§2 #34); discard already collected votes from excluded NetworkIds |
+| Leave format | **Not a CR:** local action + signed TECH `LeaveNotice` (no quorum), §2 #27; for Owner — REJECT without prior ChangeOwner |
+| Two concurrent CRs | Apply in order (TimestampUTC, ChangeRequestId); conflicting on one field — second REJECT after first applies |
+| Multiple devices of one NetworkId | One vote; approval from any device of the identity counts as that NetworkId’s vote (idempotent by CR id + NetworkId) |
+| Repeat JoinRequest | See §6.2 |
+| Leave while Banned | Ban remains; Leave is not Unban |
+| Rejoin after Leave with old ban | JoinRequest accepted; Approve does not clear ban; separate Unban required |
+| Hard delete on catch-up | See §8 |
+| Clocks outside ±5 min | Do not apply until inside window; do not silently widen the window |
+| Admin approves join while RemoveAdmin in parallel | If by local apply time the initiator is already not Admin/Owner — REJECT that Approve |
+| Admin initiated CR, then Ban in parallel | By apply time: if initiator is Banned — REJECT their admin CR (§2 #23); do not count Banned votes in quorum |
 
 ---
 
-## 8. Офлайн, порядок, hard delete, догон
+## 8. Offline, ordering, hard delete, catch-up
 
-**Политика догона** (порядок опроса Actual State — **зафиксирован** пользователем, §2 №21):
+**Catch-up policy** (Actual State poll order — **locked** by user, §2 #21):
 
-1. Узлы хранят непрерывный журнал принятых `MessageId` (и CR id) + снапшот Actual State.
-2. **Получение / догон Actual State** на клиенте — опрос источников **строго по приоритету**, пока не набран достаточный набор State-кадров (снапшот / недостающие CR id / Sender Key Distribution), либо источники исчерпаны:
-   1. **Сервер** (сервер непрозрачного шифротекста класса State, TTL ≤ 6 месяцев — §14);
-   2. **Известные узлы по UDP**;
+1. Nodes keep a continuous journal of accepted `MessageId` (and CR id) + Actual State snapshot.
+2. **Obtaining / catching up Actual State** on the client — poll sources **strictly by priority** until a sufficient set of State frames is obtained (snapshot / missing CR ids / Sender Key Distribution), or sources are exhausted:
+   1. **Server** (opaque State-class ciphertext server, TTL ≤ 6 months — §14);
+   2. **Known nodes over UDP**;
    3. **Bluetooth**;
-   4. **LoRa / Meshtastic** (только компактные кадры / hint; полный снапшот по LoRa — по матрице §13.3 MUST NOT как крупное тело — тогда stub + возврат к более толстому каналу).
-3. Принятые кадры применяются **локально** после проверки подписи и эталона; ответ сервера **не** является истиной состава сам по себе (§2 №20, §9).
-4. Догон ленты MSG (Ephemeral, TTL ≤ 1 сутки) использует **тот же порядок каналов**, если не сказано иначе; на Mesh — с ограничениями §13.
-5. Hard delete: после принятого DeleteMessageRequest локально **удаляется тело**; в журнале остаётся маркер `Deleted(MessageId)` без текста.
-6. Позже присоединившимся и при догоне: если пришёл только Delete или маркер Deleted — **не** восстанавливать текст; слот в ленте не показывает содержимое (пустой пропуск / отсутствие строки — на выбор UI, семантика «сообщения нет»).
-7. Если Add никогда не доходил, а Delete дошёл — принять Delete как маркер отсутствия (идемпотентно).
-8. Out-of-order Add после Delete с тем же MessageId — REJECT Add.
-9. Снапшот состава при вступлении: после Approve новый член получает сжатый **снапшот Actual State — полный дамп** (члены + эталоны + isBot, Role/Status каждого, политика группы: имя, аватар-ID, AttachmentPolicy — §2 №32) вместе с **коллекцией подписей кворума на хэш снапшота** (§2 №33: подпись каждого голосовавшего NetworkId; новичок проверяет, что порог §5 набран, иначе снапшот не применяется) и догон MSG по политике выше; цепочка CR остаётся журналом для проверки/аудита, снапшот — итоговое состояние на момент выдачи. Доставка снапшота — по тому же порядку опроса §2 №21.
+   4. **LoRa / Meshtastic** (compact frames / hint only; full snapshot over LoRa — MUST NOT as a large body per §13.3 matrix — then stub + fall back to a thicker channel).
+3. Accepted frames are applied **locally** after signature and trust-ref checks; a server response is **not** membership truth by itself (§2 #20, §9).
+4. MSG feed catch-up (Ephemeral, TTL ≤ 1 day) uses the **same channel order** unless stated otherwise; on Mesh — under §13 limits.
+5. Hard delete: after accepted DeleteMessageRequest the body is **removed locally**; journal keeps marker `Deleted(MessageId)` without text.
+6. For late joiners and on catch-up: if only Delete or Deleted marker arrived — **do not** restore text; feed slot shows no content (empty gap / missing row — UI choice; semantics “message does not exist”).
+7. If Add never arrived but Delete did — accept Delete as an absence marker (idempotent).
+8. Out-of-order Add after Delete with the same MessageId — REJECT Add.
+9. Membership snapshot on join: after Approve the new member receives a compressed **Actual State snapshot — full dump** (members + trust refs + isBot, Role/Status of each, group policy: name, avatar-ID, AttachmentPolicy — §2 #32) together with a **collection of quorum signatures over the snapshot hash** (§2 #33: each voting NetworkId signs; newcomer verifies §5 threshold, else snapshot is not applied) and MSG catch-up per policy above; CR chain remains a journal for verify/audit, snapshot is the resulting state at issue time. Snapshot delivery — same poll order §2 #21.
 
 ---
 
-## 9. Роль сервера
+## 9. Server role
 
-| Разрешено | Запрещено |
+| Allowed | Forbidden |
 |---|---|
-| Хранить непрозрачный шифротекст CR/MSG/апрувов | Читать тела, решать права |
-| Отдавать сжатые копии клиенту | Голосовать в кворуме |
-| Лимиты размера/частоты (как сейчас 256 KiB на сообщение) | Быть источником ролей для UI |
-| Fan-out по зарегистрированным адресатам | Подменять эталоны |
+| Store opaque CR/MSG/approval ciphertext | Read bodies, decide rights |
+| Serve compressed copies to the client | Vote in quorum |
+| Size/rate limits (as today 256 KiB per message) | Be the source of roles for UI |
+| Fan-out to registered addressees | Replace trust refs |
 
-Сервер с рейтингом доверия 0.8–1.0 в схемах — предпочтительный сервер; отсутствие сервера не отменяет CR в чистом mesh (завершение медленнее, риск незавершённого кворума выше).
+A server with trust rating 0.8–1.0 in diagrams is the preferred server; absence of a server does not cancel CR in pure mesh (completion is slower, unfinished-quorum risk higher).
 
 ---
 
-## 10. Масштабирование
+## 10. Scaling
 
-| Рост | Что ломается первым | Что менять позже |
+| Growth | What breaks first | What to change later |
 |---|---|---|
-| Участники десятки | Полный опрос CR ещё терпим | Оставить полный опрос |
-| Сотни | Опрос всех NetworkId и хранение эталонов на клиенте | Выборка доверенных / комитет + снапшоты состояния |
-| Тысячи | Клиентский Actual State и догон ленты | Шардирование ленты, холодное хранение, отказ от полного fan-out |
-| Много групп на пользователя | ИО и батарея на мобильных | Ленивая синхронизация неактивных групп |
-| Много устройств на NetworkId | Дубли доставки | Дедуп по id; один голос на NetworkId уже в модели |
-| Несколько экземпляров сервера | Нужна репликация inbox | Как у текущего store-and-forward; без семантики групп на сервере |
+| Tens of members | Full CR poll still tolerable | Keep full poll |
+| Hundreds | Polling all NetworkIds and storing trust refs on client | Trusted sample / committee + state snapshots |
+| Thousands | Client Actual State and feed catch-up | Feed sharding, cold storage, drop full fan-out |
+| Many groups per user | I/O and battery on mobile | Lazy sync of inactive groups |
+| Many devices per NetworkId | Delivery duplicates | Dedup by id; one vote per NetworkId already in model |
+| Several server instances | Inbox replication needed | Same as current store-and-forward; no group semantics on server |
 
-**Целевой сценарий v1 (зафиксировано, §2 №30):** до ~50 человеческих NetworkId на группу; больше — отдельная фаза.
-
----
-
-## 11. Пиковая нагрузка на сервер и каналы
-
-| При пике | Поведение (зафиксировано §2 №35 + остальное) |
-|---|---|
-| Что замедляется первым | Long-poll / выдача inbox сервера; затем UDP-очереди; mesh деградирует раньше всех |
-| Что отклоняется | Превышение `MaxCiphertextBytes`; **> 10 put/мин с одного NetworkId → HTTP 429** (§2 №35); на LoRa — бинарники и текст > 250 символов уже сейчас |
-| Очереди | CR и апрувы **приоритетнее** исходящих MSG/вложений **> 10 KiB** (§2 №35); на сервере — FIFO без разбора типов тела |
-| Mesh | Режутся бинарники и длинный текст; короткие CR/алерты сохранять дольше |
-| Восстановление после пика | Клиент догоняет сервер по недостающим id; истекшие CR не воскрешаются; MSG догон по §8; TTL сервера — §14 |
-| Чистый mesh без сервера | CR может завершиться, если онлайн-множество покрывает порог; иначе — таймаут |
+**Target v1 scenario (locked, §2 #30):** up to ~50 human NetworkIds per group; larger — separate phase.
 
 ---
 
-## 12. Безопасность
+## 11. Peak load on server and channels
 
-| Тема | Решение / предложение |
+| At peak | Behavior (locked §2 #35 + rest) |
 |---|---|
-| Кто к чему имеет доступ на устройстве | Actual State, эталоны, лента, ключи — локально у пользователя устройства |
-| Сервер | Только шифротекст; метаданные маршрутизации (id, from/to, время) видимы оператору сервера — минимизировать |
-| Секреты | Закрытые ключи только на клиенте; не в git, не на сервер |
-| Компрометация устройства члена | Валидные MSG от его имени; отзыв — CR Exclude/Ban + обновление эталонов; алерт вручную (из схем) |
-| Компрометация хозяина | Может инициировать ChangeOwner/админов, но нужен кворум; экстренный путь — кворум людей на Exclude/ChangeOwner |
-| Посторонний с публичными полями | Без закрытого ключа подпись не собрать → REJECT |
-| UI ролей | Не раскрывает тела сообщений; показ Owner/Admin — из локального состава |
-| Banned видит Owner/Admin | **Зафиксировано (§2 №28):** да, для эскалации в 1:1; не даёт голоса и групповой ленты на запись |
-| Сопровождение | Единый реестр ChangeType ↔ роль ↔ нужен ли кворум; автотесты REJECT; проверки не размазывать только по UI |
+| What slows first | Long-poll / server inbox delivery; then UDP queues; mesh degrades first of all |
+| What is rejected | Over `MaxCiphertextBytes`; **> 10 puts/min from one NetworkId → HTTP 429** (§2 #35); on LoRa — binaries and text > 250 chars already |
+| Queues | CR and approvals **higher priority** than outbound MSG/attachments **> 10 KiB** (§2 #35); on server — FIFO without parsing body types |
+| Mesh | Binaries and long text are cut; keep short CR/alerts longer |
+| Recovery after peak | Client catches up missing ids from server; expired CR are not resurrected; MSG catch-up per §8; server TTL — §14 |
+| Pure mesh without server | CR may complete if the online set covers the threshold; else — timeout |
 
 ---
 
-## 13. Каналы: пользовательские MSG и технические сообщения (Mesh / UDP / Server)
+## 12. Security
 
-Раздел фиксирует **политику плоскости** для групп: что едет по каким каналам, кто кому шлёт, как дедуплицировать и догонять после hard delete. Опирается на уже работающий 1:1 в ShortP2P / TorgLink и явно отмечает, чего для групп ещё нет.
-
-### 13.0. Что уже есть в коде (1:1) vs что нужно группам
-
-| Уже в 1:1 (опора) | Для групп нужно дополнительно |
+| Topic | Decision / proposal |
 |---|---|
-| `ChatDeliveryPath`: Auto / Server / Mesh; ручной Server↔Mesh; Auto — fallback на сервер при недоступности UDP | Per-member / per-payload выбор канала; один peer может быть только на Mesh, другой — только на Server |
-| `IsMeshtasticPathActive`, `IsCommunicatingViaMessengerServer`, `ActiveChannelChanged` / `FormatChannel` (TRL-28) | UI «каналы членов группы» + политика вложений группы (§6.3a) поверх пути |
-| Сервер: store-and-forward шифротекста `Message.EncryptedDataBase64`, fan-out по устройствам `TgtNetworkId` (`DeviceFanoutService`), лимит `MessageLimits.MaxCiphertextBytes` = 256 KiB; Blob отдельно до ~62 MiB | **v1 (§2 №38):** один put + multi-target / expand list целей; семантика групп на сервере **не** появляется |
-| ChatWire kinds: Text, Image, File, TransferOffer/Control, UserInfo, Vocab*, CompressedText, SessionProbe, MlKemCapability | Новые kind / обёртки для CR, апрувов, маркеров Deleted, sync membership/keys (или отдельный контур поверх того же сервера) |
-| Meshtastic: `EnsureMeshtasticAllowsBinary` + `MaxMeshtasticMessageChars` = 250 (SHO-29 / TRL-33); UI TorgLink режет бинарники на активном mesh-пути (TRL-34) | То же для группового fan-out; stub «тип + скачать через сервер» для членов, у которых есть Server |
-| SHO-31 (ветка `feature/SHO-31-exclude-binary-over-lora`, **ещё не в текущем tip сабмодуля** на `experimental/TLP-1`): `ChatWireCodec.IsForbiddenOnMeshtastic` (Image/File/Transfer*/UserInfo), skip queued binary retries, strip Meshtastic destinations | **Обязательный предшественник** до кода групп (§2 №42) |
-| Dedup inbox: `SeenServerMessageEntity` по MessageId между серверами | Dedup MSG/CR id на группу + канал (UDP + Server + Mesh могут доставить одно и то же) |
-| Receipts: `SubmitDeliveryReceiptUseCase` на сервере (по DeviceId) | **Группы / CR (§2 №39):** ровно один receipt — первый узел, принявший CR, или put на любой доступный сервер; не N-of-N; Mesh отдельно не требовать |
+| Who has access to what on device | Actual State, trust refs, feed, keys — local to the device user |
+| Server | Ciphertext only; routing metadata (id, from/to, time) visible to server operator — minimize |
+| Secrets | Private keys only on client; not in git, not on server |
+| Member device compromise | Valid MSG in their name; revoke — CR Exclude/Ban + trust-ref update; alert manually (from diagrams) |
+| Owner compromise | Can initiate ChangeOwner/admins, but quorum required; emergency path — human quorum on Exclude/ChangeOwner |
+| Outsider with public fields | Without private key cannot assemble signature → REJECT |
+| Role UI | Does not reveal message bodies; Owner/Admin display — from local membership |
+| Banned sees Owner/Admin | **Locked (§2 #28):** yes, for 1:1 escalation; does not grant vote or group write feed |
+| Maintenance | Single ChangeType ↔ role ↔ quorum-needed registry; REJECT automated tests; do not scatter checks only in UI |
 
-### 13.1. Критика наивных подходов
+---
 
-1. **Один и тот же payload на все каналы.** Mesh (LoRa/Meshtastic) — узкий эфир и лимит ~250 символов текста; бинарники и UserInfo/аватар туда нельзя. Гнать тот же ChatWire Image/File/CR-со снапшотом по Mesh — либо отказ, либо деградация всей группы из‑за одного «mesh-only» члена.
-2. **Сервер как авторитет состава/ролей.** Противоречит модели ShortP2P и §0/§9: сервер хранит непрозрачный шифротекст. Если UI ролей или Accept Join берётся с сервера «как истина», появляется скрытый арбитр и расхождение с локальным Actual State после офлайна.
-3. **Mesh для крупных бинарников / полного снапшота Actual State.** Эфир забивается, доставка ненадёжна, half-duplex + duty cycle (ShortP2P.LoRa). Крупные тела — только Server (и при возможности UDP); на Mesh — короткие указатели / stub.
-4. **Чистый P2P fan-out без сервера при N≫2.** Отправитель обязан доставить каждому члену; при частичной достижимости ленты расходятся, кворум CR зависает. Без опционального store-and-forward offline catch-up дорог.
-5. **Технические CR «как обычный чат-текст».** Смешение с лентой MSG ломает приоритет, дедуп и UI; на Mesh длинный CR не влезет в 250 символов без отдельной компактной схемы.
+## 13. Channels: user MSG and technical messages (Mesh / UDP / Server)
 
-### 13.2. Предлагаемый вариант
+This section locks the **plane policy** for groups: what rides which channels, who sends to whom, how to dedup and catch up after hard delete. It builds on working 1:1 in ShortP2P / TorgLink and explicitly marks what groups still lack.
 
-#### Границы
+### 13.0. What already exists in code (1:1) vs what groups need
 
-| Плоскость | Содержимое | Кто решает принять | Сервер |
+| Already in 1:1 (baseline) | Groups need additionally |
+|---|---|
+| `ChatDeliveryPath`: Auto / Server / Mesh; manual Server↔Mesh; Auto — fallback to server when UDP unavailable | Per-member / per-payload channel choice; one peer may be Mesh-only, another Server-only |
+| `IsMeshtasticPathActive`, `IsCommunicatingViaMessengerServer`, `ActiveChannelChanged` / `FormatChannel` (TRL-28) | UI “group member channels” + group attachment policy (§6.3a) on top of the path |
+| Server: store-and-forward of `Message.EncryptedDataBase64`, fan-out by devices `TgtNetworkId` (`DeviceFanoutService`), limit `MessageLimits.MaxCiphertextBytes` = 256 KiB; Blob separate up to ~62 MiB | **v1 (§2 #38):** one put + multi-target / expand target list; group semantics on server **do not** appear |
+| ChatWire kinds: Text, Image, File, TransferOffer/Control, UserInfo, Vocab*, CompressedText, SessionProbe, MlKemCapability | New kinds / wrappers for CR, approvals, Deleted markers, membership/key sync (or a separate plane over the same server) |
+| Meshtastic: `EnsureMeshtasticAllowsBinary` + `MaxMeshtasticMessageChars` = 250 (SHO-29 / TRL-33); TorgLink UI cuts binaries on active mesh path (TRL-34) | Same for group fan-out; stub “type + download via server” for members that have Server |
+| SHO-31 (branch `feature/SHO-31-exclude-binary-over-lora`, **not yet in current submodule tip** on `experimental/TLP-1`): `ChatWireCodec.IsForbiddenOnMeshtastic` (Image/File/Transfer*/UserInfo), skip queued binary retries, strip Meshtastic destinations | **Mandatory predecessor** before group code (§2 #42) |
+| Inbox dedup: `SeenServerMessageEntity` by MessageId across servers | Dedup MSG/CR id per group + channel (UDP + Server + Mesh may deliver the same) |
+| Receipts: `SubmitDeliveryReceiptUseCase` on server (by DeviceId) | **Groups / CR (§2 #39, LOCK):** exactly one receipt — peer **or** server; not N-of-N / not “N/M” UI; Mesh not separately required |
+
+### 13.1. Critique of naive approaches
+
+1. **Same payload on all channels.** Mesh (LoRa/Meshtastic) is a narrow airtime and ~250-char text limit; binaries and UserInfo/avatar must not go there. Pushing the same ChatWire Image/File/CR-with-snapshot over Mesh either fails or degrades the whole group because of one “mesh-only” member.
+2. **Server as membership/role authority.** Contradicts ShortP2P and §0/§9: server stores opaque ciphertext. If role UI or Accept Join is taken from the server “as truth”, a hidden arbiter appears and drifts from local Actual State after offline.
+3. **Mesh for large binaries / full Actual State snapshot.** Airtime fills up, delivery is unreliable, half-duplex + duty cycle (ShortP2P.LoRa). Large bodies — Server only (and UDP when possible); on Mesh — short pointers / stub.
+4. **Pure P2P fan-out without server when N≫2.** Sender must deliver to every member; under partial reachability feeds diverge, CR quorum hangs. Without optional store-and-forward, offline catch-up is expensive.
+5. **Technical CR “as ordinary chat text”.** Mixing with MSG feed breaks priority, dedup, and UI; on Mesh a long CR will not fit 250 chars without a separate compact schema.
+
+### 13.2. Proposed approach
+
+#### Boundaries
+
+| Plane | Contents | Who decides to accept | Server |
 |---|---|---|---|
-| **MSG** | Add / Edit / Delete ленты; тела вложений по политике группы | Подпись + эталон NetworkId; без кворума | Опц. сервер шифротекста / Blob |
-| **CR** | Join/Approve/Ban/Unban/Exclude, роли, имя/аватар, `SetAttachmentPolicy` (**без Leave** — §2 №27) | Подпись инициатора + локальный кворум (§5) | Опц. сервер запечатанных CR/апрувов |
-| **TECH (служебные)** | Receipts CR (§2 №39: **один** — первый принявший узел или любой доступный сервер), key/membership sync hints, stub «вложение на сервере», компактный алерт, **`LeaveNotice`** (выход; подпись, без кворума — §2 №27) | Локальные правила; **состав без CR меняет только `LeaveNotice`**; receipt не голос кворума | Receipt CR: от первого узла и/или при put на сервер; sync hints — как CR/MSG по размеру; `LeaveNotice` — компактный кадр, класс **State** для догона (§14.2) |
+| **MSG** | Feed Add / Edit / Delete; attachment bodies per group policy | Signature + NetworkId trust ref; no quorum | Optional ciphertext / Blob server |
+| **CR** | Join/Approve/Ban/Unban/Exclude, roles, name/avatar, `SetAttachmentPolicy` (**no Leave** — §2 #27) | Initiator signature + local quorum (§5) | Optional sealed CR/approval server |
+| **TECH (service)** | CR receipts (§2 #39: **one** — first accepting node or any available server), key/membership sync hints, “attachment on server” stub, compact alert, **`LeaveNotice`** (leave; signature, no quorum — §2 #27) | Local rules; **membership without CR changes only via `LeaveNotice`**; receipt is not a quorum vote | CR receipt: from first node and/or on put to server; sync hints — like CR/MSG by size; `LeaveNotice` — compact frame, class **State** for catch-up (§14.2) |
 
-Каналы — **транспорт**, не политика прав. Приоритет выбора пути у пира (как в 1:1 Auto): **Server (если доступен и путь не Mesh) → UDP/LAN → Bluetooth → Meshtastic/LoRa**. Ручной Mesh в 1:1 отключает server inbox (`AcceptsServerTransport`); для групп — см. §13.5.
+Channels are **transport**, not rights policy. Peer path preference (as in 1:1 Auto): **Server (if available and path is not Mesh) → UDP/LAN → Bluetooth → Meshtastic/LoRa**. Manual Mesh in 1:1 disables server inbox (`AcceptsServerTransport`); for groups — see §13.5.
 
-#### Данные на проводе (минимум)
+#### Data on the wire (minimum)
 
-- Общие: `GroupId`, `MessageId` / `ChangeRequestId`, `FromNetworkId`, `CreatedUtc`, подпись, ciphertext body.
-- MSG: kind Add|Edit|Delete; для вложений — тип + size + опц. `BlobId`/transfer meta (на Mesh без тела).
-- CR: `ChangeType`, целевой NetworkId, payload метаданных (имя и т.п.); апрув ссылается на `ChangeRequestId`.
-- TECH stub: `AttachmentStub { MessageId, MediaType, SizeHint, FetchHint=Server }` без бинарного тела.
+- Common: `GroupId`, `MessageId` / `ChangeRequestId`, `FromNetworkId`, `CreatedUtc`, signature, ciphertext body.
+- MSG: kind Add|Edit|Delete; for attachments — type + size + optional `BlobId`/transfer meta (on Mesh without body).
+- CR: `ChangeType`, target NetworkId, metadata payload (name, etc.); approval references `ChangeRequestId`.
+- TECH stub: `AttachmentStub { MessageId, MediaType, SizeHint, FetchHint=Server }` without binary body.
 
-#### Отказы
+#### Rejections
 
-| Условие | Поведение |
+| Condition | Behavior |
 |---|---|
-| Бинарник / UserInfo / Transfer* при активном Meshtastic-пути | REJECT / skip (как `EnsureMeshtasticAllowsBinary` + политика SHO-31) |
-| Текст / компактный CR > 250 символов на Meshtastic | REJECT на этом пути; очередь на Server/UDP |
-| Нарушение групповых toggles (§6.3a) | REJECT локально у отправителя и получателя |
-| Ciphertext > 256 KiB на message API сервера | Отклонение сервером; крупные тела — Blob API |
-| Ручной Mesh у отправителя, получатель только на Server | **Предложение:** stub/ошибка доставки этому члену + догон, когда появится общий канал; не ломать политику Mesh у остальных |
-| CR не набрал кворум за таймаут | Expired (§7); не «дожимать» через сервер как голос |
+| Binary / UserInfo / Transfer* on active Meshtastic path | REJECT / skip (as `EnsureMeshtasticAllowsBinary` + SHO-31 policy) |
+| Text / compact CR > 250 chars on Meshtastic | REJECT on that path; queue for Server/UDP |
+| Group toggle violation (§6.3a) | REJECT locally at sender and receiver |
+| Ciphertext > 256 KiB on server message API | Server rejects; large bodies — Blob API |
+| Sender on manual Mesh, recipient Server-only | **Proposal:** stub/delivery error for that member + catch-up when a shared channel appears; do not break Mesh policy for others |
+| CR did not reach quorum by timeout | Expired (§7); do not “force” via server as a vote |
 
-#### Цена изменений
+#### Change cost
 
-- Расширить маршрутизатор с 1:1 `ChatP2PSession` до **GroupSession / fan-out planner** (per-recipient channel + per-payload class).
-- Влить SHO-31 до группового mesh.
-- Новые wire kinds или контейнер GroupEnvelope; дедуп-журнал по id на группу.
-- UI: канал не один на «чат», а сводка достижимости членов.
+- Extend router from 1:1 `ChatP2PSession` to **GroupSession / fan-out planner** (per-recipient channel + per-payload class).
+- Merge SHO-31 before group mesh.
+- New wire kinds or GroupEnvelope container; per-group id dedup journal.
+- UI: channel is not one per “chat”, but a member reachability summary.
 
-#### Почему так лучше
+#### Why this is better
 
-Разделение MSG/CR/TECH + матрица каналов сохраняет философию ShortP2P, не убивает LoRa эфиром и не делает сервер арбитром прав. Offline catch-up опирается на уже существующий сервер шифротекста.
+Separating MSG/CR/TECH + the channel matrix keeps ShortP2P philosophy, does not kill LoRa airtime, and does not make the server a rights arbiter. Offline catch-up reuses the existing ciphertext server.
 
-### 13.3. Матрица политики по каналам
+### 13.3. Channel policy matrix
 
-Легенда: **MAY** — разрешено при соблюдении лимитов; **MUST NOT** — запрещено протоколом/клиентом; **prefer** — предпочитать, если канал доступен.
+Legend: **MAY** — allowed within limits; **MUST NOT** — forbidden by protocol/client; **prefer** — prefer when the channel is available.
 
-| Класс полезной нагрузки | Server | UDP (LAN / короткий mesh IP) | Meshtastic / LoRa |
+| Payload class | Server | UDP (LAN / short mesh IP) | Meshtastic / LoRa |
 |---|---|---|---|
-| MSG текст короткий (≤ 250 символов) | MAY | MAY | MAY |
-| MSG текст длинный / CompressedText | MAY | MAY | **MUST NOT** (резать или только stub + Server) |
-| MSG фото/видео/голос/документ (тело) | MAY (лимиты группы + Blob/message) | MAY (если размер уместен для UDP) | **MUST NOT** |
+| Short MSG text (≤ 250 chars) | MAY | MAY | MAY |
+| Long MSG text / CompressedText | MAY | MAY | **MUST NOT** (cut or stub + Server only) |
+| MSG photo/video/voice/document (body) | MAY (group limits + Blob/message) | MAY (if size fits UDP) | **MUST NOT** |
 | MSG TransferOffer / Control | MAY | MAY | **MUST NOT** (SHO-31) |
-| MSG Delete / Edit (компактные) | MAY | MAY | MAY, если укладываются в 250 |
-| Attachment stub («тип + скачать с сервера») | prefer origin | MAY | **MAY** (основной способ намекнуть о вложении на mesh) |
-| CR join/ban/role/meta (компактный) | prefer | MAY | MAY при ≤ 250; иначе **MUST NOT** на Mesh |
-| CR со снапшотом / аватаром группы | MAY | MAY | **MUST NOT** тело аватара; на Mesh — только id/hash |
-| Апрувы кворума | prefer | MAY | MAY (короткие) |
-| Key / membership sync (полный) | prefer | MAY | **MUST NOT** полный; hint id + догон с Server/UDP |
-| Receipts CR (один, §2 №39) | MAY (put на сервер = достаточный сигнал) | MAY (первый принявший узел) | **MUST NOT требовать** отдельный Mesh-receipt, если уже есть один от узла/сервера |
-| UserInfo / личный аватар | MAY | MAY | **MUST NOT** (SHO-31) |
-| Надёжность / порядок | Сервер + inbox; порядок не гарантия глобальная | Best-effort; дедуп на клиенте | Высокая потеря; ручной retry; окно auto-retry LoRa |
+| MSG Delete / Edit (compact) | MAY | MAY | MAY if fits in 250 |
+| Attachment stub (“type + download from server”) | prefer origin | MAY | **MAY** (main way to hint an attachment on mesh) |
+| CR join/ban/role/meta (compact) | prefer | MAY | MAY at ≤ 250; else **MUST NOT** on Mesh |
+| CR with snapshot / group avatar | MAY | MAY | **MUST NOT** avatar body; on Mesh — id/hash only |
+| Quorum approvals | prefer | MAY | MAY (short) |
+| Key / membership sync (full) | prefer | MAY | **MUST NOT** full; hint id + catch-up from Server/UDP |
+| CR receipts (one, §2 #39) | MAY (put to server = sufficient signal) | MAY (first accepting node) | **MUST NOT require** a separate Mesh receipt if one already exists from node/server |
+| UserInfo / personal avatar | MAY | MAY | **MUST NOT** (SHO-31) |
+| Reliability / order | Server + inbox; order not globally guaranteed | Best-effort; client dedup | High loss; manual retry; LoRa auto-retry window |
 
-**Бинарные toggles группы (§6.3a):** даже если хозяин включил фото/видео/голос/docs, **активный Meshtastic-путь к конкретному получателю всё равно MUST NOT нести тело** — только stub + доставка тела по Server/UDP, когда получатель на них достижим. Toggle ≠ разрешение ломать TRL-34 / SHO-29 / SHO-31.
+**Group binary toggles (§6.3a):** even if the owner enabled photo/video/voice/docs, an **active Meshtastic path to a specific recipient still MUST NOT carry the body** — only stub + body delivery over Server/UDP when the recipient is reachable there. Toggle ≠ permission to break TRL-34 / SHO-29 / SHO-31.
 
-### 13.4. Fan-out модель для групп
+### 13.4. Fan-out model for groups
 
 ```mermaid
 flowchart TB
-  S[Отправитель] --> P[Планировщик fan-out]
-  P --> R1[Получатель A: Server]
-  P --> R2[Получатель B: UDP]
-  P --> R3[Получатель C: только Mesh]
-  R1 --> Store[(Сервер шифротекста)]
+  S[Sender] --> P[Fan-out planner]
+  P --> R1[Recipient A: Server]
+  P --> R2[Recipient B: UDP]
+  P --> R3[Recipient C: Mesh only]
+  R1 --> Store[(Ciphertext server)]
   Store --> R1b[Inbox A]
-  R3 --> Stub[Stub / короткий CR/MSG]
-  Stub -.->|тело позже| Store
+  R3 --> Stub[Stub / short CR/MSG]
+  Stub -.->|body later| Store
 ```
 
-**Кто кому шлёт (предложение v1):**
+**Who sends to whom (v1 proposal):**
 
-1. Отправитель строит **один логический** MSG/CR id.
-2. Для каждого Active члена (кроме себя) выбирает **лучший доступный канал** по матрице §13.3 и классу payload.
-3. **Server path (зафиксировано §2 №38):** **один put** ciphertext + **список `TgtNetworkId`** (multi-target / server expand list); сервер раздаёт по inbox устройств целей. N независимых put с клиента в v1 **не** используем. Сервер **не** интерпретирует GroupId как права и **не** ведёт roster — только маршрутизация по переданному списку. Клиенты забирают inbox.
-4. **UDP path:** прямая (или короткий relay 1–3 hop) доставка тем, у кого свежий LAN/presence endpoint.
-5. **Mesh path (зафиксировано §2 №53):** только разрешённые компактные кадры; **только unicast** к известным MeshId членов. Radio-broadcast (в т.ч. для TECH alert) в v1 **нет**.
-6. Чисто P2P без сервера допустим для малых онлайн-групп; для offline catch-up **prefer** Server store-and-forward ciphertext.
+1. Sender builds **one logical** MSG/CR id.
+2. For each Active member (except self) chooses the **best available channel** per §13.3 matrix and payload class.
+3. **Server path (locked §2 #38):** **one put** of ciphertext + **`TgtNetworkId` list** (multi-target / server expand list); server distributes to target device inboxes. N independent puts from the client in v1 are **not** used. Server **does not** interpret GroupId as rights and **does not** keep a roster — only routing by the provided list. Clients fetch inbox.
+4. **UDP path:** direct (or short 1–3 hop relay) delivery to those with a fresh LAN/presence endpoint.
+5. **Mesh path (locked §2 #53):** only allowed compact frames; **unicast only** to known member MeshIds. Radio-broadcast (including TECH alert) in v1 **no**.
+6. Pure P2P without server is acceptable for small online groups; for offline catch-up **prefer** Server store-and-forward ciphertext.
 
-Сервер **не** голосует в кворуме и **не** является источником Actual State.
+The server **does not** vote in quorum and **is not** the source of Actual State.
 
-### 13.5. Предпочтительный маршрут и fallback
+### 13.5. Preferred route and fallback
 
-| Ситуация | Поведение |
+| Situation | Behavior |
 |---|---|
-| **Догон Actual State** (зафиксировано §2 №21) | Опрос: **сервер → UDP (известные узлы) → Bluetooth → LoRa**; нижестоящий канал — только если верхний не дал нужных State-кадров |
-| Auto, исходящая доставка, Server доступен | prefer Server (**предложение**, согласовано с догоном) |
-| Peer виден по UDP, Server нет | UDP |
-| Peer только Meshtastic | Только компактный MSG/CR/stub; бинарник — Failed для этого peer + stub если есть текст-hint; тело ждать Server/UDP |
-| Отправитель вручную Mesh (аналог 1:1) | Исходящие: ограничения Mesh. **Входящий догон Actual State и ленты (Ephemeral):** если сервер доступен — он **первый** (§2 №21, §2 №40) |
-| Смешанная группа (часть Server, часть Mesh-only) | Per-recipient: толстым — полное тело; mesh-only — stub; один MessageId |
-| Смена канала mid-flight | Дедуп по id; SHO-31 skip если очередь внезапно на Meshtastic |
+| **Actual State catch-up** (locked §2 #21) | Poll: **server → UDP (known nodes) → Bluetooth → LoRa**; lower channel only if upper did not yield needed State frames |
+| Auto, outbound delivery, Server available | prefer Server (**proposal**, aligned with catch-up) |
+| Peer visible over UDP, no Server | UDP |
+| Peer Meshtastic only | Compact MSG/CR/stub only; binary — Failed for that peer + stub if text hint exists; body waits for Server/UDP |
+| Sender manual Mesh (1:1 analog) | Outbound: Mesh limits. **Inbound Actual State and feed (Ephemeral) catch-up:** if server available — it is **first** (§2 #21, §2 #40) |
+| Mixed group (some Server, some Mesh-only) | Per-recipient: thick channels — full body; mesh-only — stub; one MessageId |
+| Mid-flight channel change | Dedup by id; SHO-31 skip if queue suddenly on Meshtastic |
 
-### 13.5a. Опрос Actual State (детализация)
+### 13.5a. Actual State poll (detail)
 
 ```mermaid
 flowchart TD
-  Start[Нужен догон Actual State] --> S{Сервер доступен?}
-  S -->|да| Spoll[Запрос State с сервера]
-  Spoll --> Sok{Хватает кадров / снапшота?}
-  Sok -->|да| Apply[Локальная проверка подписи и применение]
-  Sok -->|нет| U
-  S -->|нет| U{Есть известные UDP-узлы?}
-  U -->|да| Upoll[Опрос пиров по UDP]
-  Upoll --> Uok{Хватает?}
-  Uok -->|да| Apply
-  Uok -->|нет| B
-  U -->|нет| B{Bluetooth пиры?}
-  B -->|да| Bpoll[Опрос по Bluetooth]
-  Bpoll --> Bok{Хватает?}
-  Bok -->|да| Apply
-  Bok -->|нет| L
-  B -->|нет| L[LoRa: compact / hint]
+  Start[Need Actual State catch-up] --> S{Server available?}
+  S -->|yes| Spoll[Request State from server]
+  Spoll --> Sok{Enough frames / snapshot?}
+  Sok -->|yes| Apply[Local signature check and apply]
+  Sok -->|no| U
+  S -->|no| U{Known UDP nodes?}
+  U -->|yes| Upoll[Poll peers over UDP]
+  Upoll --> Uok{Enough?}
+  Uok -->|yes| Apply
+  Uok -->|no| B
+  U -->|no| B{Bluetooth peers?}
+  B -->|yes| Bpoll[Poll over Bluetooth]
+  Bpoll --> Bok{Enough?}
+  Bok -->|yes| Apply
+  Bok -->|no| L
+  B -->|no| L[LoRa: compact / hint]
   L --> Apply
 ```
 
-- Параллельный опрос всех каналов сразу по умолчанию **не** делать (эфир, батарея). **Предложение:** при медленном ответе сервера допускается параллельно начать UDP, не стартуя LoRa до исчерпания толстых каналов.
-- Несколько ответов с разных каналов → дедуп по id; побеждает локальная проверка эталона, не «кто ответил первым с сервера».
+- Parallel poll of all channels at once by default **no** (airtime, battery). **Proposal:** on slow server response, UDP may start in parallel without starting LoRa until thick channels are exhausted.
+- Multiple replies from different channels → dedup by id; local trust-ref check wins, not “who answered first from the server”.
 
-### 13.6. Дедуп, порядок, offline catch-up, hard delete
+### 13.6. Dedup, order, offline catch-up, hard delete
 
-1. **Дедуп:** канонический id (`MessageId` / `ChangeRequestId`); клиент хранит seen-set на группу (как `SeenServerMessageEntity`, но на группу + все каналы). Повтор с UDP после Server — ingest skip, ack если нужен.
-2. **Порядок:** лента по UTC ±5 мин + tie-break id (§6.4); канал порядок не гарантирует. CR — по (TimestampUTC, ChangeRequestId) (§7).
-3. **Offline catch-up Actual State:** порядок опроса §2 №21 / §8 / §13.5a; CR/апрувы/State предпочтительнее крупных Blob.
-4. **Hard delete:** маркер `Deleted(MessageId)` без тела; догон не восстанавливает текст; Add после Delete → REJECT (§8).
-5. **Mesh-loss:** сообщение может остаться Pending/Failed до ручного retry (как LoRa-only auto-retry window в `ChatP2PSession`); для групп Failed по одному получателю не обязан Failed для всей рассылки. **UI v1:** только общий статус (§2 №41), без «12/30».
+1. **Dedup:** canonical id (`MessageId` / `ChangeRequestId`); client keeps a per-group seen-set (like `SeenServerMessageEntity`, but per group + all channels). Repeat from UDP after Server — ingest skip, ack if needed.
+2. **Order:** feed by UTC ±5 min + id tie-break (§6.4); channel does not guarantee order. CR — by (TimestampUTC, ChangeRequestId) (§7).
+3. **Offline catch-up Actual State:** poll order §2 #21 / §8 / §13.5a; CR/approvals/State preferred over large Blobs.
+4. **Hard delete:** marker `Deleted(MessageId)` without body; catch-up does not restore text; Add after Delete → REJECT (§8).
+5. **Mesh-loss:** message may stay Pending/Failed until manual retry (like LoRa-only auto-retry window in `ChatP2PSession`); for groups Failed for one recipient need not Failed for the whole fan-out. **UI (§2 #41, LOCK):** only shared status from one receipt (peer **or** server); aggregates “12/30” / “N/M” **cancelled**, not deferred.
 
-### 13.7. Краевые случаи и параллелизм
+### 13.7. Edge cases and concurrency
 
-- Одновременная доставка одного MSG по Server и UDP → дедуп; UI один раз.
-- Два устройства одного NetworkId → один логический получатель; серверный fan-out по DeviceId уже есть; голос CR — один на NetworkId.
-- Пик исходящих CR + вложений → локальная очередь: CR/апрувы раньше Blob; на Mesh Blob даже не ставится.
-- Получатель banned mid-send → после локального применения Ban исходящие ему прекращаются; уже улетевший ciphertext на сервере может быть им прочитан, пока ключ валиден — отзыв ключей/эталона отдельным CR (**открытый вопрос** по key rotation).
-- Частичный fan-out (10 из 30 получили CR) → кворум считается только по принявшим голосам; инициатор ретраит недоставленным.
+- Simultaneous delivery of one MSG over Server and UDP → dedup; UI once.
+- Two devices of one NetworkId → one logical recipient; server fan-out by DeviceId already exists; CR vote — one per NetworkId.
+- Peak outbound CR + attachments → local queue: CR/approvals before Blob; on Mesh Blob is not even queued.
+- Recipient banned mid-send → after local Ban apply, outbound to them stops; ciphertext already on the server may still be readable while the key is valid — key/trust-ref revocation is a separate CR (**open question** on key rotation).
+- Partial fan-out (10 of 30 got the CR) → quorum counts only accepted votes; initiator retries undelivered.
 
-### 13.8. Масштабирование каналов
+### 13.8. Channel scaling
 
-| Рост | Что ломается | Что менять |
+| Growth | What breaks | What to change |
 |---|---|---|
-| N членов ↑ | Исходящий fan-out O(N) с устройства отправителя | Server-side fan-out по списку целей одного put; клиент шлёт один ciphertext |
-| Много mesh-only | Эфир и ручные retry | Stub+Server для тел; CR только компактные; лимит размера группы на чистом mesh |
-| Много групп / устройство | Батарея, long-poll | Ленивый sync неактивных групп (§10) |
-| Несколько серверов | Дубли inbox | Уже: dedup MessageId; сохранить для групп |
+| N members ↑ | Outbound fan-out O(N) from sender device | Server-side fan-out from one put’s target list; client sends one ciphertext |
+| Many mesh-only | Airtime and manual retries | Stub+Server for bodies; CR compact only; group size limit on pure mesh |
+| Many groups / device | Battery, long-poll | Lazy sync of inactive groups (§10) |
+| Several servers | Inbox duplicates | Already: MessageId dedup; keep for groups |
 
-Целевой v1: ~50 человеческих NetworkId (§10, §2 №30) при наличии сервера; чистый mesh — существенно меньше (**предложение:** ориентир ≤ 10 online).
+Target v1: ~50 human NetworkIds (§10, §2 #30) with a server; pure mesh — substantially smaller (**proposal:** guide ≤ 10 online).
 
-### 13.9. Пиковая нагрузка на сервер (групповой fan-out)
+### 13.9. Peak load on server (group fan-out)
 
-| При пике | Поведение |
+| At peak | Behavior |
 |---|---|
-| Замедляется | Long-poll / выдача inbox; запись N копий fan-out; Blob put |
-| Отклоняется | > `MaxCiphertextBytes`; **> 10 put/мин с одного NetworkId → HTTP 429** (§2 №35); сверхквотные Blob |
-| Очереди | FIFO сервера без разбора тела; клиент приоритизирует CR/апрувы перед MSG/вложениями **> 10 KiB** (§2 №35) |
-| Восстановление | Клиенты догоняют недостающие id; истекшие CR не воскрешаются |
-| Усиление пика группами | Без multi-target пик = O(N)×MSG put с клиента; **v1 (§2 №38):** один put + expand list — пик записи inbox на сервере остаётся O(N), но клиентский upload O(1) |
+| Slows | Long-poll / inbox delivery; writing N fan-out copies; Blob put |
+| Rejected | > `MaxCiphertextBytes`; **> 10 puts/min from one NetworkId → HTTP 429** (§2 #35); over-quota Blob |
+| Queues | Server FIFO without body parsing; client prioritizes CR/approvals before MSG/attachments **> 10 KiB** (§2 #35) |
+| Recovery | Clients catch up missing ids; expired CR are not resurrected |
+| Group amplification | Without multi-target peak = O(N)×MSG put from client; **v1 (§2 #38):** one put + expand list — server inbox write peak remains O(N), but client upload is O(1) |
 
-### 13.10. Безопасность каналов
+### 13.10. Channel security
 
-| Тема | Правило |
+| Topic | Rule |
 |---|---|
-| Конфиденциальность тела | E2E; сервер и mesh-соседи без ключей группы/пары не читают содержимое |
-| Метаданные | Server видит from/to/time/size; Meshtastic channel PSK не заменяет подписи TorgLink — подпись и эталон обязательны |
-| Mesh broadcast | В v1 **запрещён** (§2 №53); только unicast. Не слать списки членов и эталоны ключей в эфир |
-| Посторонний на сервере | Без ключа — только ciphertext; подделать Accept без ключа члена нельзя |
-| Клиент-изгой на Mesh | Может флудить эфир — rate limit / ignore на приёме; права группы от этого не меняются |
-| Сопровождение | Одна матрица §13.3 + тесты REJECT на Meshtastic для запрещённых kind |
+| Body confidentiality | E2E; server and mesh neighbors without group/pair keys do not read content |
+| Metadata | Server sees from/to/time/size; Meshtastic channel PSK does not replace TorgLink signatures — signature and trust ref are mandatory |
+| Mesh broadcast | In v1 **forbidden** (§2 #53); unicast only. Do not send member lists and key trust refs over the air |
+| Outsider on server | Without key — ciphertext only; cannot forge Accept without a member key |
+| Rogue client on Mesh | May flood airtime — rate limit / ignore on receive; group rights do not change from that |
+| Maintenance | One §13.3 matrix + REJECT tests on Meshtastic for forbidden kinds |
 
-### 13.11. Meshtastic / LoRa (сводка, согласовано с кодом)
+### 13.11. Meshtastic / LoRa (summary, aligned with code)
 
-- Аватары (личные и групповые) по mesh **не** передаются.
-- Бинарные тела — REJECT / skip на активном Meshtastic-пути; stub «тип + скачать через сервер», когда сервер доступен у получателя.
-- Текст ≤ 250 символов (`MaxMeshtasticMessageChars`).
-- CR и короткие TECH укладывать в лимит; иначе только Server/UDP.
-- Код сегодня: `EnsureMeshtasticAllowsBinary`, UI TRL-34; догнать сабмодуль по SHO-31 (`IsForbiddenOnMeshtastic`, skip queued retries).
+- Avatars (personal and group) are **not** carried over mesh.
+- Binary bodies — REJECT / skip on active Meshtastic path; stub “type + download via server” when the recipient has a server.
+- Text ≤ 250 chars (`MaxMeshtasticMessageChars`).
+- Fit CR and short TECH into the limit; otherwise Server/UDP only.
+- Code today: `EnsureMeshtasticAllowsBinary`, UI TRL-34; catch submodule up with SHO-31 (`IsForbiddenOnMeshtastic`, skip queued retries).
 
 ---
 
-## 14. Групповое шифрование: sender keys, ротация и стирание на сервере
+## 14. Group encryption: sender keys, rotation, and server wipe
 
-Опора на код сегодня (1:1): попарная сессия `P2PSession` (AES-128 + HMAC после ECDH); на server-path — `ServerCipherSession` / envelope; сервер хранит `EncryptedDataBase64` и чистит по единому `MessengerInboxOptions.MessageRetention` (по умолчанию **30 дней**, `MessageRetentionHostedService`); inbox-копия устройства снимается по delivery receipt. Групп и epoch-ключей в коде ещё нет.
+Code baseline today (1:1): pairwise session `P2PSession` (AES-128 + HMAC after ECDH); on server-path — `ServerCipherSession` / envelope; server stores `EncryptedDataBase64` and purges by unified `MessengerInboxOptions.MessageRetention` (default **30 days**, `MessageRetentionHostedService`); device inbox copy is removed on delivery receipt. Groups and epoch keys are not in code yet.
 
-### 14.1. Критика наивных подходов
+### 14.1. Critique of naive approaches
 
-1. **Один вечный общий ключ группы (GCK).** Компрометация устройства одного члена читает **всю** групповую ленту за эпоху; Exclude/Ban требует ротации O(N) wrap после каждого ухода. Для v1 это отвергнуто пользователем: выбраны **sender keys**.
-2. **Сервер знает состав и сам раздаёт / ротирует ключ.** Прямо нарушает §2 №20 и модель ShortP2P: сервер без семантики групп. Утечка или захват сервера = карта членов + возможность подсунуть «новый» ключ.
-3. **Классификация TTL по расшифровке или по «членству».** Сервер не должен открывать тела и не должен вести roster. Значит, срок жизни задаётся **прозрачным классом хранения**, который ставит клиент при put, а не выводом «это CR группы X».
-4. **Только попарное шифрование MSG каждому** (без sender keys). Конфиденциальность хороша, но стоимость O(N) на каждое сообщение и нет единой ленты; для fan-out и mesh дороже sender keys.
-5. **Стирать на сервере «сразу после hard delete в UI» без метки.** Сервер не видит Delete в plaintext; без короткого TTL на плоскость ленты удалённый текст может лежать в ciphertext до общего retention (сейчас до 30 дней) и быть забран опоздавшим устройством.
-6. **Держать всю ленту на сервере 6 месяцев «на всякий случай».** Раздувает диск, усиливает окно для судебного/операторского доступа к метаданным и старым ciphertext; противоречит заявленному лимиту 1 сутки на MSG.
+1. **One eternal shared group key (GCK).** Compromising one member’s device reads the **entire** group feed for the epoch; Exclude/Ban requires O(N) wrap rotation after every leave. Rejected by the user for v1: **sender keys** chosen.
+2. **Server knows membership and itself distributes / rotates the key.** Directly violates §2 #20 and ShortP2P model: server without group semantics. Leak or capture of the server = member map + ability to inject a “new” key.
+3. **TTL classification by decrypt or by “membership”.** Server must not open bodies and must not keep a roster. Lifetime is therefore set by a **transparent retention class** that the client sets on put, not by inferring “this is a CR of group X”.
+4. **Only pairwise encrypt MSG to each** (no sender keys). Confidentiality is good, but cost is O(N) per message and there is no single feed; for fan-out and mesh more expensive than sender keys.
+5. **Wipe on server “immediately after hard delete in UI” without a tag.** Server does not see Delete in plaintext; without a short TTL on the feed plane, deleted text may sit in ciphertext until general retention (today up to 30 days) and be fetched by a late device.
+6. **Keep the whole feed on the server for 6 months “just in case”.** Inflates disk, widens the window for legal/operator access to metadata and old ciphertext; contradicts the stated 1-day MSG limit.
 
-### 14.2. Предлагаемый вариант
+### 14.2. Proposed approach
 
-#### Границы ключей
+#### Key boundaries
 
-| Материал | Где живёт | Назначение | На сервере |
+| Material | Where it lives | Purpose | On server |
 |---|---|---|---|
-| Ключ подписи личности | Клиент | Подпись CR/MSG, эталон | Нет |
-| **Sender Chain Key** (на пару *отправитель × группа*) | Клиент отправителя | Симметричный ratchet-ключ, которым отправитель шифрует свои MSG/вложения в группе | Нет |
-| **Sender Key Distribution** (стартовая chain key / re-share, запечатанная на pubkey получателя) | Клиенты; копии distribution-кадров могут лежать на сервере как opaque put | Выдать новичку / обновить у остальных ключ отправителя X | Только ciphertext → `TgtNetworkId` |
-| Попарные 1:1 сессии | Как сейчас | Доставка distribution-кадров и служебных TECH, когда нет готового канала | Envelope как в 1:1 |
+| Identity signature key | Client | Sign CR/MSG, trust ref | No |
+| **Sender Chain Key** (per *sender × group*) | Sender client | Symmetric ratchet key used by the sender to encrypt their MSG/attachments in the group | No |
+| **Sender Key Distribution** (initial chain key / re-share, sealed to recipient pubkey) | Clients; distribution frame copies may sit on server as opaque put | Give newcomer / update others with sender X’s key | Ciphertext only → `TgtNetworkId` |
+| Pairwise 1:1 sessions | As today | Deliver distribution frames and service TECH when no ready channel | Envelope as in 1:1 |
 
-**Модель v1 (зафиксировано пользователем, §2 №31): sender keys** — у каждого Active-члена **свой** chain key на группу; получатель хранит ключи **всех** остальных отправителей (по одному на члена). Компрометация устройства одного члена читает **только его** ленту, не чужие сообщения. Подпись по-прежнему личная (эталон NetworkId); sender key никогда не заменяет подпись.
+**v1 model (locked by user, §2 #31): sender keys** — each Active member has **their own** chain key per group; the receiver stores keys of **all** other senders (one per member). Compromising one member’s device reads **only their** feed, not others’ messages. Signature remains personal (NetworkId trust ref); sender key never replaces signature.
 
-#### Данные
+#### Data
 
-- `SenderKeyId` (на пару отправитель × группа; монотонный счётчик поколения + GUID), chain key (например 32 байта), счётчик ratchet (chain index), опц. публичный ratchet-ключ отправителя, если берём асимметричный шаг ratchet.
-- Сообщение в ciphertext несёт `SenderKeyId` + chain index (внутри AEAD или в AD), чтобы получатель выбрал ключ этого отправителя и прокрутил ratchet до index.
-- Локально: на группу — собственный chain key + таблица «NetworkId члена → его chain state» (по одному на отправителя); пропуски ratchet хранить в окне (как skipped keys в 1:1), сверх окна — тело не открывается.
-- На сервере put: маршрутизация `SrcNetworkId`, `TgtNetworkId`, `CreatedUtc`, **`RetentionClass`** (прозрачно), тело opaque. **Нет** таблицы GroupId→members.
+- `SenderKeyId` (per sender × group; monotonic generation counter + GUID), chain key (e.g. 32 bytes), ratchet counter (chain index), optional sender public ratchet key if an asymmetric ratchet step is used.
+- Message ciphertext carries `SenderKeyId` + chain index (inside AEAD or in AD) so the receiver selects that sender’s key and advances the ratchet to index.
+- Locally: per group — own chain key + table “member NetworkId → their chain state” (one per sender); store ratchet skips in a window (like skipped keys in 1:1); beyond the window — body does not open.
+- On server put: routing `SrcNetworkId`, `TgtNetworkId`, `CreatedUtc`, **`RetentionClass`** (transparent), opaque body. **No** GroupId→members table.
 
-#### `RetentionClass` (как сервер стирает, не зная состава)
+#### `RetentionClass` (how the server wipes without knowing membership)
 
-Сервер **не** классифицирует по смыслу группы. Клиент при put выставляет класс; purge смотрит только `CreatedUtc` + класс (расширение нынешнего единого `MessageRetention`).
+The server **does not** classify by group meaning. The client sets the class on put; purge looks only at `CreatedUtc` + class (extension of today’s unified `MessageRetention`).
 
-Wire enum (§2 №47):
+Wire enum (§2 #47):
 
-| Значение | Код | TTL | Что класть |
+| Value | Code | TTL | What to put |
 |---|---|---|---|
-| **State** | **0** | **≤ 6 месяцев** | Снапшот / фрагменты цепочки для догона Actual State; CR и апрувы кворума; Sender Key Distribution |
-| **Ephemeral** | **1** | **≤ 1 суток** | MSG Add / Edit / Delete; attachment stub ленты; **Blob тел вложений ленты** (§2 №43); receipts и прочие короткие TECH ленты |
+| **State** | **0** | **≤ 6 months** | Snapshot / chain fragments for Actual State catch-up; CR and quorum approvals; Sender Key Distribution |
+| **Ephemeral** | **1** | **≤ 1 day** | MSG Add / Edit / Delete; feed attachment stub; **feed attachment body Blobs** (§2 #43); receipts and other short feed TECH |
 
-**Обратная совместимость (§2 №47):** если поле `RetentionClass` **отсутствует** (старый клиент / старый put) — сервер считает **`State` (0)** по умолчанию.
+**Backward compatibility (§2 #47):** if `RetentionClass` is **absent** (old client / old put) — server treats as **`State` (0)** by default.
 
-**Зафиксировано (§2 №43):** Blob вложений ленты — Ephemeral.  
-**Зафиксировано (§2 №47):** ошибочный класс не даёт прав — только неверный TTL; клиенты всё равно проверяют подпись/эталон локально.
+**Locked (§2 #43):** feed attachment Blobs — Ephemeral.  
+**Locked (§2 #47):** wrong class does not grant rights — only wrong TTL; clients still check signature/trust ref locally.
 
-Согласование с кодом: сегодня один TTL 30 дней на всё. Для групп нужен **двухклассовый** retention (или тег на сообщении + два cutoff в `MessageRetentionHostedService`). **1:1** на том же сервере — **оставить 30 дней** (§2 №45).
+Code alignment: today one 30-day TTL for everything. Groups need **dual-class** retention (or a message tag + two cutoffs in `MessageRetentionHostedService`). **1:1** on the same server — **keep 30 days** (§2 #45).
 
-#### Раздача sender keys
+#### Distributing sender keys
 
-1. Создание группы: создатель генерирует **свой** chain key группы (`SenderKeyId`, поколение 1); хранит локально; distribution себе не нужен.
-2. После ApproveMember (кворум применён): **каждый Active-член** шлёт новичку свой Sender Key Distribution (свою стартовую chain key), запечатанную на pubkey новичка, по 1:1 / server put (`RetentionClass=State`); новичок, вступив, генерирует **свой** chain key и рассылает distribution всем Active. Итого O(N) distribution-кадров на вступление, но каждый независим.
-3. Обычный MSG: отправитель прокручивает **свой** ratchet (chain index+1), шифрует своим chain key; fan-out ciphertext членам (§13); сервер не видит ключ. Получатель прокручивает ratchet **этого отправителя** до указанного index (skipped keys в окне).
-4. Mesh: chain keys по радио **не** широковещать; distribution — только адресный и предпочтительно Server/UDP (§13.3).
+1. Group creation: creator generates **their** group chain key (`SenderKeyId`, generation 1); stores locally; no self-distribution needed.
+2. After ApproveMember (quorum applied): **every Active member** sends the newcomer their Sender Key Distribution (their initial chain key), sealed to the newcomer’s pubkey, over 1:1 / server put (`RetentionClass=State`); the newcomer, on joining, generates **their** chain key and distributes to all Active. Result O(N) distribution frames per join, each independent.
+3. Ordinary MSG: sender advances **their** ratchet (chain index+1), encrypts with their chain key; fan-out ciphertext to members (§13); server does not see the key. Receiver advances **that sender’s** ratchet to the indicated index (skipped keys in window).
+4. Mesh: do **not** broadcast chain keys over radio; distribution — addressed only and preferably Server/UDP (§13.3).
 
-#### Ротация (обновление sender key отправителя)
+#### Rotation (updating the sender’s own sender key)
 
-При sender keys **не нужна ротация всей группы при уходе члена**: ушедший просто перестаёт получать distribution-кадры остальных, а остальные удаляют его chain state — его собственный ключ мёртв для новых сообщений, чужие ленты он не читает уже потому, что не знает их ключей.
+With sender keys **whole-group rotation on leave is not needed**: the left member simply stops receiving others’ distribution frames, and others delete their chain state — their own key is dead for new messages, and they cannot read others’ feeds because they do not know those keys.
 
-Триггеры **обновления собственного** sender key (re-share, **зафиксировано §2 №44**): после локального применения `ExcludeMember` / `BanMember` / принятого TECH `LeaveNotice` — **автоматически** у каждого оставшегося Active-члена (отрезать ушедшему чтение **моих будущих** сообщений). Явный TECH `SenderKeyReshare` опционален для ручной ротации (компрометация без Exclude); **принудительной** ротации чужого ключа через CR нет. Опц. плановая ротация.
+Triggers for updating **one’s own** sender key (re-share, **locked §2 #44**): after local apply of `ExcludeMember` / `BanMember` / accepted TECH `LeaveNotice` — **automatically** for every remaining Active member (cut the left member off from reading **my future** messages). Explicit TECH `SenderKeyReshare` is optional for manual rotation (compromise without Exclude); **forced** rotation of someone else’s key via CR does not exist. Optional scheduled rotation.
 
 ```mermaid
 sequenceDiagram
-  actor A as Отправитель (член группы)
-  participant L as Локальный Actual State
-  participant M as Остальные Active
-  participant S as Сервер (opaque)
-  A->>L: Новое поколение SenderKeyId+1, новая chain key
-  A->>L: TECH SenderKeyReshare (или следствие Exclude/Ban/LeaveNotice)
-  L->>M: Sender Key Distribution (новая chain key A) каждому оставшемуся Active
-  M->>S: put distribution RetentionClass=State (опц.)
-  Note over M: Старая chain key A остаётся локально для его истории
-  M->>M: Новые MSG от A только под новым поколением
-  Note over S: Ушедший distribution не получает; старый ciphertext на сервере живёт по TTL класса
+  actor A as Sender (group member)
+  participant L as Local Actual State
+  participant M as Remaining Active
+  participant S as Server (opaque)
+  A->>L: New generation SenderKeyId+1, new chain key
+  A->>L: TECH SenderKeyReshare (or consequence of Exclude/Ban/LeaveNotice)
+  L->>M: Sender Key Distribution (A’s new chain key) to each remaining Active
+  M->>S: put distribution RetentionClass=State (optional)
+  Note over M: A’s old chain key stays local for history
+  M->>M: New MSG from A only under new generation
+  Note over S: Left member gets no distribution; old ciphertext on server lives by class TTL
 ```
 
-Правила:
+Rules:
 
-1. После re-share локально **новые** MSG отправителя — только новым поколением его chain key.
-2. Исключённый / забаненный / вышедший **не** получает distribution; его собственный sender key у остальных удаляется (его «сообщения» больше не принимаются — он и так не член). Чужие будущие ленты он не читает независимо от re-share: у него нет их chain keys.
-3. Сервер **не** участвует в выборе «кому distribution»; клиент шлёт N отдельных кадров на известные ему NetworkId из **локального** состава.
-4. Пропущенная distribution (офлайн): догон State ≤ 6 месяцев; без неё отставший не читает тела **этого отправителя** (UI: «нет ключа отправителя», остальные ленты доступны).
-5. **Не** требовать перешифровки истории на сервере (дорого и ломает TTL 1 сутки у ленты). История — на устройствах под старыми поколениями chain keys; сервер ленты и так короткий.
+1. After re-share, locally **new** MSG from the sender — only under the new generation of their chain key.
+2. Excluded / banned / left member **does not** receive distribution; their own sender key is deleted at others (their “messages” are no longer accepted — they are not a member anyway). They cannot read others’ future feeds regardless of re-share: they lack those chain keys.
+3. Server **does not** choose “who gets distribution”; the client sends N separate frames to known NetworkIds from **local** membership.
+4. Missed distribution (offline): State catch-up ≤ 6 months; without it a lagging member cannot read **that sender’s** bodies (UI: “no sender key”; other feeds remain available).
+5. **Do not** require re-encrypting history on the server (expensive and breaks the feed’s 1-day TTL). History stays on devices under old chain-key generations; server feed is short anyway.
 
-#### Стирание: сервер vs устройство
+#### Wipe: server vs device
 
-| Где | Что стирается | Критерий |
+| Where | What is wiped | Criterion |
 |---|---|---|
-| Сервер Ephemeral | Ciphertext MSG Add/Edit/Delete, stub, receipts, blob ленты | `CreatedUtc` старше **1 суток**; плюс уже существующее снятие inbox-копии по receipt |
-| Сервер State | Снапшоты, CR/апрувы догона, Sender Key Distribution | `CreatedUtc` старше **6 месяцев** |
-| Устройство после hard delete | Тело MSG локально; маркер Deleted | Политика §8; **не** зависит от того, успел ли сервер стереть ciphertext |
-| Устройство после Leave/Exclude | Новых distribution не получать; **стереть** chain keys (свой и чужие) и ленту группы локально | **Зафиксировано (§2 №46):** стереть локальную ленту и ключи группы у исключённого; у оставшихся — удалить его chain state + **авто** re-share своих ключей (§2 №44) |
+| Server Ephemeral | Ciphertext MSG Add/Edit/Delete, stub, receipts, feed blob | `CreatedUtc` older than **1 day**; plus existing inbox-copy removal on receipt |
+| Server State | Snapshots, catch-up CR/approvals, Sender Key Distribution | `CreatedUtc` older than **6 months** |
+| Device after hard delete | MSG body locally; Deleted marker | Policy §8; **does not** depend on whether the server already wiped ciphertext |
+| Device after Leave/Exclude | Receive no new distributions; **wipe** chain keys (own and others’) and group feed locally | **Locked (§2 #46):** wipe local feed and group keys at the excluded member; remaining — delete their chain state + **auto** re-share own keys (§2 #44) |
 
-Hard delete в группе: Delete уходит как Ephemeral (1 сутки). Опоздавший за 1+ сутки не получит ни Add, ни Delete с сервера — на устройстве действует локальный журнал / маркер (§8). Это согласовано с коротким TTL ленты.
+Group hard delete: Delete goes as Ephemeral (1 day). A latecomer after 1+ day gets neither Add nor Delete from the server — the device uses the local journal / marker (§8). Aligned with short feed TTL.
 
-### 14.3. Краевые случаи и параллелизм
+### 14.3. Edge cases and concurrency
 
-- Два одновременных re-share от одного отправителя → tie-break поколения (большее `SenderKeyId` побеждает; при равном — TimestampUTC, кадр id); chain state может временно держать оба поколения, пока не согласуют.
-- Approve + Reshare гонка: новичок должен получить **финальные** chain keys всех отправителей после обоих; иначе повторная distribution.
-- Ratchet далеко вперёд (отправитель слал, получатель офлайн): прокрутка chain до index из кадра; окно skipped keys ограничено — сверх окна тело не открывается, ждать догон/повтор.
-- Член офлайн > 1 суток: ленту с сервера не догонит; Actual State и distribution ещё может (до 6 месяцев). Ожидание продукта: лента — «недавнее», состав и ключи — «дольше».
-- Член офлайн > 6 месяцев: нужен живой пир или новый Approve/снапшот от членов; сервер State уже пуст.
-- Утечка chain key одного отправителя без Exclude: читается только лента **этого** отправителя; лечится его re-share (новое поколение), не трогая остальных.
-- Клиент поставил State на обычный MSG: сервер будет хранить до 6 месяцев — дыра в политике стирания ленты. **Предложение:** получатели принимают MSG, но политика клиента-отправителя + линтер/тест; сервер может ограничить max size для State жёстче, не разбирая тело.
-- Несколько устройств одного NetworkId: distribution на NetworkId; каждое устройство забирает inbox; chain key отправителя один на личность (устройства одного NetworkId делят его chain state — как сегодня делят сессию 1:1).
+- Two concurrent re-shares from one sender → generation tie-break (higher `SenderKeyId` wins; if equal — TimestampUTC, frame id); chain state may temporarily hold both generations until reconciled.
+- Approve + Reshare race: newcomer must receive **final** chain keys of all senders after both; else repeat distribution.
+- Ratchet far ahead (sender sent, receiver offline): advance chain to index from the frame; skipped-key window is bounded — beyond it body does not open; wait for catch-up/retry.
+- Member offline > 1 day: will not catch feed from server; Actual State and distribution still may (up to 6 months). Product expectation: feed — “recent”; membership and keys — “longer”.
+- Member offline > 6 months: need a live peer or new Approve/snapshot from members; server State is already empty.
+- Leak of one sender’s chain key without Exclude: only **that** sender’s feed is readable; heal with their re-share (new generation), without touching others.
+- Client tagged ordinary MSG as State: server will keep up to 6 months — hole in feed wipe policy. **Proposal:** receivers accept MSG, but sender-client policy + linter/test; server may cap max size for State harder without parsing the body.
+- Multiple devices of one NetworkId: distribution to NetworkId; each device fetches inbox; sender’s chain key is one per identity (devices of one NetworkId share chain state — as they share 1:1 session today).
 
-### 14.4. Масштабирование
+### 14.4. Scaling
 
-| Рост | Эффект | Что менять |
+| Growth | Effect | What to change |
 |---|---|---|
-| N членов | Distribution O(N) на вступление/выход/re-share; хранение N chain states на клиенте | При частой смене состава — throttle re-share; таблица chain states компактная (32 B + счётчики на отправителя) |
-| Много поколений ключей | Память на клиенте | Хранить последние K поколений на отправителя + skipped-окно; старые тела без ключа не открывать |
-| State 6 месяцев × много групп | Диск сервера | Квоты на NetworkId; без roster-индекса групп на сервере |
-| Ephemeral 1 сутки | Догон ленты только «вчера» | Принять как продуктовую норму v1 |
+| N members | Distribution O(N) on join/leave/re-share; store N chain states on client | On frequent membership change — throttle re-share; compact chain-state table (32 B + counters per sender) |
+| Many key generations | Client memory | Keep last K generations per sender + skipped window; do not open old bodies without key |
+| State 6 months × many groups | Server disk | Quotas per NetworkId; no group roster index on server |
+| Ephemeral 1 day | Feed catch-up only “yesterday” | Accept as v1 product norm |
 
-### 14.5. Пиковая нагрузка на сервер
+### 14.5. Peak load on server
 
-- Авто re-share после Exclude/Ban/LeaveNotice → всплеск State put (до N distribution на каждого отправителя). Не разбирать тела; лимит **≤10 put/мин** с NetworkId иначе **429** (§2 №35); клиентам — jitter/throttle re-share.
-- Пик MSG → Ephemeral; быстрый TTL снижает накопление относительно текущего 30-дневного default.
-- Purge: два cutoff (1 день / 6 месяцев) раз в час (как сейчас `MessageRetentionHostedService`); индекс по `(RetentionClass, CreatedUtc)`.
-- После пика: сервер сам освобождается TTL; клиенты не ждут «ACK стирания» от сервера для локального hard delete.
+- Auto re-share after Exclude/Ban/LeaveNotice → State put spike (up to N distributions per sender). Do not parse bodies; limit **≤10 puts/min** per NetworkId else **429** (§2 #35); clients — jitter/throttle re-share.
+- MSG peak → Ephemeral; short TTL reduces accumulation vs current 30-day default.
+- Purge: two cutoffs (1 day / 6 months) hourly (as today’s `MessageRetentionHostedService`); index by `(RetentionClass, CreatedUtc)`.
+- After peak: server frees itself by TTL; clients do not wait for a server “wipe ACK” for local hard delete.
 
-### 14.6. Безопасность
+### 14.6. Security
 
-| Тема | Правило |
+| Topic | Rule |
 |---|---|
-| Сервер | Нет chain keys, нет roster, нет решения re-share; видит Src/Tgt, время, класс TTL, размеры |
-| Вывод состава по fan-out | Оператор может статистически связать частые одни и те же Tgt — минимизировать: не писать GroupId→members; не логировать «группа»; при необходимости позже — padding/несвязанные id (**предложение** не в v1) |
-| Исключённый | Не получает новых distribution; его chain state у остальных удалён; чужие ленты (будущие и прошлые без их ключей) не читает — компрометация одного устройства ограничена лентой его владельца |
-| Подмена distribution | Distribution-кадр должен быть подписан отправителем (эталон) и согласован с локальным составом; иначе REJECT |
-| State TTL 6 месяцев | Длинное окно ciphertext догона состава и ключей — приемлемо; не класть туда тела ленты |
-| Сопровождение | Тесты: после Ban + re-share старое поколение ключа отправителя не открывает его новые MSG; чужие ленты у исключённого не открываются без их chain keys; purge Ephemeral < 24h+ε; State живёт до 6 месяцев |
+| Server | No chain keys, no roster, no re-share decision; sees Src/Tgt, time, TTL class, sizes |
+| Inferring membership from fan-out | Operator may statistically link frequent same Tgt — minimize: do not write GroupId→members; do not log “group”; later if needed — padding/unrelated ids (**proposal** not in v1) |
+| Excluded member | Gets no new distributions; their chain state deleted at others; cannot read others’ feeds (future and past without their keys) — one-device compromise limited to that owner’s feed |
+| Distribution spoof | Distribution frame must be signed by the sender (trust ref) and consistent with local membership; else REJECT |
+| State TTL 6 months | Long catch-up ciphertext window for membership and keys — acceptable; do not put feed bodies there |
+| Maintenance | Tests: after Ban + re-share old sender-key generation does not open their new MSG; excluded cannot open others’ feeds without their chain keys; Ephemeral purge < 24h+ε; State lives up to 6 months |
 
-### 14.7. Почему так лучше
+### 14.7. Why this is better
 
-Sender keys изолируют членов: компрометация устройства читает только ленту его владельца; уход/бан — удалить его chain state и **авто** re-share своих ключей у оставшихся (§2 №44). Сервер хранит кадры с **двумя TTL без знания состава**; лимиты 6 месяцев / 1 сутки закрывают догон Actual State и ключей и короткое окно для удалённой/обычной ленты на сервере. Цена — O(N) chain states и distribution-кадры на смену состава; при цели ~50 членов (§2 №30) это приемлемо.
+Sender keys isolate members: device compromise reads only that owner’s feed; leave/ban — delete their chain state and **auto** re-share remaining members’ own keys (§2 #44). Server stores frames with **two TTLs without knowing membership**; 6-month / 1-day limits cover Actual State and key catch-up and a short window for deleted/ordinary feed on the server. Cost — O(N) chain states and distribution frames on membership change; at target ~50 members (§2 #30) this is acceptable.
 
 ---
 
-## 15. Синхронизация со схемами (долг документации)
+## 15. Diagram sync (documentation debt)
 
-| Тема | ODT / png (`group-support-schema`) | Ещё долг |
+| Topic | ODT / png (`group-support-schema`) | Remaining debt |
 |---|---|---|
-| SetAvatar, кворум, боты, Unban, TTL, каналы догона, BanReason, Role+Status | Обновлено в генераторах | — |
-| Join UX Pending | В плане §6.2 | Добавить в pro-схему взаимодействий |
-| Видимость Owner/Admin + 1:1 | В плане §6.5 | Отразить в user/pro картинках |
-| Липкий бан / вложения | В ODT (члены Status, AttachmentPolicy) | Pro-картинки при следующем прогоне user/pro генераторов |
+| SetAvatar, quorum, bots, Unban, TTL, catch-up channels, BanReason, Role+Status | Updated in generators | — |
+| Join UX Pending | In plan §6.2 | Add to pro interaction diagram |
+| Owner/Admin visibility + 1:1 | In plan §6.5 | Reflect in user/pro images |
+| Sticky ban / attachments | In ODT (member Status, AttachmentPolicy) | Pro images on next user/pro generator run |
 
 ---
 
-## 16. Открытые вопросы (нужно подтверждение пользователя)
+## 16. Open questions (need user confirmation)
 
-Помечено **предложением** выше; кратко список на ответ:
+Marked as **proposal** above; short list for answers:
 
-1. ~~Таймаут CR 72 часа — ок?~~ **Закрыто пользователем:** таймаут **24 часа** от `CreateUtc` (§2 №26).
-2. ~~Leave как отдельный тип CR — ок?~~ **Закрыто пользователем:** Leave — **не CR**; локальное действие + подписанное TECH-уведомление `LeaveNotice` (без кворума). Все узлы удаляют ушедшего из состава; у клиентов с серверной fan-out-группой — убрать его из целей put (§2 №27).
-3. ~~Banned видит хозяина/админов и может открыть 1:1 — ок?~~ **Закрыто пользователем:** да, видит и может открыть 1:1; MSG и голос запрещены (§2 №28).
-4. ~~Pending заявитель не видит полный состав — ок?~~ **Закрыто пользователем:** да, не видит; максимум имя группы и статус «Ожидаем одобрения» (§2 №29).
-5. ~~Целевой размер группы v1 (~50 NetworkId) — ок?~~ **Закрыто пользователем:** да, ~50 человеческих NetworkId — цель v1; больше — отдельная фаза (§2 №30).
-6. ~~Модель группового шифрования~~ **Закрыто пользователем:** в v1 — **sender keys** (chain key на отправителя), не общий GCK и не «отдельная фаза» (§2 №31, §14).
-7. ~~Снапшот Actual State для новичка: формат и кто подписывает после кворума~~ **Закрыто пользователем:** формат — полный дамп членов/ролей/политики (§2 №32); подпись — **каждый голосовавший**, коллекция подписей кворума на хэш снапшота, новичок проверяет порог (§2 №33).
-8. ~~Rate limit сервера и приоритет CR над вложениями — ок как направление?~~ **Закрыто пользователем:** с одного NetworkId **не более 10 запросов/мин**, иначе **HTTP 429**; CR/апрувы приоритетнее исходящих MSG/вложений **> 10 KiB** (§2 №35).
-9. ~~Нужен ли RejectMember отдельным типом или достаточно «заявка истекла / не одобрена»?~~ **Закрыто пользователем:** `RejectMember` **не нужен**; заявка либо Approve, либо истекает / отменяется (§2 №36).
-10. ~~Окно правки: когда вводить конечный лимит?~~ **Закрыто пользователем:** в v1 без лимита; конечный срок — **следующая фаза** (§2 №9).
-11. ~~Голос: подтвердить «по умолчанию разрешён» и нужен ли отдельный MaxVoiceBytes?~~ **Закрыто:** голос по умолчанию **разрешён**; `MaxVoiceBytes` = **90 KiB** (92 160 B) — измерение Concentus ~88 KiB за 60 с @ 12 kbit/s OGG Opus Economy, ceil до 10 KiB (§2 №17, §6.3a).
-12. ~~Упаковка политики вложений: один CR `SetAttachmentPolicy` или отдельные переключатели/размеры?~~ **Закрыто пользователем:** один CR на всю политику (§2 №37).
-13. ~~Fan-out v1: N× put 1:1 на сервер **или** один put с multi-target / server expand list?~~ **Закрыто пользователем:** один put + multi-target / expand list (§2 №38).
-14. ~~Mesh: только адресная доставка членам **или** допускаем radio-broadcast для крошечных TECH alert?~~ **Закрыто пользователем:** только **unicast** (§2 №53).
-15. ~~Receipts в группе: нужны ли вообще; если да — только Server/UDP, без требования на Mesh?~~ **Закрыто пользователем:** для CR — **ровно один** receipt: от первого узла, принявшего CR, или при поступлении CR на любой доступный сервер (§2 №39).
-16. ~~Ручной Mesh: Ephemeral/ленту тоже забирать с сервера первым?~~ **Закрыто пользователем:** да — если сервер доступен, он в приоритете и для ленты (§2 №40).
-17. ~~Per-recipient delivery state в UI (доставлено 12/30) — нужно в v1?~~ **Закрыто пользователем:** нет, только общий статус (§2 №41).
-18. ~~Вливать SHO-31 в tip ShortP2P до начала кода групп — ок как обязательный предшественник?~~ **Закрыто пользователем:** да, обязательно (§2 №42).
-19. ~~TTL сервера State 6 месяцев / Ephemeral (MSG Add/Edit/Delete) 1 сутки~~ **Закрыто пользователем** (§2 №18–19, §14).
-20. ~~Blob вложений ленты тоже Ephemeral (1 сутки) — ок?~~ **Закрыто пользователем:** да, Blob ленты — Ephemeral ≤ 1 сутки (§2 №43).
-21. ~~Re-share sender key: авто / явный / принудительный CR?~~ **Закрыто пользователем:** автоматически у каждого оставшегося после Exclude/Ban/LeaveNotice; принудительной ротации чужого ключа нет (§2 №44).
-22. ~~1:1 трафик на том же сервере: оставить единый TTL 30 дней или тоже Ephemeral 1 сутки?~~ **Закрыто пользователем:** оставить **30 дней** для 1:1 (§2 №45).
-23. ~~У исключённого по умолчанию стирать локальную ленту и keyring группы — ок?~~ **Закрыто пользователем:** да, стирать (§2 №46).
-24. ~~Прозрачный тег `RetentionClass` на put — ок?~~ **Закрыто пользователем:** `State = 0`, `Ephemeral = 1`; при отсутствии тега на сервере по умолчанию **State** (§2 №47).
-25. ~~Границы частей §4.1~~ **Закрыто:** подтверждено пользователем (§2 №22).
-26. ~~После `ChangeOwner` прежний хозяин становится Admin — ок?~~ **Закрыто пользователем:** становится **Member** (§2 №48).
-27. ~~Ban/Leave не меняют поле Role (права режет Status)~~ **Закрыто пользователем:** при Ban Role можно оставить (права режет Status, §2 №23); при Leave Role **оставляем для истории**; новое вступление → Role=**Member** автоматически (§2 №49).
-28. ~~Боты в v1 не бывают Owner/Admin — ок?~~ **Закрыто пользователем:** да (§2 №50).
-29. ~~Расширения причин бана~~ **Закрыто:** полный enum 0–15 зафиксирован (§2 №24, таблица §4.3 BanReason).
-30. ~~Причина бана обязательна или можно «без указания»?~~ **Закрыто пользователем:** обязательна (1–15); `Unspecified=0` только для совместимости (§2 №51).
-31. ~~Видимость причины бана~~ **Закрыто:** забаненный, хозяин, Active-админы и `Role=Member` видят формулировку (§2 №25).
-32. ~~Свободный комментарий к причине: запретить / до N символов только Server/UDP?~~ **Закрыто пользователем:** короткий текст **везде**, **≤ 30 символов** (§2 №52).
+1. ~~CR timeout 72 hours — OK?~~ **Closed by user:** timeout **24 hours** from `CreateUtc` (§2 #26).
+2. ~~Leave as a separate CR type — OK?~~ **Closed by user:** Leave is **not a CR**; local action + signed TECH notice `LeaveNotice` (no quorum). All nodes remove the left member; clients with a server fan-out group remove them from put targets (§2 #27).
+3. ~~Banned sees owner/admins and may open 1:1 — OK?~~ **Closed by user:** yes, sees and may open 1:1; MSG and vote forbidden (§2 #28).
+4. ~~Pending applicant does not see full membership — OK?~~ **Closed by user:** yes, does not see; at most group name and status «Ожидаем одобрения» (“Awaiting approval”) (§2 #29).
+5. ~~Target group size v1 (~50 NetworkId) — OK?~~ **Closed by user:** yes, ~50 human NetworkIds — v1 target; larger — separate phase (§2 #30).
+6. ~~Group encryption model~~ **Closed by user:** in v1 — **sender keys** (per-sender chain key), not shared GCK and not a “separate phase” (§2 #31, §14).
+7. ~~Actual State snapshot for newcomer: format and who signs after quorum~~ **Closed by user:** format — full dump of members/roles/policy (§2 #32); signature — **every voter**, quorum signature collection over snapshot hash, newcomer verifies threshold (§2 #33).
+8. ~~Server rate limit and CR priority over attachments — OK as direction?~~ **Closed by user:** from one NetworkId **at most 10 requests/min**, else **HTTP 429**; CR/approvals higher priority than outbound MSG/attachments **> 10 KiB** (§2 #35).
+9. ~~Is RejectMember needed as a separate type, or is “request expired / not approved” enough?~~ **Closed by user:** `RejectMember` **not needed**; request either Approve or expires / is cancelled (§2 #36).
+10. ~~Edit window: when to introduce a finite limit?~~ **Closed by user:** no limit in v1; finite window — **next phase** (§2 #9).
+11. ~~Voice: confirm “allowed by default” and whether a separate MaxVoiceBytes is needed?~~ **Closed:** voice **allowed** by default; `MaxVoiceBytes` = **90 KiB** (92 160 B) — Concentus measurement ~88 KiB for 60 s @ 12 kbit/s OGG Opus Economy, ceil to 10 KiB (§2 #17, §6.3a).
+12. ~~Attachment policy packing: one CR `SetAttachmentPolicy` or separate toggles/sizes?~~ **Closed by user:** one CR for whole policy (§2 #37).
+13. ~~Fan-out v1: N× 1:1 put to server **or** one put with multi-target / server expand list?~~ **Closed by user:** one put + multi-target / expand list (§2 #38).
+14. ~~Mesh: addressed delivery to members only **or** allow radio-broadcast for tiny TECH alerts?~~ **Closed by user:** **unicast** only (§2 #53).
+15. ~~Group receipts: needed at all; if yes — Server/UDP only, no Mesh requirement?~~ **Closed / LOCK:** delivery signal = **one** receipt from a **peer (member)** **or** from the **server** (§2 #39). Do not collect per-member aggregates.
+16. ~~Manual Mesh: fetch Ephemeral/feed from server first too?~~ **Closed by user:** yes — if server available, it is preferred for the feed too (§2 #40).
+17. ~~Per-recipient delivery state in UI (delivered 12/30) — needed in v1?~~ **Cancelled permanently (not deferred):** UI “N/M” / “12/30” / “100/100” **not built**; only shared status from peer or server receipt (§2 #41).
+18. ~~Merge SHO-31 into ShortP2P tip before group code — OK as mandatory predecessor?~~ **Closed by user:** yes, mandatory (§2 #42).
+19. ~~Server TTL State 6 months / Ephemeral (MSG Add/Edit/Delete) 1 day~~ **Closed by user** (§2 #18–19, §14).
+20. ~~Feed attachment Blobs also Ephemeral (1 day) — OK?~~ **Closed by user:** yes, feed Blobs — Ephemeral ≤ 1 day (§2 #43).
+21. ~~Sender-key re-share: auto / explicit / forced CR?~~ **Closed by user:** automatic for every remaining after Exclude/Ban/LeaveNotice; no forced rotation of someone else’s key (§2 #44).
+22. ~~1:1 traffic on same server: keep unified 30-day TTL or also Ephemeral 1 day?~~ **Closed by user:** keep **30 days** for 1:1 (§2 #45).
+23. ~~At excluded member, wipe local feed and group keyring by default — OK?~~ **Closed by user:** yes, wipe (§2 #46).
+24. ~~Transparent `RetentionClass` tag on put — OK?~~ **Closed by user:** `State = 0`, `Ephemeral = 1`; if tag absent on server default **State** (§2 #47).
+25. ~~Part boundaries §4.1~~ **Closed:** confirmed by user (§2 #22).
+26. ~~After `ChangeOwner` former owner becomes Admin — OK?~~ **Closed by user:** becomes **Member** (§2 #48).
+27. ~~Ban/Leave do not change Role field (Status cuts rights)~~ **Closed by user:** on Ban Role may stay (Status cuts rights, §2 #23); on Leave keep Role **for history**; new join → Role=**Member** automatically (§2 #49).
+28. ~~Bots in v1 are never Owner/Admin — OK?~~ **Closed by user:** yes (§2 #50).
+29. ~~Ban-reason extensions~~ **Closed:** full enum 0–15 locked (§2 #24, §4.3 BanReason table).
+30. ~~Is ban reason required, or may it be “unspecified”?~~ **Closed by user:** required (1–15); `Unspecified=0` for compatibility only (§2 #51).
+31. ~~Ban-reason visibility~~ **Closed:** banned, owner, Active admins, and `Role=Member` see the wording (§2 #25).
+32. ~~Free-text ban comment: forbid / up to N chars Server/UDP only?~~ **Closed by user:** short text **everywhere**, **≤ 30 characters** (§2 #52).
 
 ---
 
-## 17. Следующие шаги (без кода)
+## 17. Next steps
 
-1. Подтвердить предложения §16 (каналы §13, ключ/TTL §14).
-2. Обновить odt/генераторы под матрицу, UX Join/роли, каналы, sender keys (chain key на отправителя, distribution).
-3. Короткий контракт операций + GroupEnvelope / wire kinds + RetentionClass на ветке `experimental/TLP-1`.
-4. Влить SHO-31 в используемый tip ShortP2P (**обязательно до кода групп**, §2 №42).
-5. Спроектировать двухклассовый purge на messenger-server (сейчас один `MessageRetention` = 30 дней).
-6. Только после этого — модель данных и UI поверх `ChatRepository` / `ChatP2PSession` / GroupSession.
+1. ~~Confirm §16 proposals~~ — closed; channels §13 and key/TTL §14 locked.
+2. Update odt/generators for matrix, Join/role UX, channels, sender keys.
+3. ~~RetentionClass / dual TTL / multi-target~~ — wave 1 (TRL-67).
+4. ~~SHO-31 on tip~~ — wave 1 / ShortP2P `experimental/TLP-1-wave1-infra`.
+5. ~~Group transport~~ — wave 2 (TRL-72).
+6. ~~Client Actual State DAL~~ — wave 3 (TRL-79).
+7. ~~UI shell~~ — wave 4 (TRL-91); stub `IGroupService`, no network wiring.
+8. Next: live GroupSession ↔ UI. **Do not build:** delivery aggregates “N/M” / per-recipient counters (decision §2 #41 cancelled, not deferred).
