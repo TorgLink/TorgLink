@@ -29,6 +29,7 @@ public sealed partial class MainForm : AppForm
 
     private readonly Dictionary<int, ChatForm> _openChats = new();
     private int? _pendingOpenChatId;
+    private Button _btnGroups = null!;
 
     public MainForm()
     {
@@ -49,6 +50,15 @@ public sealed partial class MainForm : AppForm
         _chats = chats;
         _services = services;
         _logger = logger;
+
+        _btnGroups = new Button { AutoSize = true, Margin = new Padding(3) };
+        _toolbar.Controls.Add(_btnGroups);
+        _toolbar.Controls.SetChildIndex(_btnGroups, 1);
+        _btnGroups.Click += (_, _) =>
+        {
+            using var f = _services.GetRequiredService<GroupsHubForm>();
+            f.ShowDialog(this);
+        };
 
         _btnAdd.Click += (_, _) => OnAddChat();
         _btnLan.Click += (_, _) => OnLanScan();
@@ -102,6 +112,8 @@ public sealed partial class MainForm : AppForm
     {
         Text = "TorgLink";
         _btnAdd.Text = LocalizationUtils.GetStringByKey("network.add_chat");
+        if (_btnGroups != null)
+            _btnGroups.Text = LocalizationUtils.GetStringByKey("groups.hub.title");
         _btnLan.Text = LocalizationUtils.GetStringByKey("tab.contacts");
         _btnServers.Text = LocalizationUtils.GetStringByKey("network.servers");
         _btnMyQr.Text = LocalizationUtils.GetStringByKey("network.my_qr");

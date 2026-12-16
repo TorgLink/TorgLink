@@ -16,6 +16,12 @@ import { RoutingPage } from "./pages/routing.js";
 import { LanScanPage } from "./pages/lanscan.js";
 import { BlacklistPage } from "./pages/blacklist.js";
 import { LogsPage } from "./pages/logs.js";
+import { GroupsPage } from "./pages/groups.js";
+import { GroupCreatePage } from "./pages/group-create.js";
+import { GroupJoinPage } from "./pages/group-join.js";
+import { GroupPendingPage } from "./pages/group-pending.js";
+import { GroupInfoPage } from "./pages/group-info.js";
+import { GroupPolicyPage } from "./pages/group-policy.js";
 
 const rootEl = document.getElementById("root");
 let currentDispose = null;
@@ -49,7 +55,10 @@ const appRoutes = {
   "/app/routing": () => RoutingPage(),
   "/app/lan": () => LanScanPage(),
   "/app/blacklist": () => BlacklistPage(),
-  "/app/logs": () => LogsPage()
+  "/app/logs": () => LogsPage(),
+  "/app/groups": () => GroupsPage(),
+  "/app/groups/create": () => GroupCreatePage(),
+  "/app/groups/join": () => GroupJoinPage()
 };
 
 function mount(node) {
@@ -90,6 +99,14 @@ function renderRoute() {
 
   const chatMatch = path.match(/^\/app\/chats\/(\d+)$/);
   if (chatMatch) return mount(Shell(() => ChatPage(Number(chatMatch[1])), true));
+
+  const groupPending = path.match(/^\/app\/groups\/([^/]+)\/pending$/);
+  if (groupPending) return mount(Shell(() => GroupPendingPage(groupPending[1]), false));
+  const groupPolicy = path.match(/^\/app\/groups\/([^/]+)\/policy$/);
+  if (groupPolicy) return mount(Shell(() => GroupPolicyPage(groupPolicy[1]), false));
+  const groupInfo = path.match(/^\/app\/groups\/([^/]+)$/);
+  if (groupInfo && !["create", "join"].includes(groupInfo[1]))
+    return mount(Shell(() => GroupInfoPage(groupInfo[1]), false));
 
   const factory = appRoutes[path];
   if (factory) return mount(Shell(factory, false));

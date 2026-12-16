@@ -1035,4 +1035,5 @@ Marked as **proposal** above; short list for answers:
 5. ~~Group transport~~ — wave 2 (TRL-72).
 6. ~~Client Actual State DAL~~ — wave 3 (TRL-79).
 7. ~~UI shell~~ — wave 4 (TRL-91); stub `IGroupService`, no network wiring.
-8. Next: live GroupSession ↔ UI. **Do not build:** delivery aggregates “N/M” / per-recipient counters (decision §2 #41 cancelled, not deferred).
+8. **TRL-97 (in progress):** client reads group `AttachmentPolicy`; show policy on Group Info; on oversize attach — compress-to-fit dialog with **automatic** quality; type disabled — refuse without send. Full re-encode pipeline — subtasks. Create Group entry on Chats (𐀪𐀪𐀪).
+9. Next: live GroupSession ↔ UI. **Do not build:** delivery aggregates “N/M” / per-recipient counters (decision §2 #41 cancelled, not deferred).
