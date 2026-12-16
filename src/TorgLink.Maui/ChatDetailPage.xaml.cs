@@ -2074,18 +2074,29 @@ public partial class ChatDetailPage : ContentPage
         return string.IsNullOrEmpty(s) ? "document" : s;
     }
 
+    /// <summary>
+    /// Aggregate delivery glyph only (1:1 and groups). Groups v1 must not show per-recipient
+    /// counters such as 12/30 — plan §2 №41 / TRL-96.
+    /// </summary>
     private static (string Glyph, Color GlyphColor, bool Show) DeliveryUiFor(MessageDeliveryStatus status,
         bool outgoing)
     {
         if (!outgoing)
             return ("", Colors.Transparent, false);
-        return status switch
+        // Map to group aggregate semantics (same single-receipt UI).
+        var aggregate = status switch
         {
-            MessageDeliveryStatus.Pending => (OutgoingDeliveryIndicators.Pending, Color.FromArgb("#B8860B"), true),
-            MessageDeliveryStatus.Sent => (OutgoingDeliveryIndicators.Sent, TorgLinkTheme.Check, true),
-            MessageDeliveryStatus.Delivered => (OutgoingDeliveryIndicators.Delivered, TorgLinkTheme.Check, true),
-            MessageDeliveryStatus.Failed => (OutgoingDeliveryIndicators.Failed, Colors.Red, true),
-            _ => (OutgoingDeliveryIndicators.Delivered, TorgLinkTheme.Check, true)
+            MessageDeliveryStatus.Pending => TorgLink.Groups.GroupAggregateDeliveryStatus.Pending,
+            MessageDeliveryStatus.Sent => TorgLink.Groups.GroupAggregateDeliveryStatus.Sent,
+            MessageDeliveryStatus.Failed => TorgLink.Groups.GroupAggregateDeliveryStatus.Failed,
+            _ => TorgLink.Groups.GroupAggregateDeliveryStatus.Delivered
+        };
+        var glyph = TorgLink.Groups.GroupDeliveryStatusUi.Glyph(aggregate);
+        return aggregate switch
+        {
+            TorgLink.Groups.GroupAggregateDeliveryStatus.Pending => (glyph, Color.FromArgb("#B8860B"), true),
+            TorgLink.Groups.GroupAggregateDeliveryStatus.Failed => (glyph, Colors.Red, true),
+            _ => (glyph, TorgLinkTheme.Check, true)
         };
     }
 

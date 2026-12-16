@@ -37,6 +37,21 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\BotHostClaims.cs" Link="BotHostClaims.cs" />
+    <Compile Include="..\Shared\Groups\BanReasonCode.cs" Link="Groups\BanReasonCode.cs" />
+    <Compile Include="..\Shared\Groups\GroupMemberRole.cs" Link="Groups\GroupMemberRole.cs" />
+    <Compile Include="..\Shared\Groups\GroupMemberStatus.cs" Link="Groups\GroupMemberStatus.cs" />
+    <Compile Include="..\Shared\Groups\GroupSummary.cs" Link="Groups\GroupSummary.cs" />
+    <Compile Include="..\Shared\Groups\GroupMemberView.cs" Link="Groups\GroupMemberView.cs" />
+    <Compile Include="..\Shared\Groups\GroupAttachmentPolicy.cs" Link="Groups\GroupAttachmentPolicy.cs" />
+    <Compile Include="..\Shared\Groups\CreateGroupRequest.cs" Link="Groups\CreateGroupRequest.cs" />
+    <Compile Include="..\Shared\Groups\JoinGroupRequest.cs" Link="Groups\JoinGroupRequest.cs" />
+    <Compile Include="..\Shared\Groups\BanMemberRequest.cs" Link="Groups\BanMemberRequest.cs" />
+    <Compile Include="..\Shared\Groups\UnbanMemberRequest.cs" Link="Groups\UnbanMemberRequest.cs" />
+    <Compile Include="..\Shared\Groups\SetAttachmentPolicyRequest.cs" Link="Groups\SetAttachmentPolicyRequest.cs" />
+    <Compile Include="..\Shared\Groups\GroupAggregateDeliveryStatus.cs" Link="Groups\GroupAggregateDeliveryStatus.cs" />
+    <Compile Include="..\Shared\Groups\GroupDeliveryStatusUi.cs" Link="Groups\GroupDeliveryStatusUi.cs" />
+    <Compile Include="..\Shared\Groups\IGroupService.cs" Link="Groups\IGroupService.cs" />
+    <Compile Include="..\Shared\Groups\StubGroupService.cs" Link="Groups\StubGroupService.cs" />
     <ProjectReference Include="..\TorgLink.Localization\TorgLink.Localization.csproj" />
     <ProjectReference Include="..\..\ShortP2P\src\Fx48\ShortP2P.Client.Fx48.csproj" />
     <ProjectReference Include="..\..\ShortP2P\src\Fx48\ShortP2P.Auth.Fx48.csproj" />

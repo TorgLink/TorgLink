@@ -722,13 +722,14 @@ public sealed partial class ChatForm : AppForm
         return string.IsNullOrWhiteSpace(m.Text) ? "" : m.Text.Replace('\n', ' ');
     }
 
+    /// <summary>Aggregate receipt only — no per-recipient 12/30 (groups §2 №41 / TRL-96).</summary>
     private static string FormatDeliverySuffix(int deliveryStatus) =>
         (MessageDeliveryStatus)deliveryStatus switch
         {
-            MessageDeliveryStatus.Pending => " ⌛",
-            MessageDeliveryStatus.Sent => " ✓",
-            MessageDeliveryStatus.Delivered => " ✓✓",
-            MessageDeliveryStatus.Failed => " !",
+            MessageDeliveryStatus.Pending => " " + TorgLink.Groups.GroupDeliveryStatusUi.PendingGlyph,
+            MessageDeliveryStatus.Sent => " " + TorgLink.Groups.GroupDeliveryStatusUi.SentGlyph,
+            MessageDeliveryStatus.Delivered => " " + TorgLink.Groups.GroupDeliveryStatusUi.DeliveredGlyph,
+            MessageDeliveryStatus.Failed => " " + TorgLink.Groups.GroupDeliveryStatusUi.FailedGlyph,
             _ => ""
         };
 
