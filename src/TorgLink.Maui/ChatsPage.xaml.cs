@@ -77,6 +77,7 @@ public partial class ChatsPage : ContentPage
         Title = LocalizationUtils.GetStringByKey("tab.chats");
         SearchEntry.Placeholder = LocalizationUtils.GetStringByKey("search");
         EmptyChatsLabel.Text = LocalizationUtils.GetStringByKey("chats.empty");
+        SemanticProperties.SetDescription(CreateGroupButton, LocalizationUtils.GetStringByKey("groups.create.title"));
         _chats.ChatListChanged -= OnChatListChangedFromInvite;
         _chats.ChatListChanged += OnChatListChangedFromInvite;
         _chats.ChatCreated -= OnChatCreated;
@@ -434,6 +435,12 @@ public partial class ChatsPage : ContentPage
                 _chatRows.Move(existing, i);
             _chatRows[i].CopyFrom(want);
         }
+    }
+
+    private async void OnCreateGroupClicked(object? sender, EventArgs e)
+    {
+        var page = MauiProgram.Services.GetRequiredService<CreateGroupPage>();
+        await Navigation.PushAsync(page).ConfigureAwait(true);
     }
 
     private async void OnAddChatClicked(object? sender, EventArgs e)
