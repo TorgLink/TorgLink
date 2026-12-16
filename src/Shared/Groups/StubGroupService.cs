@@ -11,7 +11,7 @@ namespace TorgLink.Groups;
 /// </summary>
 public sealed class StubGroupService : IGroupService
 {
-    private readonly object _gate = new();
+    private readonly object _syncObj = new();
     private readonly Dictionary<Guid, GroupRecord> _groups = new();
     private string _localNetworkId = "local-stub-nid";
     private string _localDisplayName = "Me";
@@ -27,7 +27,7 @@ public sealed class StubGroupService : IGroupService
     public Task<IReadOnlyList<GroupSummary>> ListMyGroupsAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        lock (_gate)
+        lock (_syncObj)
         {
             var list = _groups.Values
                 .Where(g => g.Members.Any(m => m.NetworkId == _localNetworkId && m.Status != GroupMemberStatus.Left))
@@ -47,7 +47,7 @@ public sealed class StubGroupService : IGroupService
             throw new ArgumentException("Group name is required.", nameof(request));
 
         ct.ThrowIfCancellationRequested();
-        lock (_gate)
+        lock (_syncObj)
         {
             var id = Guid.NewGuid();
             var rec = new GroupRecord
@@ -101,7 +101,7 @@ public sealed class StubGroupService : IGroupService
         if (request == null)
             throw new ArgumentNullException(nameof(request));
         ct.ThrowIfCancellationRequested();
-        lock (_gate)
+        lock (_syncObj)
         {
             if (!_groups.TryGetValue(request.GroupId, out var rec))
             {
@@ -151,7 +151,7 @@ public sealed class StubGroupService : IGroupService
     public Task<GroupSummary?> GetGroupAsync(Guid groupId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        lock (_gate)
+        lock (_syncObj)
         {
             return Task.FromResult(_groups.TryGetValue(groupId, out var rec) ? ToSummary(rec) : null);
         }
@@ -160,7 +160,7 @@ public sealed class StubGroupService : IGroupService
     public Task<IReadOnlyList<GroupMemberView>> GetVisibleMembersAsync(Guid groupId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        lock (_gate)
+        lock (_syncObj)
         {
             if (!_groups.TryGetValue(groupId, out var rec))
                 return Task.FromResult((IReadOnlyList<GroupMemberView>)Array.Empty<GroupMemberView>());
@@ -187,7 +187,7 @@ public sealed class StubGroupService : IGroupService
     public Task<GroupAttachmentPolicy> GetAttachmentPolicyAsync(Guid groupId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        lock (_gate)
+        lock (_syncObj)
         {
             if (!_groups.TryGetValue(groupId, out var rec))
                 return Task.FromResult(new GroupAttachmentPolicy());
@@ -200,7 +200,7 @@ public sealed class StubGroupService : IGroupService
         if (request?.Policy == null)
             throw new ArgumentNullException(nameof(request));
         ct.ThrowIfCancellationRequested();
-        lock (_gate)
+        lock (_syncObj)
         {
             if (!_groups.TryGetValue(request.GroupId, out var rec))
                 throw new InvalidOperationException("Group not found.");
@@ -220,7 +220,7 @@ public sealed class StubGroupService : IGroupService
             throw new ArgumentException("BanReasonCode 1–15 is required for a new ban.", nameof(request));
 
         ct.ThrowIfCancellationRequested();
-        lock (_gate)
+        lock (_syncObj)
         {
             if (!_groups.TryGetValue(request.GroupId, out var rec))
                 throw new InvalidOperationException("Group not found.");
@@ -249,7 +249,7 @@ public sealed class StubGroupService : IGroupService
         if (request == null)
             throw new ArgumentNullException(nameof(request));
         ct.ThrowIfCancellationRequested();
-        lock (_gate)
+        lock (_syncObj)
         {
             if (!_groups.TryGetValue(request.GroupId, out var rec))
                 throw new InvalidOperationException("Group not found.");
