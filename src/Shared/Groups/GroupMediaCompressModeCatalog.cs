@@ -37,6 +37,12 @@ public static class GroupMediaCompressModeCatalog
     /// <summary>Speech Opus ladder (highest quality first): 24 / 12 / 8 / 6 kbit/s.</summary>
     private static readonly int[] VoiceBitratesBps = [24_000, 12_000, 8_000, 6_000];
 
+    /// <summary>
+    /// Extra speech steps below the main ladder when even 6 kbit/s exceeds the group limit
+    /// (highest first): 5 / 4 / 3 / 2 kbit/s.
+    /// </summary>
+    private static readonly int[] VoiceBelowLadderBitratesBps = [5_000, 4_000, 3_000, 2_000];
+
     public static IReadOnlyList<GroupMediaCompressMode> BuildFittingModes(
         GroupAttachmentKind kind,
         int sourceBytes,
@@ -118,8 +124,7 @@ public static class GroupMediaCompressModeCatalog
 
         if (list.Count == 0)
         {
-            // Below the usual ladder: step down from 6 kbps until it fits.
-            for (var bitrate = 5_000; bitrate >= 2_000; bitrate -= 1_000)
+            foreach (var bitrate in VoiceBelowLadderBitratesBps)
             {
                 var estimated = EstimateVoiceBytes(duration, bitrate);
                 if (estimated > maxBytes)
