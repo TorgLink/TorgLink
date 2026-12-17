@@ -10,19 +10,26 @@ namespace TorgLink.Groups;
 /// </summary>
 public static class GroupMediaCompressModeCatalog
 {
-    /// <summary>AAC-ish audio for size estimates and Windows transcode profiles (24 kbit/s).</summary>
-    public const int DefaultAudioBitrateBps = 24_000;
+    /// <summary>
+    /// Legacy kilobit/megabit: 1 kbit = 1024 bit, 1 Mbit = 1024² bit (not SI 1000).
+    /// </summary>
+    private const int BitsPerLegacyKilobit = 1024;
+
+    private const int BitsPerLegacyMegabit = 1024 * 1024;
+
+    /// <summary>AAC-ish audio for size estimates and Windows transcode profiles (24 legacy kbit/s).</summary>
+    public const int DefaultAudioBitrateBps = 24 * BitsPerLegacyKilobit;
 
     /// <summary>~8% container / mux overhead on top of elementary streams.</summary>
     private const double ContainerOverheadFactor = 1.08;
 
     private static readonly StepDef[] VideoSteps =
     [
-        new("720p", 1280, 720, 2_500_000),
-        new("480p", 854, 480, 1_000_000),
-        new("360p", 640, 360, 700_000),
-        new("240p", 432, 240, 400_000),
-        new("144p", 256, 144, 100_000)
+        new("720p", 1280, 720, (int)(2.5 * BitsPerLegacyMegabit)),
+        new("480p", 854, 480, 1 * BitsPerLegacyMegabit),
+        new("360p", 640, 360, (int)(0.7 * BitsPerLegacyMegabit)),
+        new("240p", 432, 240, (int)(0.4 * BitsPerLegacyMegabit)),
+        new("144p", 256, 144, (int)(0.1 * BitsPerLegacyMegabit))
     ];
 
     private static readonly StepDef[] PhotoSteps =
@@ -34,14 +41,26 @@ public static class GroupMediaCompressModeCatalog
         new("144p", 256, 144, 0)
     ];
 
-    /// <summary>Speech Opus ladder (highest quality first): 24 / 12 / 8 / 6 kbit/s.</summary>
-    private static readonly int[] VoiceBitratesBps = [24_000, 12_000, 8_000, 6_000];
+    /// <summary>Speech Opus ladder (highest quality first): 24 / 12 / 8 / 6 legacy kbit/s.</summary>
+    private static readonly int[] VoiceBitratesBps =
+    [
+        24 * BitsPerLegacyKilobit,
+        12 * BitsPerLegacyKilobit,
+        8 * BitsPerLegacyKilobit,
+        6 * BitsPerLegacyKilobit
+    ];
 
     /// <summary>
-    /// Extra speech steps below the main ladder when even 6 kbit/s exceeds the group limit
-    /// (highest first): 5 / 4 / 3 / 2 kbit/s.
+    /// Extra speech steps below the main ladder when even 6 legacy kbit/s exceeds the group limit
+    /// (highest first): 5 / 4 / 3 / 2 legacy kbit/s.
     /// </summary>
-    private static readonly int[] VoiceBelowLadderBitratesBps = [5_000, 4_000, 3_000, 2_000];
+    private static readonly int[] VoiceBelowLadderBitratesBps =
+    [
+        5 * BitsPerLegacyKilobit,
+        4 * BitsPerLegacyKilobit,
+        3 * BitsPerLegacyKilobit,
+        2 * BitsPerLegacyKilobit
+    ];
 
     public static IReadOnlyList<GroupMediaCompressMode> BuildFittingModes(
         GroupAttachmentKind kind,
@@ -60,13 +79,6 @@ public static class GroupMediaCompressModeCatalog
             _ => Array.Empty<GroupMediaCompressMode>()
         };
     }
-
-    /// <summary>
-    /// Legacy kilobit/megabit: 1 kbit = 1024 bit, 1 Mbit = 1024² bit (not SI 1000).
-    /// </summary>
-    private const int BitsPerLegacyKilobit = 1024;
-
-    private const int BitsPerLegacyMegabit = 1024 * 1024;
 
     /// <summary>Formats bits/s using legacy kilobit/megabit (÷1024 / ÷1024²).</summary>
     public static string FormatBitrateMbps(int bitrateBps)
@@ -169,8 +181,8 @@ public static class GroupMediaCompressModeCatalog
         if (durationSeconds is > 0.05)
             return durationSeconds.Value;
 
-        // Fallback: assume ~12 kbit/s Opus so duration ≈ size*8/bitrate.
-        const int assumedSourceBps = 12_000;
+        // Fallback: assume ~12 legacy kbit/s Opus so duration ≈ size*8/bitrate.
+        var assumedSourceBps = 12 * BitsPerLegacyKilobit;
         var approx = sourceBytes * 8.0 / assumedSourceBps;
         return Math.Max(1.0, approx);
     }

@@ -10,9 +10,9 @@ internal static class Video144pTranscoder
 {
     /// <summary>
     /// AAC bitrate for economy video containers. Must stay in a range Media Foundation accepts;
-    /// speech/Opus rates (8–12 kbit/s) are not valid here. Aligned with group compress estimates (24 kbit/s).
+    /// speech/Opus rates (8–12 kbit/s) are not valid here. Aligned with group compress (24×1024 bit/s).
     /// </summary>
-    private const uint TranscodeAacBitrateBps = 24_000;
+    private const uint TranscodeAacBitrateBps = 24 * 1024;
 
     public static bool IsVideoMime(string mime) =>
         mime.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
