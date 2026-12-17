@@ -61,22 +61,26 @@ public static class GroupMediaCompressModeCatalog
         };
     }
 
-    /// <summary>Formats bits/s using SI kilobit/megabit (÷1000 / ÷1_000_000), not kibibit.</summary>
+    /// <summary>
+    /// Legacy kilobit/megabit: 1 kbit = 1024 bit, 1 Mbit = 1024² bit (not SI 1000).
+    /// </summary>
+    private const int BitsPerLegacyKilobit = 1024;
+
+    private const int BitsPerLegacyMegabit = 1024 * 1024;
+
+    /// <summary>Formats bits/s using legacy kilobit/megabit (÷1024 / ÷1024²).</summary>
     public static string FormatBitrateMbps(int bitrateBps)
     {
-        const int bitsPerKilobit = 1_000;
-        const int bitsPerMegabit = 1_000_000;
-        var mbit = bitrateBps / (double)bitsPerMegabit;
+        var mbit = bitrateBps / (double)BitsPerLegacyMegabit;
         if (mbit >= 0.1)
             return mbit.ToString("0.#", CultureInfo.InvariantCulture) + " Mbit/s";
-        var kbit = bitrateBps / (double)bitsPerKilobit;
+        var kbit = bitrateBps / (double)BitsPerLegacyKilobit;
         return kbit.ToString("0.#", CultureInfo.InvariantCulture) + " kbit/s";
     }
 
     private static string FormatVoiceQualityLabel(int bitrateBps)
     {
-        const int bitsPerKilobit = 1_000;
-        var kbit = bitrateBps / (double)bitsPerKilobit;
+        var kbit = bitrateBps / (double)BitsPerLegacyKilobit;
         return kbit.ToString("0.#", CultureInfo.InvariantCulture) + " kbit/s";
     }
 
