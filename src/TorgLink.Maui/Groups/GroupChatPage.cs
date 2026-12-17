@@ -20,12 +20,12 @@ public sealed partial class GroupChatPage : ContentPage
     private readonly CollectionView _list = new();
     private readonly Entry _composer = new();
     private readonly Button _send = new();
-    private readonly Button _info = new();
+    private readonly Button _info = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
     private readonly Button _voice = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
     private readonly Button _camera = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
     private readonly Button _photo = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
     private readonly Button _clip = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
-    private readonly Label _stubNote = new() { FontSize = 12 };
+    private readonly Label _syncStatus = new() { FontSize = 12 };
     private readonly Label _voiceRecordingLabel = new() { FontSize = 13, FontAttributes = FontAttributes.Bold };
     private readonly HorizontalStackLayout _voiceRecordingBar = new() { Spacing = 8, IsVisible = false };
 
@@ -70,11 +70,13 @@ public sealed partial class GroupChatPage : ContentPage
         _clip.Clicked += OnAttachVideoOrDocClicked;
         _info.Clicked += async (_, _) =>
             await Navigation.PushAsync(new GroupInfoPage(_groups, _auth, _groupId)).ConfigureAwait(true);
-        _stubNote.SetDynamicResource(Label.TextColorProperty, "MutedText");
+        _syncStatus.SetDynamicResource(Label.TextColorProperty, "MutedText");
         _voice.ImageSource = "icon_mic.png";
         _camera.ImageSource = "icon_camera.png";
         _photo.ImageSource = "icon_photo.png";
         _clip.ImageSource = "icon_clip.png";
+        _info.ImageSource = "icon_info.png";
+        _info.BackgroundColor = Colors.Transparent;
         _voice.BackgroundColor = Colors.Transparent;
         _camera.BackgroundColor = Colors.Transparent;
         _photo.BackgroundColor = Colors.Transparent;
@@ -98,16 +100,18 @@ public sealed partial class GroupChatPage : ContentPage
                 new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Star),
                 new ColumnDefinition(GridLength.Auto)
             ],
             ColumnSpacing = 4,
-            Children = { _voice, _camera, _photo, _clip, _send }
+            Children = { _voice, _camera, _photo, _clip, _info, _send }
         };
         Grid.SetColumn(_camera, 1);
         Grid.SetColumn(_photo, 2);
         Grid.SetColumn(_clip, 3);
-        Grid.SetColumn(_send, 5);
+        Grid.SetColumn(_info, 4);
+        Grid.SetColumn(_send, 6);
 
         var composerBlock = new VerticalStackLayout
         {
@@ -121,15 +125,13 @@ public sealed partial class GroupChatPage : ContentPage
             RowDefinitions =
             [
                 new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
                 new RowDefinition(GridLength.Auto)
             ],
-            Children = { _info, _stubNote, _list, composerBlock }
+            Children = { _syncStatus, _list, composerBlock }
         };
-        Grid.SetRow(_stubNote, 1);
-        Grid.SetRow(_list, 2);
-        Grid.SetRow(composerBlock, 3);
+        Grid.SetRow(_list, 1);
+        Grid.SetRow(composerBlock, 2);
     }
 
     protected override async void OnAppearing()
@@ -137,9 +139,7 @@ public sealed partial class GroupChatPage : ContentPage
         base.OnAppearing();
         Title = LocalizationUtils.GetStringByKey("groups.chat.title");
         _send.Text = LocalizationUtils.GetStringByKey("chat.send");
-        _info.Text = LocalizationUtils.GetStringByKey("groups.info.title");
         _composer.Placeholder = LocalizationUtils.GetStringByKey("groups.chat.composer_ph");
-        _stubNote.Text = LocalizationUtils.GetStringByKey("groups.chat.stub_note");
         if (_list.EmptyView is Label empty)
             empty.Text = LocalizationUtils.GetStringByKey("groups.chat.empty");
 
@@ -160,7 +160,58 @@ public sealed partial class GroupChatPage : ContentPage
         }
 
         Title = summary.Name;
+        _info.Text = "";
+        _info.ImageSource = summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin
+            ? "icon_settings.png"
+            : "icon_info.png";
+        _groups.LocalMessagesChanged -= OnLocalMessagesChanged;
+        _groups.LocalMessagesChanged += OnLocalMessagesChanged;
+        _groups.SyncStatusChanged -= OnSyncStatusChanged;
+        _groups.SyncStatusChanged += OnSyncStatusChanged;
         await ReloadMessagesAsync().ConfigureAwait(true);
+        await RefreshSyncStatusAsync().ConfigureAwait(true);
+    }
+
+    protected override void OnDisappearing()
+    {
+        _groups.LocalMessagesChanged -= OnLocalMessagesChanged;
+        _groups.SyncStatusChanged -= OnSyncStatusChanged;
+        base.OnDisappearing();
+    }
+
+    private void OnLocalMessagesChanged(Guid groupId)
+    {
+        if (groupId != _groupId)
+            return;
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            try
+            {
+                await ReloadMessagesAsync().ConfigureAwait(true);
+                await RefreshSyncStatusAsync().ConfigureAwait(true);
+            }
+            catch
+            {
+                // ignore UI refresh races
+            }
+        });
+    }
+
+    private void OnSyncStatusChanged(Guid groupId)
+    {
+        if (groupId != _groupId)
+            return;
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            try
+            {
+                await RefreshSyncStatusAsync().ConfigureAwait(true);
+            }
+            catch
+            {
+                // ignore UI refresh races
+            }
+        });
     }
 
     private async Task ReloadMessagesAsync()
@@ -169,6 +220,21 @@ public sealed partial class GroupChatPage : ContentPage
         _rows.Clear();
         foreach (var m in rows)
             _rows.Add(new GroupLocalMessageListItem(m));
+    }
+
+    private async Task RefreshSyncStatusAsync()
+    {
+        var status = await _groups.GetSyncStatusAsync(_groupId).ConfigureAwait(true);
+        if (status == GroupSyncUiStatus.Working)
+        {
+            _syncStatus.Text = LocalizationUtils.GetStringByKey("groups.chat.working");
+            _syncStatus.SetDynamicResource(Label.TextColorProperty, "OnlineGreen");
+        }
+        else
+        {
+            _syncStatus.Text = LocalizationUtils.GetStringByKey("groups.chat.sync_in_progress");
+            _syncStatus.SetDynamicResource(Label.TextColorProperty, "MutedText");
+        }
     }
 
     private async Task AppendAndReloadAsync(GroupLocalMessage msg)
@@ -187,7 +253,9 @@ public sealed partial class GroupChatPage : ContentPage
         {
             Kind = GroupLocalMessageKind.Text,
             SenderDisplayName = nick,
-            Text = text
+            SenderNetworkId = _auth.CurrentUser?.NetworkIdShort,
+            Text = text,
+            IsOutgoing = true
         }).ConfigureAwait(true);
         _composer.Text = "";
     }
@@ -197,6 +265,15 @@ public sealed partial class GroupChatPage : ContentPage
         if (_list.SelectedItem is not GroupLocalMessageListItem item)
             return;
         _list.SelectedItem = null;
+
+        if (item.Message.CanRetrySend)
+        {
+            await _groups.RetryFailedLocalMessageAsync(_groupId, item.Message.MessageId)
+                .ConfigureAwait(true);
+            await ReloadMessagesAsync().ConfigureAwait(true);
+            return;
+        }
+
         await OpenLocalAttachmentAsync(item.Message).ConfigureAwait(true);
     }
 

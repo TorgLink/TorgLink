@@ -43,9 +43,27 @@ public interface IGroupService
     /// <summary>Whether current user may open 1:1 with this member (Owner/Admin; banned may escalate).</summary>
     bool CanOpenDirectChat(GroupMemberView member, GroupMemberStatus myStatus);
 
-    /// <summary>Local stub feed for Active members (process-lifetime; not GroupSession MSG).</summary>
+    /// <summary>Raised when local messages for a group change (append / delivery status).</summary>
+    event Action<Guid>? LocalMessagesChanged;
+
+    /// <summary>Raised when sync status for a group may have changed (outbox / message delivery).</summary>
+    event Action<Guid>? SyncStatusChanged;
+
+    /// <summary>
+    /// User-facing sync hint: Syncing while create/CR or outgoing messages are not fully deposited;
+    /// Working when local outbox and outgoing delivery are clear.
+    /// </summary>
+    Task<GroupSyncUiStatus> GetSyncStatusAsync(Guid groupId, CancellationToken ct = default);
+
+    /// <summary>Durable local feed for Active members (SQLite-backed).</summary>
     Task<IReadOnlyList<GroupLocalMessage>> ListLocalMessagesAsync(Guid groupId, CancellationToken ct = default);
 
-    /// <summary>Append a local stub chat row (text or media) after policy checks in the UI.</summary>
+    /// <summary>
+    /// Append a chat row after policy checks in the UI.
+    /// Outgoing rows start as Pending and are retried by the send worker.
+    /// </summary>
     Task AppendLocalMessageAsync(Guid groupId, GroupLocalMessage message, CancellationToken ct = default);
+
+    /// <summary>Reset a failed outgoing message to Pending and schedule an immediate retry.</summary>
+    Task RetryFailedLocalMessageAsync(Guid groupId, Guid messageId, CancellationToken ct = default);
 }

@@ -451,6 +451,8 @@ public static partial class StringCatalog
         ["groups.chat.preview_pending"] = "Waiting for approval",
         ["groups.chat.preview_rejected"] = "Join rejected",
         ["groups.chat.stub_note"] = "Group chat (local stub). Network fan-out comes later.",
+        ["groups.chat.sync_in_progress"] = "Synchronization in progress…",
+        ["groups.chat.working"] = "Group is working",
         ["groups.chat.title"] = "Group chat",
         ["groups.attach.disabled"] = "This attachment type is not allowed in the group.",
         ["groups.attach.compress_offer"] = "Attachment exceeds the group limit ({0}). Choose a quality:",

@@ -18,6 +18,9 @@ public sealed class StubGroupService : IGroupService
     private string _localNetworkId = "local-stub-nid";
     private string _localDisplayName = "Me";
 
+    public event Action<Guid>? LocalMessagesChanged;
+    public event Action<Guid>? SyncStatusChanged;
+
     public void SetLocalIdentity(string networkId, string displayName)
     {
         if (string.IsNullOrWhiteSpace(networkId))
@@ -216,6 +219,18 @@ public sealed class StubGroupService : IGroupService
         return false;
     }
 
+    public Task<GroupSyncUiStatus> GetSyncStatusAsync(Guid groupId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            if (_localMessages.TryGetValue(groupId, out var list) &&
+                list.Any(m => m.IsOutgoing && m.DeliveryStatus != GroupAggregateDeliveryStatus.Delivered))
+                return Task.FromResult(GroupSyncUiStatus.Syncing);
+            return Task.FromResult(GroupSyncUiStatus.Working);
+        }
+    }
+
     public Task<IReadOnlyList<GroupLocalMessage>> ListLocalMessagesAsync(Guid groupId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -240,9 +255,64 @@ public sealed class StubGroupService : IGroupService
                 _localMessages[groupId] = list;
             }
 
-            list.Add(message);
-            return Task.CompletedTask;
+            var stored = new GroupLocalMessage
+            {
+                MessageId = message.MessageId,
+                Kind = message.Kind,
+                SenderDisplayName = message.SenderDisplayName,
+                SenderNetworkId = message.SenderNetworkId ?? _localNetworkId,
+                CreatedUtc = message.CreatedUtc,
+                Text = message.Text,
+                FileName = message.FileName,
+                MimeType = message.MimeType,
+                Bytes = message.Bytes,
+                IsOutgoing = true,
+                DeliveryStatus = GroupAggregateDeliveryStatus.Pending,
+                AttemptCount = 0,
+                NextAttemptUtc = DateTimeOffset.UtcNow
+            };
+            list.Add(stored);
         }
+
+        LocalMessagesChanged?.Invoke(groupId);
+        SyncStatusChanged?.Invoke(groupId);
+        return Task.CompletedTask;
+    }
+
+    public Task RetryFailedLocalMessageAsync(Guid groupId, Guid messageId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            if (!_localMessages.TryGetValue(groupId, out var list))
+                return Task.CompletedTask;
+            var idx = list.FindIndex(m => m.MessageId == messageId);
+            if (idx < 0)
+                return Task.CompletedTask;
+            var old = list[idx];
+            if (!old.CanRetrySend)
+                return Task.CompletedTask;
+            list[idx] = new GroupLocalMessage
+            {
+                MessageId = old.MessageId,
+                Kind = old.Kind,
+                SenderDisplayName = old.SenderDisplayName,
+                SenderNetworkId = old.SenderNetworkId,
+                CreatedUtc = old.CreatedUtc,
+                Text = old.Text,
+                FileName = old.FileName,
+                MimeType = old.MimeType,
+                Bytes = old.Bytes,
+                IsOutgoing = true,
+                DeliveryStatus = GroupAggregateDeliveryStatus.Pending,
+                AttemptCount = 0,
+                NextAttemptUtc = DateTimeOffset.UtcNow
+            };
+        }
+
+        LocalMessagesChanged?.Invoke(groupId);
+        SyncStatusChanged?.Invoke(groupId);
+        return Task.CompletedTask;
     }
 
     private GroupSummary ToSummary(GroupRecord rec)

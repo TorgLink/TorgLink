@@ -53,12 +53,14 @@
     <Compile Include="..\Shared\Groups\UnbanMemberRequest.cs" Link="Groups\UnbanMemberRequest.cs" />
     <Compile Include="..\Shared\Groups\SetAttachmentPolicyRequest.cs" Link="Groups\SetAttachmentPolicyRequest.cs" />
     <Compile Include="..\Shared\Groups\GroupAggregateDeliveryStatus.cs" Link="Groups\GroupAggregateDeliveryStatus.cs" />
+    <Compile Include="..\Shared\Groups\GroupSyncUiStatus.cs" Link="Groups\GroupSyncUiStatus.cs" />
     <Compile Include="..\Shared\Groups\GroupDeliveryStatusUi.cs" Link="Groups\GroupDeliveryStatusUi.cs" />
     <Compile Include="..\Shared\Groups\IGroupService.cs" Link="Groups\IGroupService.cs" />
     <Compile Include="..\Shared\Groups\StubGroupService.cs" Link="Groups\StubGroupService.cs" />
     <Compile Include="..\Shared\Groups\SqliteGroupService.cs" Link="Groups\SqliteGroupService.cs" />
     <Compile Include="..\Shared\Groups\GroupCrPayloadCodec.cs" Link="Groups\GroupCrPayloadCodec.cs" />
     <Compile Include="..\Shared\Groups\GroupCrOutboxWorker.cs" Link="Groups\GroupCrOutboxWorker.cs" />
+    <Compile Include="..\Shared\Groups\GroupLocalMessageSendWorker.cs" Link="Groups\GroupLocalMessageSendWorker.cs" />
     <Compile Include="..\Shared\Groups\GroupAttachmentKind.cs" Link="Groups\GroupAttachmentKind.cs" />
     <Compile Include="..\Shared\Groups\GroupAttachmentSendDecision.cs" Link="Groups\GroupAttachmentSendDecision.cs" />
     <Compile Include="..\Shared\Groups\GroupAttachmentCompressOffer.cs" Link="Groups\GroupAttachmentCompressOffer.cs" />

@@ -100,6 +100,7 @@ public partial class ChatsPage : ContentPage
         try
         {
             MauiProgram.Services.GetRequiredService<GroupCrOutboxWorker>().Start();
+            MauiProgram.Services.GetRequiredService<GroupLocalMessageSendWorker>().Start();
         }
         catch
         {

@@ -19,6 +19,7 @@ public sealed class GroupInfoPage : ContentPage
     private readonly Label _bannedHint = new() { FontSize = 13, IsVisible = false };
     private readonly Button _policyButton = new();
     private readonly Button _refreshButton = new();
+    private readonly Button _backButton = new() { HorizontalOptions = LayoutOptions.Fill };
     private GroupSummary? _summary;
 
     public GroupInfoPage(IGroupService groups, AuthService auth, Guid groupId)
@@ -36,6 +37,7 @@ public sealed class GroupInfoPage : ContentPage
             await ReloadAsync().ConfigureAwait(true);
         };
         _refreshButton.Clicked += async (_, _) => await ReloadAsync().ConfigureAwait(true);
+        _backButton.Clicked += async (_, _) => await Navigation.PopAsync().ConfigureAwait(true);
 
         _list.ItemsSource = _rows;
         _list.ItemTemplate = new DataTemplate(() =>
@@ -81,15 +83,18 @@ public sealed class GroupInfoPage : ContentPage
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto)
             ],
-            Children = { _header, _attachmentPolicy, _bannedHint, _policyButton, _list, _refreshButton }
+            Children = { _header, _attachmentPolicy, _bannedHint, _policyButton, _list, _refreshButton, _backButton }
         };
         Grid.SetRow(_attachmentPolicy, 1);
         Grid.SetRow(_bannedHint, 2);
         Grid.SetRow(_policyButton, 3);
         Grid.SetRow(_list, 4);
         Grid.SetRow(_refreshButton, 5);
+        Grid.SetRow(_backButton, 6);
+        _backButton.Margin = new Thickness(0, 8, 0, 8);
     }
 
     protected override async void OnAppearing()
@@ -97,6 +102,7 @@ public sealed class GroupInfoPage : ContentPage
         base.OnAppearing();
         Title = LocalizationUtils.GetStringByKey("groups.info.title");
         _refreshButton.Text = LocalizationUtils.GetStringByKey("refresh");
+        _backButton.Text = LocalizationUtils.GetStringByKey("common.back");
         _policyButton.Text = LocalizationUtils.GetStringByKey("groups.policy.open");
         _bannedHint.Text = LocalizationUtils.GetStringByKey("groups.banned.can_dm_staff");
         if (_auth.CurrentUser is { } u)

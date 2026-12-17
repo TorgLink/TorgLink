@@ -429,6 +429,8 @@ public static partial class StringCatalog
         ["groups.chat.preview_pending"] = "等待批准",
         ["groups.chat.preview_rejected"] = "加入被拒",
         ["groups.chat.stub_note"] = "群聊（本地占位）。网络分发稍后实现。",
+        ["groups.chat.sync_in_progress"] = "正在同步…",
+        ["groups.chat.working"] = "群组正常工作",
         ["groups.chat.title"] = "群聊",
         ["groups.attach.disabled"] = "该群不允许此类型的附件。",
         ["groups.attach.compress_offer"] = "附件超过群限制（{0}）。请选择质量：",

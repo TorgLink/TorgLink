@@ -31,10 +31,11 @@ internal static class MessengerServersBootstrap
             try
             {
                 MauiProgram.Services.GetRequiredService<GroupCrOutboxWorker>().Start();
+                MauiProgram.Services.GetRequiredService<GroupLocalMessageSendWorker>().Start();
             }
             catch (Exception ox)
             {
-                logger?.LogDebug(ox, "Group CR outbox worker start failed");
+                logger?.LogDebug(ox, "Group outbox/send worker start failed");
             }
         }
         catch (Exception ex)

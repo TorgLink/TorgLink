@@ -369,9 +369,11 @@ public sealed partial class GroupChatForm
         {
             Kind = GroupLocalMessage.FromAttachmentKind(kind),
             SenderDisplayName = nick,
+            SenderNetworkId = _auth.CurrentUser?.NetworkIdShort,
             FileName = prepared.FileName,
             MimeType = prepared.MimeType,
-            Bytes = prepared.Bytes
+            Bytes = prepared.Bytes,
+            IsOutgoing = true
         }).ConfigureAwait(true);
         ReloadMessages();
     }
@@ -385,6 +387,13 @@ public sealed partial class GroupChatForm
         if (i < 0 || i >= _messages.Count)
             return;
         var message = _messages[i];
+        if (message.CanRetrySend)
+        {
+            _groups.RetryFailedLocalMessageAsync(_groupId, message.MessageId).GetAwaiter().GetResult();
+            ReloadMessages();
+            return;
+        }
+
         if (message.Kind == GroupLocalMessageKind.Text || message.Bytes == null || message.Bytes.Length == 0)
             return;
 
