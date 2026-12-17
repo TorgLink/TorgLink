@@ -433,6 +433,8 @@ public static partial class StringCatalog
         ["groups.chat.preview_pending"] = "Warten auf Freigabe",
         ["groups.chat.preview_rejected"] = "Beitritt abgelehnt",
         ["groups.chat.stub_note"] = "Gruppenchat (lokaler Stub). Netz-Fan-out folgt später.",
+        ["groups.chat.sync_in_progress"] = "Synchronisierung läuft…",
+        ["groups.chat.working"] = "Gruppe funktioniert",
         ["groups.chat.title"] = "Gruppenchat",
         ["groups.attach.disabled"] = "Dieser Anhangstyp ist in der Gruppe nicht erlaubt.",
         ["groups.attach.compress_offer"] = "Anhang überschreitet das Gruppenlimit ({0}). Qualität wählen:",

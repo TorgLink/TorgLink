@@ -236,6 +236,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IGroupService, SqliteGroupService>();
         builder.Services.AddSingleton<IGroupAttachmentCompressOffer, StubGroupAttachmentCompressOffer>();
         builder.Services.AddSingleton<GroupCrOutboxWorker>();
+        builder.Services.AddSingleton<GroupLocalMessageSendWorker>();
         builder.Services.AddTransient<GroupsHubPage>();
         builder.Services.AddTransient<CreateGroupPage>();
         builder.Services.AddTransient<JoinGroupPage>();

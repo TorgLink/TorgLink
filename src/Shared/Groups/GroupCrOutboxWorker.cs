@@ -24,6 +24,7 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
     private readonly GroupRepository _repo;
     private readonly MessengerServerManager _servers;
     private readonly AuthService _auth;
+    private readonly SqliteGroupService? _groups;
     private readonly ILogger _logger;
     private readonly SemaphoreSlim _tickGate = new(1, 1);
     private CancellationTokenSource? _cts;
@@ -33,11 +34,13 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
         GroupRepository repo,
         MessengerServerManager servers,
         AuthService auth,
+        IGroupService? groups = null,
         ILogger<GroupCrOutboxWorker>? logger = null)
     {
         _repo = repo ?? throw new ArgumentNullException(nameof(repo));
         _servers = servers ?? throw new ArgumentNullException(nameof(servers));
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
+        _groups = groups as SqliteGroupService;
         _logger = logger ?? NullLogger<GroupCrOutboxWorker>.Instance;
     }
 
@@ -165,6 +168,7 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                         nextRetry,
                         ct)
                     .ConfigureAwait(false);
+                NotifySyncStatus(outbox.GroupId);
                 return;
             }
 
@@ -178,6 +182,7 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                         nextRetry,
                         ct)
                     .ConfigureAwait(false);
+                NotifySyncStatus(outbox.GroupId);
                 return;
             }
 
@@ -206,6 +211,7 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                     DateTime.UtcNow.Ticks,
                     ct)
                 .ConfigureAwait(false);
+            NotifySyncStatus(outbox.GroupId);
             _logger.LogDebug(
                 "Group CR {CrId} delivered to {TargetKey}",
                 outbox.CrId, target.TargetKey);
@@ -220,6 +226,14 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                     nextRetry,
                     ct)
                 .ConfigureAwait(false);
+            NotifySyncStatus(outbox.GroupId);
         }
+    }
+
+    private void NotifySyncStatus(string groupIdKey)
+    {
+        if (_groups == null || !GroupRepository.TryParseGroupId(groupIdKey, out var groupId))
+            return;
+        _groups.RaiseSyncStatusChanged(groupId);
     }
 }

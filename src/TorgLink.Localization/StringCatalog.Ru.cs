@@ -451,6 +451,8 @@ public static partial class StringCatalog
         ["groups.chat.preview_pending"] = "Ожидаем одобрения",
         ["groups.chat.preview_rejected"] = "Вступление отклонено",
         ["groups.chat.stub_note"] = "Чат группы (локальная заглушка). Сетевая рассылка будет позже.",
+        ["groups.chat.sync_in_progress"] = "Идёт синхронизация…",
+        ["groups.chat.working"] = "Группа работает",
         ["groups.chat.title"] = "Чат группы",
         ["groups.attach.disabled"] = "Этот тип вложений в группе запрещён.",
         ["groups.attach.compress_offer"] = "Вложение больше лимита группы ({0}). Выберите качество:",

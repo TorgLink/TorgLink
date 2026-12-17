@@ -16,6 +16,7 @@ internal static class MessengerServersBootstrap
         MessengerServerManager manager,
         ILogger? logger = null,
         GroupCrOutboxWorker? groupOutbox = null,
+        GroupLocalMessageSendWorker? groupMessageSend = null,
         CancellationToken cancellationToken = default)
     {
         _ = manager;
@@ -23,6 +24,7 @@ internal static class MessengerServersBootstrap
         {
             sync.Start();
             groupOutbox?.Start();
+            groupMessageSend?.Start();
         }
         catch (Exception ex)
         {

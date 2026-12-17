@@ -3,7 +3,8 @@ using System;
 namespace TorgLink.Groups;
 
 /// <summary>
-/// In-process group chat row for the UI stub. Not the future GroupSession/MSG plane.
+/// Durable group chat row (SQLite-backed). Network fan-out is attempted by
+/// <see cref="GroupLocalMessageSendWorker"/> for outgoing rows.
 /// </summary>
 public sealed class GroupLocalMessage
 {
@@ -12,6 +13,8 @@ public sealed class GroupLocalMessage
     public GroupLocalMessageKind Kind { get; init; }
 
     public string SenderDisplayName { get; init; } = "";
+
+    public string? SenderNetworkId { get; init; }
 
     public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;
 
@@ -23,6 +26,18 @@ public sealed class GroupLocalMessage
 
     /// <summary>Raw payload for local preview/open. Null for text-only rows.</summary>
     public byte[]? Bytes { get; init; }
+
+    public bool IsOutgoing { get; init; }
+
+    public GroupAggregateDeliveryStatus DeliveryStatus { get; set; } = GroupAggregateDeliveryStatus.Pending;
+
+    public int AttemptCount { get; set; }
+
+    public DateTimeOffset? NextAttemptUtc { get; set; }
+
+    public DateTimeOffset? LastAttemptUtc { get; set; }
+
+    public string? LastError { get; set; }
 
     public static GroupLocalMessageKind FromAttachmentKind(GroupAttachmentKind kind) =>
         kind switch
@@ -36,13 +51,25 @@ public sealed class GroupLocalMessage
     public string FormatListLine()
     {
         var nick = string.IsNullOrWhiteSpace(SenderDisplayName) ? "Me" : SenderDisplayName.Trim();
+        string body;
         if (Kind == GroupLocalMessageKind.Text)
-            return nick + ": " + (Text ?? "");
+            body = nick + ": " + (Text ?? "");
+        else
+        {
+            var name = string.IsNullOrWhiteSpace(FileName) ? Kind.ToString() : FileName!.Trim();
+            var size = Bytes == null ? "" : " (" + GroupAttachmentPolicyInfoFormatter.FormatSize(Bytes.Length) + ")";
+            body = nick + ": [" + KindLabel() + "] " + name + size;
+        }
 
-        var name = string.IsNullOrWhiteSpace(FileName) ? Kind.ToString() : FileName!.Trim();
-        var size = Bytes == null ? "" : " (" + GroupAttachmentPolicyInfoFormatter.FormatSize(Bytes.Length) + ")";
-        return nick + ": [" + KindLabel() + "] " + name + size;
+        if (!IsOutgoing)
+            return body;
+
+        var glyph = GroupDeliveryStatusUi.Glyph(DeliveryStatus);
+        return body + " " + glyph;
     }
+
+    public bool CanRetrySend =>
+        IsOutgoing && DeliveryStatus == GroupAggregateDeliveryStatus.Failed;
 
     private string KindLabel() => Kind switch
     {

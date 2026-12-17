@@ -133,6 +133,7 @@ internal static class Program
         services.AddSingleton<TorgLink.Groups.IGroupService, TorgLink.Groups.SqliteGroupService>();
         services.AddSingleton<TorgLink.Groups.IGroupAttachmentCompressOffer, TorgLink.Groups.StubGroupAttachmentCompressOffer>();
         services.AddSingleton<TorgLink.Groups.GroupCrOutboxWorker>();
+        services.AddSingleton<TorgLink.Groups.GroupLocalMessageSendWorker>();
         services.AddTransient<GroupsHubForm>();
         // LanScanForm is constructed from MainForm with UI callbacks.
 
@@ -173,7 +174,9 @@ internal static class Program
                 var sync = provider.GetRequiredService<MessengerServerSyncService>();
                 var manager = provider.GetRequiredService<MessengerServerManager>();
                 var groupOutbox = provider.GetRequiredService<TorgLink.Groups.GroupCrOutboxWorker>();
-                MessengerServersBootstrap.EnsureRunningAsync(sync, manager, logger, groupOutbox)
+                var groupMessageSend =
+                    provider.GetRequiredService<TorgLink.Groups.GroupLocalMessageSendWorker>();
+                MessengerServersBootstrap.EnsureRunningAsync(sync, manager, logger, groupOutbox, groupMessageSend)
                     .GetAwaiter().GetResult();
                 try
                 {

@@ -22,7 +22,7 @@ public sealed partial class GroupChatForm : Form
     private readonly Button _voice = new() { AutoSize = true };
     private readonly Button _image = new() { AutoSize = true };
     private readonly Button _video = new() { AutoSize = true };
-    private readonly Label _stubNote = new() { AutoSize = true };
+    private readonly Label _syncStatus = new() { AutoSize = true };
     private readonly List<GroupLocalMessage> _messages = new();
 
     public GroupChatForm(
@@ -40,8 +40,7 @@ public sealed partial class GroupChatForm : Form
         StartPosition = FormStartPosition.CenterParent;
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
-        top.Controls.Add(_info);
-        top.Controls.Add(_stubNote);
+        top.Controls.Add(_syncStatus);
 
         var media = new FlowLayoutPanel
         {
@@ -52,6 +51,7 @@ public sealed partial class GroupChatForm : Form
         media.Controls.Add(_voice);
         media.Controls.Add(_image);
         media.Controls.Add(_video);
+        media.Controls.Add(_info);
 
         var bottom = new TableLayoutPanel
         {
@@ -87,8 +87,6 @@ public sealed partial class GroupChatForm : Form
     {
         Text = LocalizationUtils.GetStringByKey("groups.chat.title");
         _send.Text = LocalizationUtils.GetStringByKey("chat.send");
-        _info.Text = LocalizationUtils.GetStringByKey("groups.info.title");
-        _stubNote.Text = LocalizationUtils.GetStringByKey("groups.chat.stub_note");
         _voice.Text = LocalizationUtils.GetStringByKey("groups.policy.voice");
         _image.Text = LocalizationUtils.GetStringByKey("groups.policy.photo");
         _video.Text = LocalizationUtils.GetStringByKey("groups.policy.video");
@@ -112,7 +110,53 @@ public sealed partial class GroupChatForm : Form
         }
 
         Text = summary.Name;
+        // U+2699 GEAR / U+2139 INFORMATION SOURCE (text-style, same role split as MAUI icons).
+        _info.Text = summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin
+            ? "\u2699"
+            : "\u2139";
+        _info.Font = new Font("Segoe UI Symbol", 12f);
+        _groups.LocalMessagesChanged -= OnLocalMessagesChanged;
+        _groups.LocalMessagesChanged += OnLocalMessagesChanged;
+        _groups.SyncStatusChanged -= OnSyncStatusChanged;
+        _groups.SyncStatusChanged += OnSyncStatusChanged;
+        FormClosed += (_, _) =>
+        {
+            _groups.LocalMessagesChanged -= OnLocalMessagesChanged;
+            _groups.SyncStatusChanged -= OnSyncStatusChanged;
+        };
         ReloadMessages();
+        RefreshSyncStatus();
+    }
+
+    private void OnLocalMessagesChanged(Guid groupId)
+    {
+        if (groupId != _groupId || IsDisposed)
+            return;
+        if (InvokeRequired)
+        {
+            BeginInvoke(new Action(() =>
+            {
+                ReloadMessages();
+                RefreshSyncStatus();
+            }));
+            return;
+        }
+
+        ReloadMessages();
+        RefreshSyncStatus();
+    }
+
+    private void OnSyncStatusChanged(Guid groupId)
+    {
+        if (groupId != _groupId || IsDisposed)
+            return;
+        if (InvokeRequired)
+        {
+            BeginInvoke(new Action(RefreshSyncStatus));
+            return;
+        }
+
+        RefreshSyncStatus();
     }
 
     private void ReloadMessages()
@@ -130,6 +174,21 @@ public sealed partial class GroupChatForm : Form
             _list.Items.Add(m.FormatListLine());
     }
 
+    private void RefreshSyncStatus()
+    {
+        var status = _groups.GetSyncStatusAsync(_groupId).GetAwaiter().GetResult();
+        if (status == GroupSyncUiStatus.Working)
+        {
+            _syncStatus.Text = LocalizationUtils.GetStringByKey("groups.chat.working");
+            _syncStatus.ForeColor = Color.FromArgb(0, 200, 83);
+        }
+        else
+        {
+            _syncStatus.Text = LocalizationUtils.GetStringByKey("groups.chat.sync_in_progress");
+            _syncStatus.ForeColor = SystemColors.GrayText;
+        }
+    }
+
     private void OnSend()
     {
         var text = (_composer.Text ?? "").Trim();
@@ -140,7 +199,9 @@ public sealed partial class GroupChatForm : Form
         {
             Kind = GroupLocalMessageKind.Text,
             SenderDisplayName = nick,
-            Text = text
+            SenderNetworkId = _auth.CurrentUser?.NetworkIdShort,
+            Text = text,
+            IsOutgoing = true
         }).GetAwaiter().GetResult();
         _composer.Clear();
         ReloadMessages();

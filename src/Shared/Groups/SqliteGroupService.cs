@@ -16,11 +16,12 @@ namespace TorgLink.Groups;
 /// </summary>
 public sealed class SqliteGroupService : IGroupService
 {
+    public const int MaxSendAttempts = 5;
+    public static readonly TimeSpan SendRetryInterval = TimeSpan.FromSeconds(30);
+
     private readonly GroupRepository _repo;
     private readonly IMessengerServerRepository _servers;
     private readonly AuthService _auth;
-    private readonly object _msgSync = new();
-    private readonly Dictionary<Guid, List<GroupLocalMessage>> _localMessages = new();
 
     public SqliteGroupService(
         GroupRepository repo,
@@ -32,9 +33,21 @@ public sealed class SqliteGroupService : IGroupService
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
     }
 
+    public event Action<Guid>? LocalMessagesChanged;
+    public event Action<Guid>? SyncStatusChanged;
+
     /// <summary>No-op for call-site compatibility; identity comes from <see cref="AuthService.CurrentUser"/>.</summary>
     public void SetLocalIdentity(string networkId, string displayName)
     {
+    }
+
+    public async Task<GroupSyncUiStatus> GetSyncStatusAsync(Guid groupId, CancellationToken ct = default)
+    {
+        var user = RequireUser();
+        var incomplete = await _repo
+            .IsGroupSyncIncompleteAsync(user.Id, GroupRepository.FormatGroupId(groupId), ct)
+            .ConfigureAwait(false);
+        return incomplete ? GroupSyncUiStatus.Syncing : GroupSyncUiStatus.Working;
     }
 
     public async Task<IReadOnlyList<GroupSummary>> ListMyGroupsAsync(CancellationToken ct = default)
@@ -362,34 +375,122 @@ public sealed class SqliteGroupService : IGroupService
         return false;
     }
 
-    public Task<IReadOnlyList<GroupLocalMessage>> ListLocalMessagesAsync(Guid groupId,
+    public async Task<IReadOnlyList<GroupLocalMessage>> ListLocalMessagesAsync(Guid groupId,
         CancellationToken ct = default)
     {
-        ct.ThrowIfCancellationRequested();
-        lock (_msgSync)
-        {
-            if (!_localMessages.TryGetValue(groupId, out var list))
-                return Task.FromResult((IReadOnlyList<GroupLocalMessage>)Array.Empty<GroupLocalMessage>());
-            return Task.FromResult((IReadOnlyList<GroupLocalMessage>)list.ToList());
-        }
+        var user = RequireUser();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        var rows = await _repo.ListLocalMessagesAsync(user.Id, groupKey, ct).ConfigureAwait(false);
+        return rows.Select(FromEntity).ToList();
     }
 
-    public Task AppendLocalMessageAsync(Guid groupId, GroupLocalMessage message, CancellationToken ct = default)
+    public async Task AppendLocalMessageAsync(Guid groupId, GroupLocalMessage message,
+        CancellationToken ct = default)
     {
         if (message == null)
             throw new ArgumentNullException(nameof(message));
-        ct.ThrowIfCancellationRequested();
-        lock (_msgSync)
+        var user = RequireUser();
+        var now = DateTimeOffset.UtcNow;
+        var outgoing = true;
+        var entity = new GroupLocalMessageEntity
         {
-            if (!_localMessages.TryGetValue(groupId, out var list))
-            {
-                list = new List<GroupLocalMessage>();
-                _localMessages[groupId] = list;
-            }
+            MessageId = message.MessageId.ToString("N"),
+            UserId = user.Id,
+            GroupId = GroupRepository.FormatGroupId(groupId),
+            Kind = (int)message.Kind,
+            SenderDisplayName = string.IsNullOrWhiteSpace(message.SenderDisplayName)
+                ? DisplayNameOf(user)
+                : message.SenderDisplayName.Trim(),
+            SenderNetworkId = message.SenderNetworkId ?? user.NetworkIdShort,
+            CreatedUtcTicks = message.CreatedUtc.UtcTicks,
+            Text = message.Text,
+            FileName = message.FileName,
+            MimeType = message.MimeType,
+            PayloadBlob = message.Bytes,
+            IsOutgoing = outgoing,
+            DeliveryStatus = (int)GroupAggregateDeliveryStatus.Pending,
+            AttemptCount = 0,
+            NextAttemptUtcTicks = now.UtcTicks,
+            LastAttemptUtcTicks = 0,
+            LastError = null
+        };
+        await _repo.UpsertLocalMessageAsync(entity, ct).ConfigureAwait(false);
+        RaiseLocalMessagesChanged(groupId);
+    }
 
-            list.Add(message);
-            return Task.CompletedTask;
+    public async Task RetryFailedLocalMessageAsync(Guid groupId, Guid messageId,
+        CancellationToken ct = default)
+    {
+        var user = RequireUser();
+        var row = await _repo.GetLocalMessageAsync(user.Id, messageId.ToString("N"), ct)
+            .ConfigureAwait(false);
+        if (row == null ||
+            !string.Equals(row.GroupId, GroupRepository.FormatGroupId(groupId), StringComparison.Ordinal) ||
+            !row.IsOutgoing ||
+            row.DeliveryStatus != (int)GroupAggregateDeliveryStatus.Failed)
+            return;
+
+        row.DeliveryStatus = (int)GroupAggregateDeliveryStatus.Pending;
+        row.AttemptCount = 0;
+        row.LastError = null;
+        row.NextAttemptUtcTicks = DateTimeOffset.UtcNow.UtcTicks;
+        await _repo.UpsertLocalMessageAsync(row, ct).ConfigureAwait(false);
+        RaiseLocalMessagesChanged(groupId);
+    }
+
+    internal void RaiseLocalMessagesChanged(Guid groupId)
+    {
+        try
+        {
+            LocalMessagesChanged?.Invoke(groupId);
         }
+        catch
+        {
+            // UI subscribers must not break persistence.
+        }
+
+        RaiseSyncStatusChanged(groupId);
+    }
+
+    internal void RaiseSyncStatusChanged(Guid groupId)
+    {
+        try
+        {
+            SyncStatusChanged?.Invoke(groupId);
+        }
+        catch
+        {
+            // UI subscribers must not break persistence.
+        }
+    }
+
+    internal static GroupLocalMessage FromEntity(GroupLocalMessageEntity row)
+    {
+        Guid.TryParseExact(row.MessageId, "N", out var mid);
+        if (mid == Guid.Empty)
+            Guid.TryParse(row.MessageId, out mid);
+        return new GroupLocalMessage
+        {
+            MessageId = mid == Guid.Empty ? Guid.NewGuid() : mid,
+            Kind = (GroupLocalMessageKind)row.Kind,
+            SenderDisplayName = row.SenderDisplayName ?? "",
+            SenderNetworkId = row.SenderNetworkId,
+            CreatedUtc = new DateTimeOffset(row.CreatedUtcTicks, TimeSpan.Zero),
+            Text = row.Text,
+            FileName = row.FileName,
+            MimeType = row.MimeType,
+            Bytes = row.PayloadBlob,
+            IsOutgoing = row.IsOutgoing,
+            DeliveryStatus = (GroupAggregateDeliveryStatus)row.DeliveryStatus,
+            AttemptCount = row.AttemptCount,
+            NextAttemptUtc = row.NextAttemptUtcTicks > 0
+                ? new DateTimeOffset(row.NextAttemptUtcTicks, TimeSpan.Zero)
+                : null,
+            LastAttemptUtc = row.LastAttemptUtcTicks > 0
+                ? new DateTimeOffset(row.LastAttemptUtcTicks, TimeSpan.Zero)
+                : null,
+            LastError = row.LastError
+        };
     }
 
     private async Task<GroupSummary> CreateJoinDemoAsync(string name, GroupMemberStatus myStatus,
@@ -480,6 +581,8 @@ public sealed class SqliteGroupService : IGroupService
             NextAttemptUtcTicks = now
         };
         await _repo.TryEnqueueOutboxAsync(outbox, targets, ct).ConfigureAwait(false);
+        if (GroupRepository.TryParseGroupId(group.GroupId, out var gid))
+            RaiseSyncStatusChanged(gid);
     }
 
     private UserEntity RequireUser() =>

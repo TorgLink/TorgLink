@@ -433,6 +433,8 @@ public static partial class StringCatalog
         ["groups.chat.preview_pending"] = "Esperando aprobación",
         ["groups.chat.preview_rejected"] = "Unión rechazada",
         ["groups.chat.stub_note"] = "Chat de grupo (stub local). La difusión en red vendrá después.",
+        ["groups.chat.sync_in_progress"] = "Sincronización en curso…",
+        ["groups.chat.working"] = "El grupo funciona",
         ["groups.chat.title"] = "Chat de grupo",
         ["groups.attach.disabled"] = "Este tipo de adjunto no está permitido en el grupo.",
         ["groups.attach.compress_offer"] = "El adjunto supera el límite del grupo ({0}). Elija calidad:",
