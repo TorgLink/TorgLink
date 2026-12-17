@@ -11,6 +11,7 @@ public sealed class CreateGroupForm : Form
     private readonly TextBox _desc = new() { Dock = DockStyle.Fill, Multiline = true };
     private readonly Button _ok = new() { DialogResult = DialogResult.None, AutoSize = true };
     private readonly Button _cancel = new() { DialogResult = DialogResult.Cancel, AutoSize = true };
+    private bool _busy;
 
     public GroupSummary? Created { get; private set; }
 
@@ -45,26 +46,33 @@ public sealed class CreateGroupForm : Form
         descLabel.Text = LocalizationUtils.GetStringByKey("groups.create.description");
         _ok.Text = LocalizationUtils.GetStringByKey("groups.create.action");
         _cancel.Text = LocalizationUtils.GetStringByKey("cancel");
-        _ok.Click += OnOk;
+        _ok.Click += async (_, _) => await OnOkAsync().ConfigureAwait(true);
     }
 
-    private void OnOk(object? sender, EventArgs e)
+    private async Task OnOkAsync()
     {
+        if (_busy)
+            return;
+        _busy = true;
+        _ok.Enabled = false;
         try
         {
-            if (_groups is StubGroupService stub && _auth.CurrentUser != null)
-                stub.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
-            Created = _groups.CreateGroupAsync(new CreateGroupRequest
+            if (_auth.CurrentUser != null)
+                _groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
+            Created = await _groups.CreateGroupAsync(new CreateGroupRequest
             {
                 Name = _name.Text,
                 Description = _desc.Text
-            }).GetAwaiter().GetResult();
+            }).ConfigureAwait(true);
             DialogResult = DialogResult.OK;
             Close();
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, LocalizationUtils.GetStringByKey("error"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, ex.Message, LocalizationUtils.GetStringByKey("error"), MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            _busy = false;
+            _ok.Enabled = true;
         }
     }
 }

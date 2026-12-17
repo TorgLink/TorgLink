@@ -129,8 +129,10 @@ internal static class Program
         services.AddTransient<MainForm>();
         services.AddTransient<AddChatForm>();
         services.AddTransient<MessengerServersForm>();
-        services.AddSingleton<TorgLink.Groups.IGroupService, TorgLink.Groups.StubGroupService>();
+        services.AddSingleton<ShortP2P.Client.Services.GroupRepository>();
+        services.AddSingleton<TorgLink.Groups.IGroupService, TorgLink.Groups.SqliteGroupService>();
         services.AddSingleton<TorgLink.Groups.IGroupAttachmentCompressOffer, TorgLink.Groups.StubGroupAttachmentCompressOffer>();
+        services.AddSingleton<TorgLink.Groups.GroupCrOutboxWorker>();
         services.AddTransient<GroupsHubForm>();
         // LanScanForm is constructed from MainForm with UI callbacks.
 
@@ -170,7 +172,9 @@ internal static class Program
 
                 var sync = provider.GetRequiredService<MessengerServerSyncService>();
                 var manager = provider.GetRequiredService<MessengerServerManager>();
-                MessengerServersBootstrap.EnsureRunningAsync(sync, manager, logger).GetAwaiter().GetResult();
+                var groupOutbox = provider.GetRequiredService<TorgLink.Groups.GroupCrOutboxWorker>();
+                MessengerServersBootstrap.EnsureRunningAsync(sync, manager, logger, groupOutbox)
+                    .GetAwaiter().GetResult();
                 try
                 {
                     using var main = provider.GetRequiredService<MainForm>();

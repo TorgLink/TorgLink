@@ -65,12 +65,15 @@ public sealed class CreateGroupPage : ContentPage
 
     private void SyncLocalIdentity()
     {
-        if (_groups is StubGroupService stub && _auth.CurrentUser is { } u)
-            stub.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
+        if (_auth.CurrentUser is { } u)
+            _groups.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
     }
 
     private async void OnCreateClicked(object? sender, EventArgs e)
     {
+        if (!_createButton.IsEnabled)
+            return;
+        _createButton.IsEnabled = false;
         try
         {
             SyncLocalIdentity();
@@ -82,12 +85,15 @@ public sealed class CreateGroupPage : ContentPage
 
             // Owner is Active → show in chat list and open group chat immediately.
             await Navigation.PopAsync().ConfigureAwait(true);
-            await Navigation.PushAsync(new GroupChatPage(_groups, _auth, summary.GroupId)).ConfigureAwait(true);
+            var compress = MauiProgram.Services.GetRequiredService<IGroupAttachmentCompressOffer>();
+            await Navigation.PushAsync(new GroupChatPage(_groups, compress, _auth, summary.GroupId))
+                .ConfigureAwait(true);
         }
         catch (Exception ex)
         {
             await DisplayAlertAsync(LocalizationUtils.GetStringByKey("error"), ex.Message, LocalizationUtils.GetStringByKey("ok"))
                 .ConfigureAwait(true);
+            _createButton.IsEnabled = true;
         }
     }
 }

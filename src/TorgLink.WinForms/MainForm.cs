@@ -314,8 +314,8 @@ public sealed partial class MainForm : AppForm
 
                 var items = (await _chats.ListChatsAsync(user.Id).ConfigureAwait(false)).ToList();
                 var groups = _services.GetRequiredService<IGroupService>();
-                if (groups is StubGroupService stub)
-                    stub.SetLocalIdentity(user.NetworkIdShort, user.Nickname);
+                if (_auth.CurrentUser != null)
+            groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
                 foreach (var g in await groups.ListMyGroupsAsync().ConfigureAwait(false))
                 {
                     items.Add(new ChatEntity
@@ -443,8 +443,8 @@ public sealed partial class MainForm : AppForm
             return false;
 
         var groups = _services.GetRequiredService<IGroupService>();
-        if (groups is StubGroupService stub && _auth.CurrentUser != null)
-            stub.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
+        if (_auth.CurrentUser != null)
+            groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
 
         var summary = groups.GetGroupAsync(groupId).GetAwaiter().GetResult();
         if (summary == null || !summary.CanOpenGroupChat)
@@ -460,7 +460,8 @@ public sealed partial class MainForm : AppForm
             return true;
         }
 
-        using var form = new GroupChatForm(groups, _auth, groupId);
+        var compress = _services.GetRequiredService<IGroupAttachmentCompressOffer>();
+        using var form = new GroupChatForm(groups, compress, _auth, groupId);
         form.ShowDialog(this);
         ScheduleReload();
         return true;

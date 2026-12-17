@@ -78,8 +78,8 @@ public sealed class GroupAttachmentPolicyForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (_groups is StubGroupService stub && _auth.CurrentUser != null)
-            stub.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
+        if (_auth.CurrentUser != null)
+            _groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
         var p = _groups.GetAttachmentPolicyAsync(_groupId).GetAwaiter().GetResult();
         _photo.Checked = p.AllowPhoto;
         _video.Checked = p.AllowVideo;

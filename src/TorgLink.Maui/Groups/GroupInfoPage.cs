@@ -99,8 +99,8 @@ public sealed class GroupInfoPage : ContentPage
         _refreshButton.Text = LocalizationUtils.GetStringByKey("refresh");
         _policyButton.Text = LocalizationUtils.GetStringByKey("groups.policy.open");
         _bannedHint.Text = LocalizationUtils.GetStringByKey("groups.banned.can_dm_staff");
-        if (_groups is StubGroupService stub && _auth.CurrentUser is { } u)
-            stub.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
+        if (_auth.CurrentUser is { } u)
+            _groups.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
         await ReloadAsync().ConfigureAwait(true);
     }
 

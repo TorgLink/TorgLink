@@ -157,11 +157,23 @@
         <Compile Include="..\Shared\Groups\GroupDeliveryStatusUi.cs" Link="Groups\GroupDeliveryStatusUi.cs" />
         <Compile Include="..\Shared\Groups\IGroupService.cs" Link="Groups\IGroupService.cs" />
         <Compile Include="..\Shared\Groups\StubGroupService.cs" Link="Groups\StubGroupService.cs" />
+        <Compile Include="..\Shared\Groups\SqliteGroupService.cs" Link="Groups\SqliteGroupService.cs" />
+        <Compile Include="..\Shared\Groups\GroupCrPayloadCodec.cs" Link="Groups\GroupCrPayloadCodec.cs" />
+        <Compile Include="..\Shared\Groups\GroupCrOutboxWorker.cs" Link="Groups\GroupCrOutboxWorker.cs" />
         <Compile Include="..\Shared\Groups\GroupAttachmentKind.cs" Link="Groups\GroupAttachmentKind.cs" />
         <Compile Include="..\Shared\Groups\GroupAttachmentSendDecision.cs" Link="Groups\GroupAttachmentSendDecision.cs" />
         <Compile Include="..\Shared\Groups\GroupAttachmentCompressOffer.cs" Link="Groups\GroupAttachmentCompressOffer.cs" />
         <Compile Include="..\Shared\Groups\IGroupAttachmentCompressOffer.cs" Link="Groups\IGroupAttachmentCompressOffer.cs" />
         <Compile Include="..\Shared\Groups\StubGroupAttachmentCompressOffer.cs" Link="Groups\StubGroupAttachmentCompressOffer.cs" />
+        <Compile Include="..\Shared\Groups\GroupLocalMessageKind.cs" Link="Groups\GroupLocalMessageKind.cs" />
+        <Compile Include="..\Shared\Groups\GroupLocalMessage.cs" Link="Groups\GroupLocalMessage.cs" />
+        <Compile Include="..\Shared\Groups\GroupAttachmentPrepareResult.cs" Link="Groups\GroupAttachmentPrepareResult.cs" />
+        <Compile Include="..\Shared\Groups\GroupAttachmentPrepare.cs" Link="Groups\GroupAttachmentPrepare.cs" />
+        <Compile Include="..\Shared\Groups\GroupMediaCompressMode.cs" Link="Groups\GroupMediaCompressMode.cs" />
+        <Compile Include="..\Shared\Groups\GroupMediaCompressModeCatalog.cs" Link="Groups\GroupMediaCompressModeCatalog.cs" />
+        <Compile Include="..\Shared\Groups\GroupMediaCompressPickerRequest.cs" Link="Groups\GroupMediaCompressPickerRequest.cs" />
+        <Compile Include="..\Shared\Groups\GroupMediaDuration.cs" Link="Groups\GroupMediaDuration.cs" />
+        <Compile Include="..\Shared\Groups\IGroupMediaVideoEncoder.cs" Link="Groups\IGroupMediaVideoEncoder.cs" />
         <Compile Include="..\Shared\LoRa\LoRaTransportSettings.cs" Link="LoRa\LoRaTransportSettings.cs" />
         <Compile Include="..\Shared\LoRa\LoRaTransportSettingsStore.cs" Link="LoRa\LoRaTransportSettingsStore.cs" />
         <Compile Include="..\Shared\LoRa\LoRaMeshPeerInfo.cs" Link="LoRa\LoRaMeshPeerInfo.cs" />

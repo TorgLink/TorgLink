@@ -83,8 +83,8 @@ public sealed class GroupsHubPage : ContentPage
                              "  " + GroupDeliveryStatusUi.Glyph(GroupAggregateDeliveryStatus.Delivered);
         if (_list.EmptyView is Label empty)
             empty.Text = LocalizationUtils.GetStringByKey("groups.hub.empty");
-        if (_groups is StubGroupService stub && _auth.CurrentUser is { } u)
-            stub.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
+        if (_auth.CurrentUser is { } u)
+            _groups.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
         await ReloadAsync().ConfigureAwait(true);
     }
 
@@ -116,6 +116,8 @@ public sealed class GroupsHubPage : ContentPage
             return;
         }
 
-        await Navigation.PushAsync(new GroupChatPage(_groups, _auth, g.GroupId)).ConfigureAwait(true);
+        var compress = MauiProgram.Services.GetRequiredService<IGroupAttachmentCompressOffer>();
+        await Navigation.PushAsync(new GroupChatPage(_groups, compress, _auth, g.GroupId))
+            .ConfigureAwait(true);
     }
 }

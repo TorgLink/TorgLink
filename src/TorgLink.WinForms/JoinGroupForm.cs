@@ -47,15 +47,15 @@ public sealed class JoinGroupForm : Form
     {
         try
         {
-            if (_groups is StubGroupService stub && _auth.CurrentUser != null)
-                stub.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
+            if (_auth.CurrentUser != null)
+                _groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
 
             var raw = _id.Text.Trim();
             GroupSummary summary;
-            if (_groups is StubGroupService demoStub &&
+            if (_groups is SqliteGroupService demoSqlite &&
                 string.Equals(raw, "reject", StringComparison.OrdinalIgnoreCase))
             {
-                summary = demoStub.RequestRejectedJoinDemoAsync().GetAwaiter().GetResult();
+                summary = demoSqlite.RequestRejectedJoinDemoAsync().GetAwaiter().GetResult();
                 MessageBox.Show(
                     this,
                     LocalizationUtils.GetStringByKey("groups.chat.blocked_rejected"),
@@ -63,11 +63,11 @@ public sealed class JoinGroupForm : Form
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
             }
-            else if (_groups is StubGroupService memberStub &&
+            else if (_groups is SqliteGroupService memberSqlite &&
                      (string.Equals(raw, "member", StringComparison.OrdinalIgnoreCase) ||
                       string.Equals(raw, "active", StringComparison.OrdinalIgnoreCase)))
             {
-                summary = memberStub.RequestApprovedMemberDemoAsync().GetAwaiter().GetResult();
+                summary = memberSqlite.RequestApprovedMemberDemoAsync().GetAwaiter().GetResult();
             }
             else
             {

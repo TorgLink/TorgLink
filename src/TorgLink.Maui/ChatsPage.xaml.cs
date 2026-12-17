@@ -97,6 +97,15 @@ public partial class ChatsPage : ContentPage
         _blacklist.Changed += OnBlacklistChanged;
         AttachPeerProfileHooks();
         EnsurePresenceRefreshTimerStarted();
+        try
+        {
+            MauiProgram.Services.GetRequiredService<GroupCrOutboxWorker>().Start();
+        }
+        catch
+        {
+            // Worker starts again from messenger bootstrap if DI is not ready yet.
+        }
+
         var u = _auth.CurrentUser;
         if (u != null)
         {
@@ -305,8 +314,7 @@ public partial class ChatsPage : ContentPage
             built.Add(new ChatListRowVm(c, last, _p2p.LocalScan.IsPeerSeenRecentlyOnLan(c.PeerNetworkIdShort)));
         }
 
-        if (_groups is StubGroupService stub)
-            stub.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
+        _groups.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
         foreach (var g in await _groups.ListMyGroupsAsync().ConfigureAwait(false))
             built.Add(ChatListRowVm.FromGroup(g));
 
@@ -588,7 +596,9 @@ public partial class ChatsPage : ContentPage
             return;
         }
 
-        await Navigation.PushAsync(new GroupChatPage(_groups, _auth, group.GroupId)).ConfigureAwait(true);
+        var compress = MauiProgram.Services.GetRequiredService<IGroupAttachmentCompressOffer>();
+        await Navigation.PushAsync(new GroupChatPage(_groups, compress, _auth, group.GroupId))
+            .ConfigureAwait(true);
     }
 }
 
