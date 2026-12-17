@@ -261,6 +261,47 @@ public sealed class StubGroupService : IGroupService
         }
     }
 
+    public Task<GroupSummary> ApproveJoinAsync(Guid groupId, string? targetNetworkId = null,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            if (!_groups.TryGetValue(groupId, out var rec))
+                throw new InvalidOperationException("Group not found.");
+            var targetId = string.IsNullOrWhiteSpace(targetNetworkId) ? _localNetworkId : targetNetworkId!.Trim();
+            var target = rec.Members.FirstOrDefault(m => m.NetworkId == targetId)
+                         ?? throw new InvalidOperationException("Join request not found.");
+            if (target.Status is GroupMemberStatus.PendingJoin or GroupMemberStatus.Rejected)
+            {
+                target.Status = GroupMemberStatus.Active;
+                target.Role = GroupMemberRole.Member;
+            }
+
+            GroupsChanged?.Invoke();
+            return Task.FromResult(ToSummary(rec));
+        }
+    }
+
+    public Task<GroupSummary> CastApproveVoteAsync(
+        Guid groupId,
+        Guid crId,
+        string targetNetworkId,
+        bool approve,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = crId;
+        if (approve)
+            return ApproveJoinAsync(groupId, targetNetworkId, ct);
+        lock (_syncObj)
+        {
+            if (!_groups.TryGetValue(groupId, out var rec))
+                throw new InvalidOperationException("Group not found.");
+            return Task.FromResult(ToSummary(rec));
+        }
+    }
+
     public Task<GroupSummary?> GetGroupAsync(Guid groupId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -366,7 +407,9 @@ public sealed class StubGroupService : IGroupService
         lock (_syncObj)
         {
             if (_localMessages.TryGetValue(groupId, out var list) &&
-                list.Any(m => m.IsOutgoing && m.DeliveryStatus != GroupAggregateDeliveryStatus.Delivered))
+                list.Any(m => m.IsOutgoing &&
+                    (m.DeliveryStatus == GroupAggregateDeliveryStatus.Pending ||
+                     m.DeliveryStatus == GroupAggregateDeliveryStatus.Sent)))
                 return Task.FromResult(GroupSyncUiStatus.Syncing);
             return Task.FromResult(GroupSyncUiStatus.Working);
         }

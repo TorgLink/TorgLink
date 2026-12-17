@@ -234,6 +234,8 @@ public static class MauiProgram
         builder.Services.AddTransient<LogsPage>();
         builder.Services.AddSingleton<GroupRepository>();
         builder.Services.AddSingleton<GroupInviteIngress>();
+        builder.Services.AddSingleton<GroupInviteIngressHost>();
+        builder.Services.AddSingleton<GroupQuorumClient>();
         builder.Services.AddSingleton<IGroupInviteWireSender>(sp => new GroupInviteWireSender(
             sp.GetRequiredService<AuthService>(),
             sp.GetRequiredService<ChatRepository>(),
@@ -245,7 +247,8 @@ public static class MauiProgram
             sp.GetRequiredService<IMessengerServerRepository>(),
             sp.GetRequiredService<AuthService>(),
             sp.GetRequiredService<ChatRepository>(),
-            sp.GetRequiredService<IGroupInviteWireSender>()));
+            sp.GetRequiredService<IGroupInviteWireSender>(),
+            sp.GetRequiredService<GroupQuorumClient>()));
         builder.Services.AddSingleton<IGroupAttachmentCompressOffer, StubGroupAttachmentCompressOffer>();
         builder.Services.AddSingleton<GroupCrOutboxWorker>();
         builder.Services.AddSingleton<GroupLocalMessageSendWorker>();
@@ -260,6 +263,7 @@ public static class MauiProgram
 
         var app = builder.Build();
         Services = app.Services;
+        Services.GetRequiredService<GroupInviteIngressHost>().Start();
         var logFactory = Services.GetRequiredService<ILoggerFactory>();
         AppLog.Initialize(logFactory);
         P2PSession.TrafficLogger = logFactory.CreateLogger<P2PSession>();

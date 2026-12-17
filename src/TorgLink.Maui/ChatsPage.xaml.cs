@@ -95,8 +95,7 @@ public partial class ChatsPage : ContentPage
         _messengerServers.TrustThreatDetected += OnMessengerServerTrustThreat;
         _blacklist.Changed -= OnBlacklistChanged;
         _blacklist.Changed += OnBlacklistChanged;
-        _p2p.IncomingGroupInvite -= OnP2pIncomingGroupInvite;
-        _p2p.IncomingGroupInvite += OnP2pIncomingGroupInvite;
+        // P2P → ingress is owned by GroupInviteIngressHost (process lifetime).
         var ingress = MauiProgram.Services.GetRequiredService<GroupInviteIngress>();
         ingress.Incoming -= OnIncomingGroupInvite;
         ingress.Incoming += OnIncomingGroupInvite;
@@ -165,7 +164,6 @@ public partial class ChatsPage : ContentPage
         _chats.ChatCreated -= OnChatCreated;
         _messengerServers.TrustThreatDetected -= OnMessengerServerTrustThreat;
         _blacklist.Changed -= OnBlacklistChanged;
-        _p2p.IncomingGroupInvite -= OnP2pIncomingGroupInvite;
         MauiProgram.Services.GetRequiredService<GroupInviteIngress>().Incoming -= OnIncomingGroupInvite;
         _groups.GroupsChanged -= OnGroupsChanged;
         DetachPeerProfileHooks();
@@ -175,9 +173,6 @@ public partial class ChatsPage : ContentPage
     }
 
     private void OnGroupsChanged() => _ = RefreshAsync();
-
-    private void OnP2pIncomingGroupInvite(object? sender, GroupInviteReceivedEventArgs e) =>
-        MauiProgram.Services.GetRequiredService<GroupInviteIngress>().Raise(e);
 
     private void OnIncomingGroupInvite(object? sender, GroupInviteReceivedEventArgs e)
     {

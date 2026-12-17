@@ -9,6 +9,7 @@ using ShortP2P.Client.Data;
 using ShortP2P.Client.Routing;
 using ShortP2P.Client.Services;
 using ShortP2P.Client.Services.MessengerServers;
+using ShortP2P.MessengerServer.Contracts.Dtos;
 
 namespace TorgLink.Groups;
 
@@ -25,19 +26,22 @@ public sealed class SqliteGroupService : IGroupService
     private readonly AuthService _auth;
     private readonly ChatRepository? _chats;
     private readonly IGroupInviteWireSender? _inviteSender;
+    private readonly GroupQuorumClient? _quorum;
 
     public SqliteGroupService(
         GroupRepository repo,
         IMessengerServerRepository servers,
         AuthService auth,
         ChatRepository? chats = null,
-        IGroupInviteWireSender? inviteSender = null)
+        IGroupInviteWireSender? inviteSender = null,
+        GroupQuorumClient? quorum = null)
     {
         _repo = repo ?? throw new ArgumentNullException(nameof(repo));
         _servers = servers ?? throw new ArgumentNullException(nameof(servers));
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
         _chats = chats;
         _inviteSender = inviteSender;
+        _quorum = quorum;
     }
 
     public event Action<Guid>? LocalMessagesChanged;
@@ -155,6 +159,24 @@ public sealed class SqliteGroupService : IGroupService
 
         await _repo.UpsertGroupWithMembersAsync(group, members, ct).ConfigureAwait(false);
         await EnqueueStatePublishAsync(user, group, policy, ct).ConfigureAwait(false);
+
+        if (_quorum != null)
+        {
+            try
+            {
+                await _quorum.UpsertAdmissionAsync(
+                        groupIdKey,
+                        user.NetworkIdShort,
+                        GroupAdmissionStatusDto.Active,
+                        "Owner",
+                        ct)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                // Local create must not fail if server admission is unreachable.
+            }
+        }
 
         return new GroupSummary
         {
@@ -446,11 +468,114 @@ public sealed class SqliteGroupService : IGroupService
             return ToSummary(group, meEarly);
         }
 
-        target.Status = (int)GroupMemberStatus.Active;
-        target.Role = (int)GroupMemberRole.Member;
-        await _repo.UpsertMemberAsync(target, ct).ConfigureAwait(false);
+        var crId = Guid.NewGuid();
+        var eligible = (await _repo.ListMembersAsync(user.Id, groupIdKey, ct).ConfigureAwait(false))
+            .Where(m =>
+                m.Status == (int)GroupMemberStatus.Active &&
+                !m.IsBot &&
+                !string.Equals(m.NetworkId, user.NetworkIdShort, StringComparison.Ordinal))
+            .Select(m => m.NetworkId)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        await EnqueueApproveMemberAsync(user, group, targetId, crId, ct).ConfigureAwait(false);
+
+        if (_quorum != null)
+        {
+            try
+            {
+                await _quorum.OpenApproveMemberQuorumAsync(
+                        groupIdKey,
+                        crId.ToString("N"),
+                        user.NetworkIdShort,
+                        targetId,
+                        eligible,
+                        ct)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                // Local CR still proceeds; server tally is best-effort.
+            }
+        }
+
+        // Apply locally when quorum is auto-met (N=0) or required approvals is already 0.
+        if (GroupQuorumClient.RequiredApprovals(eligible.Count) == 0)
+        {
+            target.Status = (int)GroupMemberStatus.Active;
+            target.Role = (int)GroupMemberRole.Member;
+            await _repo.UpsertMemberAsync(target, ct).ConfigureAwait(false);
+            if (_quorum != null)
+            {
+                try
+                {
+                    await _quorum.UpsertAdmissionAsync(
+                            groupIdKey,
+                            targetId,
+                            GroupAdmissionStatusDto.Active,
+                            "Member",
+                            ct)
+                        .ConfigureAwait(false);
+                }
+                catch
+                {
+                    // ignore
+                }
+            }
+        }
+
         group.UpdatedUtcTicks = DateTime.UtcNow.Ticks;
         await _repo.UpdateGroupAsync(group, ct).ConfigureAwait(false);
+        RaiseGroupsChanged();
+        var me = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        return ToSummary(group, me);
+    }
+
+    /// <summary>
+    /// Cast an encrypted ApproveMember vote and apply locally when server reports quorum met.
+    /// </summary>
+    public async Task<GroupSummary> CastApproveVoteAsync(
+        Guid groupId,
+        Guid crId,
+        string targetNetworkId,
+        bool approve,
+        CancellationToken ct = default)
+    {
+        var user = RequireUser();
+        var groupIdKey = GroupRepository.FormatGroupId(groupId);
+        var group = await _repo.GetGroupAsync(user.Id, groupIdKey, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("Group not found.");
+        var actor = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        if (actor == null || actor.Status != (int)GroupMemberStatus.Active || actor.IsBot)
+            throw new InvalidOperationException("Only Active human members may vote.");
+
+        var sealedVote = GroupCrPayloadCodec.EncodeVote(crId, groupId, user.NetworkIdShort, approve);
+        GroupQuorumStatusDto? status = null;
+        if (_quorum != null)
+        {
+            status = await _quorum.SubmitEncryptedVoteAsync(
+                    groupIdKey,
+                    crId.ToString("N"),
+                    user.NetworkIdShort,
+                    approve,
+                    sealedVote,
+                    ct)
+                .ConfigureAwait(false);
+        }
+
+        if (status is { QuorumMet: true } && approve)
+        {
+            var target = await _repo.GetMemberAsync(user.Id, groupIdKey, targetNetworkId.Trim(), ct)
+                .ConfigureAwait(false);
+            if (target != null)
+            {
+                target.Status = (int)GroupMemberStatus.Active;
+                target.Role = (int)GroupMemberRole.Member;
+                await _repo.UpsertMemberAsync(target, ct).ConfigureAwait(false);
+            }
+        }
+
+        RaiseGroupsChanged();
         var me = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
         return ToSummary(group, me);
     }
@@ -587,13 +712,18 @@ public sealed class SqliteGroupService : IGroupService
         if (message == null)
             throw new ArgumentNullException(nameof(message));
         var user = RequireUser();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        if (me == null || me.Status != (int)GroupMemberStatus.Active)
+            throw new InvalidOperationException("Only Active members may write to the group.");
+
         var now = DateTimeOffset.UtcNow;
         var outgoing = true;
         var entity = new GroupLocalMessageEntity
         {
             MessageId = message.MessageId.ToString("N"),
             UserId = user.Id,
-            GroupId = GroupRepository.FormatGroupId(groupId),
+            GroupId = groupKey,
             Kind = (int)message.Kind,
             SenderDisplayName = string.IsNullOrWhiteSpace(message.SenderDisplayName)
                 ? DisplayNameOf(user)
@@ -750,6 +880,48 @@ public sealed class SqliteGroupService : IGroupService
         };
     }
 
+    private async Task EnqueueApproveMemberAsync(
+        UserEntity user,
+        GroupEntity group,
+        string targetNetworkId,
+        Guid crId,
+        CancellationToken ct)
+    {
+        if (!GroupRepository.TryParseGroupId(group.GroupId, out var groupGuid))
+            return;
+
+        var payload = GroupCrPayloadCodec.EncodeApproveMember(
+            crId, groupGuid, user.NetworkIdShort, targetNetworkId);
+
+        var servers = await _servers.ListByUserAsync(user.Id, ct).ConfigureAwait(false);
+        var targets = servers
+            .Where(s => s.Active)
+            .Select(s => new GroupCrOutboxTargetEntity
+            {
+                TargetKind = GroupCrOutboxTargetKind.MessengerServer,
+                TargetKey = GroupRepository.MessengerServerTargetKey(s.BaseUrl, s.FingerprintSha256),
+                Status = (int)GroupCrOutboxTargetStatus.Pending
+            })
+            .ToList();
+
+        var now = DateTime.UtcNow.Ticks;
+        var outbox = new GroupCrOutboxEntity
+        {
+            OutboxId = Guid.NewGuid().ToString("N"),
+            UserId = user.Id,
+            GroupId = group.GroupId,
+            CrId = crId.ToString("N"),
+            ChangeType = GroupCrChangeType.ApproveMember,
+            PayloadBlob = payload,
+            RetentionClass = 0,
+            CreatedUtcTicks = now,
+            NextAttemptUtcTicks = now
+        };
+        await _repo.TryEnqueueOutboxAsync(outbox, targets, ct).ConfigureAwait(false);
+        if (GroupRepository.TryParseGroupId(group.GroupId, out var gid))
+            RaiseSyncStatusChanged(gid);
+    }
+
     private async Task EnqueueAddMemberAsync(
         UserEntity user,
         GroupEntity group,
@@ -774,13 +946,9 @@ public sealed class SqliteGroupService : IGroupService
             })
             .ToList();
 
-        // Fan-out AddMember CR toward the invitee for later peer transport workers.
-        targets.Add(new GroupCrOutboxTargetEntity
-        {
-            TargetKind = GroupCrOutboxTargetKind.UdpPeer,
-            TargetKey = targetNetworkId,
-            Status = (int)GroupCrOutboxTargetStatus.Pending
-        });
+        // Peer CR transports (UdpPeer/Bluetooth/LoRa) are not driven yet.
+        // GroupInvite (0x34) already goes through IGroupInviteWireSender; do not enqueue
+        // placeholder peer targets — they stay Pending forever and pin the sync UI.
 
         var now = DateTime.UtcNow.Ticks;
         var outbox = new GroupCrOutboxEntity

@@ -79,7 +79,7 @@ Groups add a **shared group identity** and **shared membership**, while keeping 
 | 17 | Attachments: default sizes | Photo **100 KiB**; video **1 MiB**; documents/other **5 MiB**; voice — **allowed by default**, `MaxVoiceBytes` = **90 KiB** (92 160 B). Rule: **1 minute** in **economy** mode, **OGG Opus**, medium compression (TorgLink Economy **12 kbit/s**); figure — Concentus measurement + round up to 10 KiB (§6.3a) |
 | 18 | Server TTL: Actual State | Ciphertext needed for **Actual State** catch-up (snapshots / CR chain / Sender Key Distribution) — **at most 6 months** from `CreatedUtc` (§14) |
 | 19 | Server TTL: Add/Edit/Delete feed | Ciphertext of MSG add / edit / delete in the group (and short TECH of the same plane) — **at most 1 day** from `CreatedUtc` (§14) |
-| 20 | Server and membership | Server **does not** store or apply member roster as an entity; only opaque bodies + routing Src/Tgt NetworkId (+ optional opaque client fields). Membership — only on clients after CR |
+| 20 | Server and membership | **Amended (TRL-102):** server keeps an **admission allowlist** (GroupId → NetworkId → Active/Banned/Pending) fed by **quorum-signed / quorum-tallied** results — a routing barrier, not a replacement for client Actual State. Clients remain the source of truth after local signature + quorum verify. **Votes:** each voter uploads an **encrypted** vote ciphertext (State retention, catch-up/audit) **plus** authenticated vote metadata (GroupId, CrId, VoterNetworkId, Approve) so the server can **tally quorum without decrypting** bodies. On threshold, server upserts admission and may expose quorum status; clients still verify before applying. Ordinary MSG/CR put with `GroupId` from a non-Active Src → **REJECT**. Opaque ciphertext for feed/CR bodies is unchanged. |
 | 21 | Actual State catch-up: poll order | Client requests Actual State / missing State frames in order: **1) server → 2) known nodes over UDP → 3) Bluetooth → 4) LoRa/Meshtastic**. Server is preferred transport, not a rights arbiter (§8, §13.5a) |
 | 22 | Part boundaries | Confirmed §4.1: Actual State on client; CR vs MSG; optional server without rights or keys; channels do not replace policy; role UI from locally accepted membership |
 | 23 | Banned admin | While `Role=Admin` and `Status=Banned` (until `UnbanMember`): **does not** send MSG, **does not** vote (like any Banned) **and does not** initiate admin CR/actions (approve joins, invite, exclude/ban/unban, delete others’ MSG). Role field may stay — Status cuts rights. After Unban → Active, admin rights return if Role is still Admin |
@@ -149,7 +149,7 @@ Every new right without a CR type and without a REJECT test breaks both protocol
 | **Group Actual State (client)** | Stores Group, Membership, Role, Ban, JoinRequest, NetworkId+fingerprint+pubkey trust refs | Does not trust the server as arbiter |
 | **CR plane** | Membership, roles, ban/unban, name/avatar, join approvals; local quorum by human NetworkId | Does not vote on ordinary messages |
 | **MSG plane** | Add / Edit / Delete; signature + trust ref only | Does not change membership or roles |
-| **Server (optional)** | store/serve sealed copies; fan-out to addressees | Does not vote, does not decide rights, no keys |
+| **Server (optional)** | store/serve sealed copies; fan-out; **admission allowlist + encrypted vote store + quorum tally (TRL-102)** | Does not hold private keys; does not replace client Actual State; may REJECT puts from non-admitted Src |
 | **Channels** | Actual State catch-up: server → UDP → Bluetooth → LoRa (§2 #21); outbound fan-out — §13 | Do not replace rights policy; server is not membership arbiter |
 | **Role / contact UI** | Owner and admin list from locally accepted membership; cards; navigate to 1:1 | Does not take roles from the server “as truth” |
 
@@ -318,6 +318,8 @@ Binary 1:1 frame to a **known contact** (not `ChatInvite` 0x30). Frame **`0x34`*
 | Signature | u16 len + Ed25519 over Magic..TtlSeconds |
 
 No public key and no group secrets on the wire. Invitee: trust from existing contact key → verify signature → TTL → blacklist (same as 1:1) → else silent REJECT. UI card like chat invite; Accept → `PendingJoin` (no R/W); Decline → local dismiss. Owner/Active Admin also enqueues CR `AddMember`. Zombie pending-row cleanup after expiry is deferred.
+
+**Delivery (TRL-100):** same `0x34` frame on **two** paths — UDP invite port (when peer has a usable IP) **and** messenger-server opaque put (`TryDeliverWireAsync` / session ciphertext). Success if either path works. Inbound server path: early demux of plaintext `0x34` before ChatWire history ingest → same `IncomingGroupInvite` handler. Idempotent by NetworkId if both paths arrive.
 
 #### ChangeRequest (CR)
 

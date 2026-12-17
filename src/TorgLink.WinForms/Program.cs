@@ -131,6 +131,8 @@ internal static class Program
         services.AddTransient<MessengerServersForm>();
         services.AddSingleton<ShortP2P.Client.Services.GroupRepository>();
         services.AddSingleton<TorgLink.Groups.GroupInviteIngress>();
+        services.AddSingleton<TorgLink.Groups.GroupInviteIngressHost>();
+        services.AddSingleton<TorgLink.Groups.GroupQuorumClient>();
         services.AddSingleton<TorgLink.Groups.IGroupInviteWireSender>(sp => new TorgLink.Groups.GroupInviteWireSender(
             sp.GetRequiredService<AuthService>(),
             sp.GetRequiredService<ChatRepository>(),
@@ -141,7 +143,8 @@ internal static class Program
             sp.GetRequiredService<IMessengerServerRepository>(),
             sp.GetRequiredService<AuthService>(),
             sp.GetRequiredService<ChatRepository>(),
-            sp.GetRequiredService<TorgLink.Groups.IGroupInviteWireSender>()));
+            sp.GetRequiredService<TorgLink.Groups.IGroupInviteWireSender>(),
+            sp.GetRequiredService<TorgLink.Groups.GroupQuorumClient>()));
         services.AddSingleton<TorgLink.Groups.IGroupAttachmentCompressOffer, TorgLink.Groups.StubGroupAttachmentCompressOffer>();
         services.AddSingleton<TorgLink.Groups.GroupCrOutboxWorker>();
         services.AddSingleton<TorgLink.Groups.GroupLocalMessageSendWorker>();
@@ -152,6 +155,7 @@ internal static class Program
         // MessengerServerSyncService, MessengerServerManager). Sync ServiceProvider.Dispose()
         // throws InvalidOperationException for those — always tear down via DisposeAsync.
         var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<TorgLink.Groups.GroupInviteIngressHost>().Start();
         var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("TorgLink.WinForms");
         logger.LogDebug("TorgLink WinForms (net472) started; logs={LogsDir}", logsDir);
 

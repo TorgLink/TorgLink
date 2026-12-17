@@ -130,7 +130,7 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                 if (!string.Equals(target.TargetKind, GroupCrOutboxTargetKind.MessengerServer,
                         StringComparison.Ordinal))
                 {
-                    // Peer transports land later; leave Pending without burning attempts this tick.
+                    // Peer kinds are filtered in ListDueOutboxTargetsAsync; keep as defense in depth.
                     continue;
                 }
 
@@ -197,7 +197,8 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                 UpdatedUtc = now,
                 EncryptedDataBase64 = Convert.ToBase64String(outbox.PayloadBlob ?? []),
                 // 0 = State, 1 = Ephemeral (server RetentionClass).
-                RetentionClass = outbox.RetentionClass == 1 ? (byte)1 : (byte)0
+                RetentionClass = outbox.RetentionClass == 1 ? (byte)1 : (byte)0,
+                GroupId = outbox.GroupId
             };
 
             using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);

@@ -248,7 +248,8 @@ public sealed class GroupLocalMessageSendWorker : IAsyncDisposable
                 CreatedUtc = now,
                 UpdatedUtc = now,
                 EncryptedDataBase64 = Convert.ToBase64String(payload),
-                RetentionClass = 1
+                RetentionClass = 1,
+                GroupId = row.GroupId
             };
 
             using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);

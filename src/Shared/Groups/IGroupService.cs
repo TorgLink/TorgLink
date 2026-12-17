@@ -42,6 +42,21 @@ public interface IGroupService
     /// <summary>Decline incoming invite locally (no RejectMember CR).</summary>
     Task DeclineGroupInviteAsync(Guid groupId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Owner/Active Admin starts ApproveMember CR + server quorum (TRL-102).
+    /// When eligible N=0, applies Active immediately.
+    /// </summary>
+    Task<GroupSummary> ApproveJoinAsync(Guid groupId, string? targetNetworkId = null,
+        CancellationToken ct = default);
+
+    /// <summary>Cast encrypted ApproveMember vote; apply locally when quorum is met.</summary>
+    Task<GroupSummary> CastApproveVoteAsync(
+        Guid groupId,
+        Guid crId,
+        string targetNetworkId,
+        bool approve,
+        CancellationToken ct = default);
+
     /// <summary>Raised when group list membership / invite cards change.</summary>
     event Action? GroupsChanged;
 
