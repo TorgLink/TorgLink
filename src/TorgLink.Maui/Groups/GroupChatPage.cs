@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using ShortP2P.Auth;
+using ShortP2P.Client.Services;
 using TorgLink.Groups;
 using TorgLink.Localization;
 
@@ -21,6 +22,16 @@ public sealed partial class GroupChatPage : ContentPage
     private readonly Entry _composer = new();
     private readonly Button _send = new();
     private readonly Button _info = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
+    private readonly Button _invite = new()
+    {
+        WidthRequest = 40,
+        HeightRequest = 40,
+        Padding = 8,
+        BorderWidth = 0,
+        Text = "+",
+        FontSize = 22,
+        IsVisible = false
+    };
     private readonly Button _voice = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
     private readonly Button _camera = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
     private readonly Button _photo = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
@@ -70,6 +81,11 @@ public sealed partial class GroupChatPage : ContentPage
         _clip.Clicked += OnAttachVideoOrDocClicked;
         _info.Clicked += async (_, _) =>
             await Navigation.PushAsync(new GroupInfoPage(_groups, _auth, _groupId)).ConfigureAwait(true);
+        _invite.Clicked += async (_, _) =>
+        {
+            var chats = MauiProgram.Services.GetRequiredService<ChatRepository>();
+            await Navigation.PushAsync(new InviteMembersPage(_groups, _auth, chats, _groupId)).ConfigureAwait(true);
+        };
         _syncStatus.SetDynamicResource(Label.TextColorProperty, "MutedText");
         _voice.ImageSource = "icon_mic.png";
         _camera.ImageSource = "icon_camera.png";
@@ -77,6 +93,8 @@ public sealed partial class GroupChatPage : ContentPage
         _clip.ImageSource = "icon_clip.png";
         _info.ImageSource = "icon_info.png";
         _info.BackgroundColor = Colors.Transparent;
+        _invite.BackgroundColor = Colors.Transparent;
+        _invite.SetDynamicResource(Button.TextColorProperty, "MidnightBlue");
         _voice.BackgroundColor = Colors.Transparent;
         _camera.BackgroundColor = Colors.Transparent;
         _photo.BackgroundColor = Colors.Transparent;
@@ -101,17 +119,19 @@ public sealed partial class GroupChatPage : ContentPage
                 new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Star),
                 new ColumnDefinition(GridLength.Auto)
             ],
             ColumnSpacing = 4,
-            Children = { _voice, _camera, _photo, _clip, _info, _send }
+            Children = { _voice, _camera, _photo, _clip, _info, _invite, _send }
         };
         Grid.SetColumn(_camera, 1);
         Grid.SetColumn(_photo, 2);
         Grid.SetColumn(_clip, 3);
         Grid.SetColumn(_info, 4);
-        Grid.SetColumn(_send, 6);
+        Grid.SetColumn(_invite, 5);
+        Grid.SetColumn(_send, 7);
 
         var composerBlock = new VerticalStackLayout
         {
@@ -140,6 +160,10 @@ public sealed partial class GroupChatPage : ContentPage
         Title = LocalizationUtils.GetStringByKey("groups.chat.title");
         _send.Text = LocalizationUtils.GetStringByKey("chat.send");
         _composer.Placeholder = LocalizationUtils.GetStringByKey("groups.chat.composer_ph");
+        var inviteLabel = LocalizationUtils.GetStringByKey("groups.invite.members");
+        ToolTipProperties.SetText(_invite, inviteLabel);
+        SemanticProperties.SetDescription(_invite, inviteLabel);
+        AutomationProperties.SetName(_invite, inviteLabel);
         if (_list.EmptyView is Label empty)
             empty.Text = LocalizationUtils.GetStringByKey("groups.chat.empty");
 
@@ -164,6 +188,8 @@ public sealed partial class GroupChatPage : ContentPage
         _info.ImageSource = summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin
             ? "icon_settings.png"
             : "icon_info.png";
+        _invite.IsVisible = summary.MyStatus == GroupMemberStatus.Active &&
+                            summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin;
         _groups.LocalMessagesChanged -= OnLocalMessagesChanged;
         _groups.LocalMessagesChanged += OnLocalMessagesChanged;
         _groups.SyncStatusChanged -= OnSyncStatusChanged;

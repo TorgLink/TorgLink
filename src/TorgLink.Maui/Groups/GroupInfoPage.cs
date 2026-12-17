@@ -18,6 +18,7 @@ public sealed class GroupInfoPage : ContentPage
     private readonly Label _attachmentPolicy = new() { FontSize = 13, LineBreakMode = LineBreakMode.WordWrap };
     private readonly Label _bannedHint = new() { FontSize = 13, IsVisible = false };
     private readonly Button _policyButton = new();
+    private readonly Button _inviteButton = new();
     private readonly Button _refreshButton = new();
     private readonly Button _backButton = new() { HorizontalOptions = LayoutOptions.Fill };
     private GroupSummary? _summary;
@@ -34,6 +35,12 @@ public sealed class GroupInfoPage : ContentPage
         _policyButton.Clicked += async (_, _) =>
         {
             await Navigation.PushAsync(new GroupAttachmentPolicyPage(_groups, _auth, _groupId)).ConfigureAwait(true);
+            await ReloadAsync().ConfigureAwait(true);
+        };
+        _inviteButton.Clicked += async (_, _) =>
+        {
+            var chats = MauiProgram.Services.GetRequiredService<ChatRepository>();
+            await Navigation.PushAsync(new InviteMembersPage(_groups, _auth, chats, _groupId)).ConfigureAwait(true);
             await ReloadAsync().ConfigureAwait(true);
         };
         _refreshButton.Clicked += async (_, _) => await ReloadAsync().ConfigureAwait(true);
@@ -82,18 +89,24 @@ public sealed class GroupInfoPage : ContentPage
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto)
             ],
-            Children = { _header, _attachmentPolicy, _bannedHint, _policyButton, _list, _refreshButton, _backButton }
+            Children =
+            {
+                _header, _attachmentPolicy, _bannedHint, _policyButton, _inviteButton, _list, _refreshButton,
+                _backButton
+            }
         };
         Grid.SetRow(_attachmentPolicy, 1);
         Grid.SetRow(_bannedHint, 2);
         Grid.SetRow(_policyButton, 3);
-        Grid.SetRow(_list, 4);
-        Grid.SetRow(_refreshButton, 5);
-        Grid.SetRow(_backButton, 6);
+        Grid.SetRow(_inviteButton, 4);
+        Grid.SetRow(_list, 5);
+        Grid.SetRow(_refreshButton, 6);
+        Grid.SetRow(_backButton, 7);
         _backButton.Margin = new Thickness(0, 8, 0, 8);
     }
 
@@ -104,6 +117,7 @@ public sealed class GroupInfoPage : ContentPage
         _refreshButton.Text = LocalizationUtils.GetStringByKey("refresh");
         _backButton.Text = LocalizationUtils.GetStringByKey("common.back");
         _policyButton.Text = LocalizationUtils.GetStringByKey("groups.policy.open");
+        _inviteButton.Text = LocalizationUtils.GetStringByKey("groups.invite.members");
         _bannedHint.Text = LocalizationUtils.GetStringByKey("groups.banned.can_dm_staff");
         if (_auth.CurrentUser is { } u)
             _groups.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
@@ -129,6 +143,8 @@ public sealed class GroupInfoPage : ContentPage
         _header.Text = _summary.Name;
         _bannedHint.IsVisible = _summary.MyStatus == GroupMemberStatus.Banned;
         _policyButton.IsVisible = _summary.MyRole == GroupMemberRole.Owner && _summary.MyStatus == GroupMemberStatus.Active;
+        _inviteButton.IsVisible = _summary.MyStatus == GroupMemberStatus.Active &&
+                                  _summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin;
 
         var policy = await _groups.GetAttachmentPolicyAsync(_groupId).ConfigureAwait(true);
         _attachmentPolicy.Text = GroupAttachmentPolicyInfoFormatter.FormatSummary(

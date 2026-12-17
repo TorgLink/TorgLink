@@ -233,7 +233,18 @@ public static class MauiProgram
         builder.Services.AddTransient<BlacklistPage>();
         builder.Services.AddTransient<LogsPage>();
         builder.Services.AddSingleton<GroupRepository>();
-        builder.Services.AddSingleton<IGroupService, SqliteGroupService>();
+        builder.Services.AddSingleton<GroupInviteIngress>();
+        builder.Services.AddSingleton<IGroupInviteWireSender>(sp => new GroupInviteWireSender(
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<IUdpTransportFactory>(),
+            dest => sp.GetService<IAdditionalTransportProvider>()?.ResolveOutbound(dest)));
+        builder.Services.AddSingleton<IGroupService>(sp => new SqliteGroupService(
+            sp.GetRequiredService<GroupRepository>(),
+            sp.GetRequiredService<IMessengerServerRepository>(),
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<IGroupInviteWireSender>()));
         builder.Services.AddSingleton<IGroupAttachmentCompressOffer, StubGroupAttachmentCompressOffer>();
         builder.Services.AddSingleton<GroupCrOutboxWorker>();
         builder.Services.AddSingleton<GroupLocalMessageSendWorker>();

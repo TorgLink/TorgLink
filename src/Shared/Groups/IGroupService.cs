@@ -23,6 +23,28 @@ public interface IGroupService
     /// <summary>Submit join request → Pending UX (no full roster until approved).</summary>
     Task<GroupSummary> RequestJoinAsync(JoinGroupRequest request, CancellationToken ct = default);
 
+    /// <summary>
+    /// Owner/Active Admin invites known contacts. One GroupInvite frame + AddMember CR per target.
+    /// Idempotent by (GroupId, TargetNetworkId).
+    /// </summary>
+    Task InviteMembersAsync(InviteMembersRequest request, CancellationToken ct = default);
+
+    /// <summary>Persist a validated incoming GroupInvite as IncomingInvite (no group secrets).</summary>
+    Task<GroupSummary> RecordIncomingGroupInviteAsync(
+        Guid groupId,
+        string inviterNetworkId,
+        string? inviterDisplayName,
+        CancellationToken ct = default);
+
+    /// <summary>Accept incoming invite → PendingJoin (no read/write until quorum/Active).</summary>
+    Task<GroupSummary> AcceptGroupInviteAsync(Guid groupId, CancellationToken ct = default);
+
+    /// <summary>Decline incoming invite locally (no RejectMember CR).</summary>
+    Task DeclineGroupInviteAsync(Guid groupId, CancellationToken ct = default);
+
+    /// <summary>Raised when group list membership / invite cards change.</summary>
+    event Action? GroupsChanged;
+
     Task<GroupSummary?> GetGroupAsync(Guid groupId, CancellationToken ct = default);
 
     /// <summary>

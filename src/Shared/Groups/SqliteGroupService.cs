@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using ShortP2P.Auth;
 using ShortP2P.Auth.Data;
 using ShortP2P.Client.Data;
+using ShortP2P.Client.Routing;
 using ShortP2P.Client.Services;
 using ShortP2P.Client.Services.MessengerServers;
 
@@ -22,19 +23,26 @@ public sealed class SqliteGroupService : IGroupService
     private readonly GroupRepository _repo;
     private readonly IMessengerServerRepository _servers;
     private readonly AuthService _auth;
+    private readonly ChatRepository? _chats;
+    private readonly IGroupInviteWireSender? _inviteSender;
 
     public SqliteGroupService(
         GroupRepository repo,
         IMessengerServerRepository servers,
-        AuthService auth)
+        AuthService auth,
+        ChatRepository? chats = null,
+        IGroupInviteWireSender? inviteSender = null)
     {
         _repo = repo ?? throw new ArgumentNullException(nameof(repo));
         _servers = servers ?? throw new ArgumentNullException(nameof(servers));
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
+        _chats = chats;
+        _inviteSender = inviteSender;
     }
 
     public event Action<Guid>? LocalMessagesChanged;
     public event Action<Guid>? SyncStatusChanged;
+    public event Action? GroupsChanged;
 
     /// <summary>No-op for call-site compatibility; identity comes from <see cref="AuthService.CurrentUser"/>.</summary>
     public void SetLocalIdentity(string networkId, string displayName)
@@ -221,6 +229,193 @@ public sealed class SqliteGroupService : IGroupService
         return ToSummary(existing, me);
     }
 
+    public async Task InviteMembersAsync(InviteMembersRequest request, CancellationToken ct = default)
+    {
+        if (request == null)
+            throw new ArgumentNullException(nameof(request));
+        if (request.TargetNetworkIds == null || request.TargetNetworkIds.Count == 0)
+            throw new ArgumentException("At least one target NetworkId is required.", nameof(request));
+
+        var user = RequireUser();
+        var groupIdKey = GroupRepository.FormatGroupId(request.GroupId);
+        var group = await _repo.GetGroupAsync(user.Id, groupIdKey, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("Group not found.");
+        var actor = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        if (actor == null || actor.Status != (int)GroupMemberStatus.Active ||
+            actor.Role is not ((int)GroupMemberRole.Owner or (int)GroupMemberRole.Admin))
+            throw new InvalidOperationException("Only active owner/admin can invite members.");
+
+        var uniqueTargets = request.TargetNetworkIds
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim())
+            .Where(t => !string.Equals(t, user.NetworkIdShort, StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        foreach (var targetId in uniqueTargets)
+        {
+            if (_chats != null)
+            {
+                var chat = await _chats.FindChatByPeerNetworkIdAsync(user.Id, targetId).ConfigureAwait(false);
+                if (chat == null || string.IsNullOrWhiteSpace(chat.PeerRsaPublicJson))
+                    throw new InvalidOperationException($"Invite target {targetId} must be a known contact.");
+            }
+
+            var existing = await _repo.GetMemberAsync(user.Id, groupIdKey, targetId, ct).ConfigureAwait(false);
+            if (existing != null && existing.Status == (int)GroupMemberStatus.Active)
+                continue;
+
+            if (existing == null)
+            {
+                await _repo.UpsertMemberAsync(new GroupMemberEntity
+                {
+                    UserId = user.Id,
+                    GroupId = groupIdKey,
+                    NetworkId = targetId,
+                    DisplayName = targetId,
+                    Role = (int)GroupMemberRole.Member,
+                    Status = (int)GroupMemberStatus.PendingJoin
+                }, ct).ConfigureAwait(false);
+            }
+            else if (existing.Status is (int)GroupMemberStatus.Left or (int)GroupMemberStatus.Rejected)
+            {
+                existing.Status = (int)GroupMemberStatus.PendingJoin;
+                existing.Role = (int)GroupMemberRole.Member;
+                await _repo.UpsertMemberAsync(existing, ct).ConfigureAwait(false);
+            }
+
+            await EnqueueAddMemberAsync(user, group, targetId, ct).ConfigureAwait(false);
+
+            if (_inviteSender != null)
+            {
+                var frame = GroupInviteSender.BuildFrame(
+                    _auth,
+                    request.GroupId,
+                    CompressedNetworkId.FromShortString(targetId));
+                await _inviteSender.SendAsync(frame, targetId, ct).ConfigureAwait(false);
+            }
+        }
+
+        group.UpdatedUtcTicks = DateTime.UtcNow.Ticks;
+        await _repo.UpdateGroupAsync(group, ct).ConfigureAwait(false);
+        RaiseGroupsChanged();
+    }
+
+    public async Task<GroupSummary> RecordIncomingGroupInviteAsync(
+        Guid groupId,
+        string inviterNetworkId,
+        string? inviterDisplayName,
+        CancellationToken ct = default)
+    {
+        var user = RequireUser();
+        if (groupId == Guid.Empty)
+            throw new ArgumentException("GroupId is required.", nameof(groupId));
+        var inviter = (inviterNetworkId ?? "").Trim();
+        if (inviter.Length == 0)
+            throw new ArgumentException("Inviter NetworkId is required.", nameof(inviterNetworkId));
+
+        var groupIdKey = GroupRepository.FormatGroupId(groupId);
+        var now = DateTime.UtcNow.Ticks;
+        var group = await _repo.GetGroupAsync(user.Id, groupIdKey, ct).ConfigureAwait(false);
+        if (group == null)
+        {
+            group = new GroupEntity
+            {
+                GroupId = groupIdKey,
+                UserId = user.Id,
+                Name = "Group invite",
+                OwnerNetworkId = inviter,
+                CreatedUtcTicks = now,
+                UpdatedUtcTicks = now
+            };
+            await _repo.UpsertGroupWithMembersAsync(group,
+            [
+                new GroupMemberEntity
+                {
+                    UserId = user.Id,
+                    GroupId = groupIdKey,
+                    NetworkId = inviter,
+                    DisplayName = string.IsNullOrWhiteSpace(inviterDisplayName) ? inviter : inviterDisplayName!.Trim(),
+                    Role = (int)GroupMemberRole.Admin,
+                    Status = (int)GroupMemberStatus.Active
+                },
+                new GroupMemberEntity
+                {
+                    UserId = user.Id,
+                    GroupId = groupIdKey,
+                    NetworkId = user.NetworkIdShort,
+                    DisplayName = DisplayNameOf(user),
+                    Role = (int)GroupMemberRole.Member,
+                    Status = (int)GroupMemberStatus.IncomingInvite
+                }
+            ], ct).ConfigureAwait(false);
+        }
+        else
+        {
+            var me = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+            if (me != null && me.Status == (int)GroupMemberStatus.Active)
+                return ToSummary(group, me);
+
+            if (me == null)
+            {
+                await _repo.UpsertMemberAsync(new GroupMemberEntity
+                {
+                    UserId = user.Id,
+                    GroupId = groupIdKey,
+                    NetworkId = user.NetworkIdShort,
+                    DisplayName = DisplayNameOf(user),
+                    Role = (int)GroupMemberRole.Member,
+                    Status = (int)GroupMemberStatus.IncomingInvite
+                }, ct).ConfigureAwait(false);
+            }
+            else if (me.Status is not ((int)GroupMemberStatus.IncomingInvite or (int)GroupMemberStatus.PendingJoin))
+            {
+                me.Status = (int)GroupMemberStatus.IncomingInvite;
+                await _repo.UpsertMemberAsync(me, ct).ConfigureAwait(false);
+            }
+
+            group.UpdatedUtcTicks = now;
+            await _repo.UpdateGroupAsync(group, ct).ConfigureAwait(false);
+        }
+
+        var self = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        RaiseGroupsChanged();
+        return ToSummary(group, self);
+    }
+
+    public async Task<GroupSummary> AcceptGroupInviteAsync(Guid groupId, CancellationToken ct = default)
+    {
+        var user = RequireUser();
+        var groupIdKey = GroupRepository.FormatGroupId(groupId);
+        var group = await _repo.GetGroupAsync(user.Id, groupIdKey, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("Group not found.");
+        var me = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false)
+                 ?? throw new InvalidOperationException("Invite not found.");
+        if (me.Status != (int)GroupMemberStatus.IncomingInvite &&
+            me.Status != (int)GroupMemberStatus.PendingJoin)
+            throw new InvalidOperationException("No incoming invite to accept.");
+
+        me.Status = (int)GroupMemberStatus.PendingJoin;
+        me.Role = (int)GroupMemberRole.Member;
+        await _repo.UpsertMemberAsync(me, ct).ConfigureAwait(false);
+        group.UpdatedUtcTicks = DateTime.UtcNow.Ticks;
+        await _repo.UpdateGroupAsync(group, ct).ConfigureAwait(false);
+        RaiseGroupsChanged();
+        return ToSummary(group, me);
+    }
+
+    public async Task DeclineGroupInviteAsync(Guid groupId, CancellationToken ct = default)
+    {
+        var user = RequireUser();
+        var groupIdKey = GroupRepository.FormatGroupId(groupId);
+        var me = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        if (me == null || me.Status != (int)GroupMemberStatus.IncomingInvite)
+            return;
+
+        await _repo.DeleteMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        RaiseGroupsChanged();
+    }
+
     public Task<GroupSummary> RequestRejectedJoinDemoAsync(CancellationToken ct = default) =>
         CreateJoinDemoAsync("Rejected group", GroupMemberStatus.Rejected, ct);
 
@@ -279,7 +474,9 @@ public sealed class SqliteGroupService : IGroupService
         var groupIdKey = GroupRepository.FormatGroupId(groupId);
         var me = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
         if (me == null ||
-            me.Status is (int)GroupMemberStatus.PendingJoin or (int)GroupMemberStatus.Rejected)
+            me.Status is (int)GroupMemberStatus.PendingJoin
+                or (int)GroupMemberStatus.Rejected
+                or (int)GroupMemberStatus.IncomingInvite)
             return Array.Empty<GroupMemberView>();
 
         var members = await _repo.ListMembersAsync(user.Id, groupIdKey, ct).ConfigureAwait(false);
@@ -452,6 +649,18 @@ public sealed class SqliteGroupService : IGroupService
         RaiseSyncStatusChanged(groupId);
     }
 
+    private void RaiseGroupsChanged()
+    {
+        try
+        {
+            GroupsChanged?.Invoke();
+        }
+        catch
+        {
+            // subscribers must not break group flows
+        }
+    }
+
     internal void RaiseSyncStatusChanged(Guid groupId)
     {
         try
@@ -539,6 +748,56 @@ public sealed class SqliteGroupService : IGroupService
             MyStatus = myStatus,
             MyRole = GroupMemberRole.Member
         };
+    }
+
+    private async Task EnqueueAddMemberAsync(
+        UserEntity user,
+        GroupEntity group,
+        string targetNetworkId,
+        CancellationToken ct)
+    {
+        if (!GroupRepository.TryParseGroupId(group.GroupId, out var groupGuid))
+            return;
+
+        var crId = Guid.NewGuid();
+        var payload = GroupCrPayloadCodec.EncodeAddMember(
+            crId, groupGuid, user.NetworkIdShort, targetNetworkId);
+
+        var servers = await _servers.ListByUserAsync(user.Id, ct).ConfigureAwait(false);
+        var targets = servers
+            .Where(s => s.Active)
+            .Select(s => new GroupCrOutboxTargetEntity
+            {
+                TargetKind = GroupCrOutboxTargetKind.MessengerServer,
+                TargetKey = GroupRepository.MessengerServerTargetKey(s.BaseUrl, s.FingerprintSha256),
+                Status = (int)GroupCrOutboxTargetStatus.Pending
+            })
+            .ToList();
+
+        // Fan-out AddMember CR toward the invitee for later peer transport workers.
+        targets.Add(new GroupCrOutboxTargetEntity
+        {
+            TargetKind = GroupCrOutboxTargetKind.UdpPeer,
+            TargetKey = targetNetworkId,
+            Status = (int)GroupCrOutboxTargetStatus.Pending
+        });
+
+        var now = DateTime.UtcNow.Ticks;
+        var outbox = new GroupCrOutboxEntity
+        {
+            OutboxId = Guid.NewGuid().ToString("N"),
+            UserId = user.Id,
+            GroupId = group.GroupId,
+            CrId = crId.ToString("N"),
+            ChangeType = GroupCrChangeType.AddMember,
+            PayloadBlob = payload,
+            RetentionClass = 0,
+            CreatedUtcTicks = now,
+            NextAttemptUtcTicks = now
+        };
+        await _repo.TryEnqueueOutboxAsync(outbox, targets, ct).ConfigureAwait(false);
+        if (GroupRepository.TryParseGroupId(group.GroupId, out var gid))
+            RaiseSyncStatusChanged(gid);
     }
 
     private async Task EnqueueStatePublishAsync(

@@ -20,6 +20,7 @@ public sealed class StubGroupService : IGroupService
 
     public event Action<Guid>? LocalMessagesChanged;
     public event Action<Guid>? SyncStatusChanged;
+    public event Action? GroupsChanged;
 
     public void SetLocalIdentity(string networkId, string displayName)
     {
@@ -123,6 +124,143 @@ public sealed class StubGroupService : IGroupService
         }
     }
 
+    public Task InviteMembersAsync(InviteMembersRequest request, CancellationToken ct = default)
+    {
+        if (request == null)
+            throw new ArgumentNullException(nameof(request));
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            if (!_groups.TryGetValue(request.GroupId, out var rec))
+                throw new InvalidOperationException("Group not found.");
+            var actor = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId);
+            if (actor == null || actor.Status != GroupMemberStatus.Active ||
+                actor.Role is not (GroupMemberRole.Owner or GroupMemberRole.Admin))
+                throw new InvalidOperationException("Only active owner/admin can invite members.");
+
+            foreach (var raw in request.TargetNetworkIds ?? Array.Empty<string>())
+            {
+                if (string.IsNullOrWhiteSpace(raw))
+                    continue;
+                var targetId = raw.Trim();
+                if (string.Equals(targetId, _localNetworkId, StringComparison.Ordinal))
+                    continue;
+                var existing = rec.Members.FirstOrDefault(m => m.NetworkId == targetId);
+                if (existing?.Status == GroupMemberStatus.Active)
+                    continue;
+                if (existing == null)
+                {
+                    rec.Members.Add(new GroupMemberView
+                    {
+                        NetworkId = targetId,
+                        DisplayName = targetId,
+                        Role = GroupMemberRole.Member,
+                        Status = GroupMemberStatus.PendingJoin
+                    });
+                }
+                else
+                {
+                    existing.Status = GroupMemberStatus.PendingJoin;
+                    existing.Role = GroupMemberRole.Member;
+                }
+            }
+
+            GroupsChanged?.Invoke();
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<GroupSummary> RecordIncomingGroupInviteAsync(
+        Guid groupId,
+        string inviterNetworkId,
+        string? inviterDisplayName,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            var id = groupId == Guid.Empty ? Guid.NewGuid() : groupId;
+            if (!_groups.TryGetValue(id, out var rec))
+            {
+                rec = new GroupRecord
+                {
+                    GroupId = id,
+                    Name = "Group invite",
+                    OwnerNetworkId = inviterNetworkId.Trim(),
+                    Policy = new GroupAttachmentPolicy()
+                };
+                rec.Members.Add(new GroupMemberView
+                {
+                    NetworkId = inviterNetworkId.Trim(),
+                    DisplayName = string.IsNullOrWhiteSpace(inviterDisplayName)
+                        ? inviterNetworkId.Trim()
+                        : inviterDisplayName!.Trim(),
+                    Role = GroupMemberRole.Admin,
+                    Status = GroupMemberStatus.Active
+                });
+                rec.Members.Add(new GroupMemberView
+                {
+                    NetworkId = _localNetworkId,
+                    DisplayName = _localDisplayName,
+                    Role = GroupMemberRole.Member,
+                    Status = GroupMemberStatus.IncomingInvite
+                });
+                _groups[id] = rec;
+            }
+            else
+            {
+                var me = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId);
+                if (me == null)
+                {
+                    rec.Members.Add(new GroupMemberView
+                    {
+                        NetworkId = _localNetworkId,
+                        DisplayName = _localDisplayName,
+                        Role = GroupMemberRole.Member,
+                        Status = GroupMemberStatus.IncomingInvite
+                    });
+                }
+                else if (me.Status != GroupMemberStatus.Active && me.Status != GroupMemberStatus.PendingJoin)
+                {
+                    me.Status = GroupMemberStatus.IncomingInvite;
+                }
+            }
+
+            GroupsChanged?.Invoke();
+            return Task.FromResult(ToSummary(rec));
+        }
+    }
+
+    public Task<GroupSummary> AcceptGroupInviteAsync(Guid groupId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            if (!_groups.TryGetValue(groupId, out var rec))
+                throw new InvalidOperationException("Group not found.");
+            var me = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId)
+                     ?? throw new InvalidOperationException("Invite not found.");
+            me.Status = GroupMemberStatus.PendingJoin;
+            GroupsChanged?.Invoke();
+            return Task.FromResult(ToSummary(rec));
+        }
+    }
+
+    public Task DeclineGroupInviteAsync(Guid groupId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            if (!_groups.TryGetValue(groupId, out var rec))
+                return Task.CompletedTask;
+            var me = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId);
+            if (me?.Status == GroupMemberStatus.IncomingInvite)
+                rec.Members.Remove(me);
+            GroupsChanged?.Invoke();
+            return Task.CompletedTask;
+        }
+    }
+
     public Task<GroupSummary?> GetGroupAsync(Guid groupId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -140,7 +278,10 @@ public sealed class StubGroupService : IGroupService
             if (!_groups.TryGetValue(groupId, out var rec))
                 return Task.FromResult((IReadOnlyList<GroupMemberView>)Array.Empty<GroupMemberView>());
             var me = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId);
-            if (me == null || me.Status is GroupMemberStatus.PendingJoin or GroupMemberStatus.Rejected)
+            if (me == null ||
+                me.Status is GroupMemberStatus.PendingJoin
+                    or GroupMemberStatus.Rejected
+                    or GroupMemberStatus.IncomingInvite)
                 return Task.FromResult((IReadOnlyList<GroupMemberView>)Array.Empty<GroupMemberView>());
             var list = rec.Members
                 .Where(m => m.Status is GroupMemberStatus.Active or GroupMemberStatus.Banned)

@@ -304,6 +304,21 @@ The code **does not** affect sticky/Unban. For `Compromised` on the client — *
 - **Banned applicant:** an existing ban is **not** automatic grounds to refuse the request. Owner/admin may approve JoinRequest; after Approved the ban **remains** → member is back in membership as Banned (no MSG, no vote) until Unban → Active. Cannot “reject because of ban” via a separate CR — ban is already sticky after Approve.
 - Unapproved request: waits until expiry (JoinRequest / CR-window timeout) → Expired; applicant may Cancelled. UI: “not approved / expired”, not “RejectMember”.
 
+#### GroupInvite (wire, TRL-100)
+
+Binary 1:1 frame to a **known contact** (not `ChatInvite` 0x30). Frame **`0x34`**, magic `SP2G`, version 1.
+
+| Field | Wire |
+|---|---|
+| InviterNetworkId | CompressedNetworkId |
+| TargetNetworkId | CompressedNetworkId (one target per frame; list = N frames) |
+| GroupId | GUID 16 B |
+| TimestampUTC | int64 unix ms BE |
+| TtlSeconds | uint32 BE = **172800** (48h); `ExpiresUtc = TimestampUTC + TtlSeconds` |
+| Signature | u16 len + Ed25519 over Magic..TtlSeconds |
+
+No public key and no group secrets on the wire. Invitee: trust from existing contact key → verify signature → TTL → blacklist (same as 1:1) → else silent REJECT. UI card like chat invite; Accept → `PendingJoin` (no R/W); Decline → local dismiss. Owner/Active Admin also enqueues CR `AddMember`. Zombie pending-row cleanup after expiry is deferred.
+
 #### ChangeRequest (CR)
 
 - `ChangeType`, `ChangeData`, `Fingerprint`, `Signature`, `TimestampUTC`, request id

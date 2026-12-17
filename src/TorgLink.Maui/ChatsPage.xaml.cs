@@ -95,6 +95,13 @@ public partial class ChatsPage : ContentPage
         _messengerServers.TrustThreatDetected += OnMessengerServerTrustThreat;
         _blacklist.Changed -= OnBlacklistChanged;
         _blacklist.Changed += OnBlacklistChanged;
+        _p2p.IncomingGroupInvite -= OnP2pIncomingGroupInvite;
+        _p2p.IncomingGroupInvite += OnP2pIncomingGroupInvite;
+        var ingress = MauiProgram.Services.GetRequiredService<GroupInviteIngress>();
+        ingress.Incoming -= OnIncomingGroupInvite;
+        ingress.Incoming += OnIncomingGroupInvite;
+        _groups.GroupsChanged -= OnGroupsChanged;
+        _groups.GroupsChanged += OnGroupsChanged;
         AttachPeerProfileHooks();
         EnsurePresenceRefreshTimerStarted();
         try
@@ -158,10 +165,35 @@ public partial class ChatsPage : ContentPage
         _chats.ChatCreated -= OnChatCreated;
         _messengerServers.TrustThreatDetected -= OnMessengerServerTrustThreat;
         _blacklist.Changed -= OnBlacklistChanged;
+        _p2p.IncomingGroupInvite -= OnP2pIncomingGroupInvite;
+        MauiProgram.Services.GetRequiredService<GroupInviteIngress>().Incoming -= OnIncomingGroupInvite;
+        _groups.GroupsChanged -= OnGroupsChanged;
         DetachPeerProfileHooks();
         if (_presenceRefreshTimer != null)
             _presenceRefreshTimer.Stop();
         base.OnDisappearing();
+    }
+
+    private void OnGroupsChanged() => _ = RefreshAsync();
+
+    private void OnP2pIncomingGroupInvite(object? sender, GroupInviteReceivedEventArgs e) =>
+        MauiProgram.Services.GetRequiredService<GroupInviteIngress>().Raise(e);
+
+    private async void OnIncomingGroupInvite(object? sender, GroupInviteReceivedEventArgs e)
+    {
+        try
+        {
+            await _groups.RecordIncomingGroupInviteAsync(
+                    e.Invite.GroupId,
+                    e.InviterNetworkIdShort,
+                    e.InviterNickname)
+                .ConfigureAwait(false);
+            await RefreshAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Record incoming group invite failed");
+        }
     }
 
     private void AttachPeerProfileHooks()
@@ -585,6 +617,12 @@ public partial class ChatsPage : ContentPage
         if (group == null)
             return;
 
+        if (group.MyStatus == GroupMemberStatus.IncomingInvite)
+        {
+            await HandleIncomingGroupInviteCardAsync(group).ConfigureAwait(true);
+            return;
+        }
+
         if (!group.CanOpenGroupChat)
         {
             var key = group.IsRejected
@@ -600,6 +638,23 @@ public partial class ChatsPage : ContentPage
         var compress = MauiProgram.Services.GetRequiredService<IGroupAttachmentCompressOffer>();
         await Navigation.PushAsync(new GroupChatPage(_groups, compress, _auth, group.GroupId))
             .ConfigureAwait(true);
+    }
+
+    private async Task HandleIncomingGroupInviteCardAsync(GroupSummary group)
+    {
+        var inviter = string.IsNullOrWhiteSpace(group.OwnerNetworkId) ? "?" : group.OwnerNetworkId;
+        var accept = await DisplayAlertAsync(
+            LocalizationUtils.GetStringByKey("groups.invite.title"),
+            LocalizationUtils.GetStringByKeyWithFormat("groups.invite.prompt", inviter),
+            LocalizationUtils.GetStringByKey("groups.invite.accept"),
+            LocalizationUtils.GetStringByKey("groups.invite.decline")).ConfigureAwait(true);
+
+        if (accept)
+            await _groups.AcceptGroupInviteAsync(group.GroupId).ConfigureAwait(true);
+        else
+            await _groups.DeclineGroupInviteAsync(group.GroupId).ConfigureAwait(true);
+
+        await RefreshAsync().ConfigureAwait(true);
     }
 }
 
@@ -653,6 +708,7 @@ public sealed class ChatListRowVm : INotifyPropertyChanged
         };
         var preview = group.MyStatus switch
         {
+            GroupMemberStatus.IncomingInvite => LocalizationUtils.GetStringByKey("groups.chat.preview_invite"),
             GroupMemberStatus.PendingJoin => LocalizationUtils.GetStringByKey("groups.chat.preview_pending"),
             GroupMemberStatus.Rejected => LocalizationUtils.GetStringByKey("groups.chat.preview_rejected"),
             _ => LocalizationUtils.GetStringByKey("groups.chat.empty")

@@ -1,3 +1,5 @@
+using ShortP2P.Auth;
+using ShortP2P.Client.Services;
 using TorgLink.Groups;
 using TorgLink.Localization;
 
@@ -8,7 +10,8 @@ public sealed class GroupsHubForm : Form
 {
     private readonly IGroupService _groups;
     private readonly IGroupAttachmentCompressOffer _compressOffer;
-    private readonly ShortP2P.Auth.AuthService _auth;
+    private readonly AuthService _auth;
+    private readonly ChatRepository _chats;
     private readonly ListBox _list = new() { Dock = DockStyle.Fill, IntegralHeight = false };
     private readonly Button _create = new() { AutoSize = true };
     private readonly Button _join = new() { AutoSize = true };
@@ -19,11 +22,13 @@ public sealed class GroupsHubForm : Form
     public GroupsHubForm(
         IGroupService groups,
         IGroupAttachmentCompressOffer compressOffer,
-        ShortP2P.Auth.AuthService auth)
+        AuthService auth,
+        ChatRepository chats)
     {
         _groups = groups;
         _compressOffer = compressOffer;
         _auth = auth;
+        _chats = chats;
         Width = 480;
         Height = 420;
         StartPosition = FormStartPosition.CenterParent;
@@ -46,7 +51,7 @@ public sealed class GroupsHubForm : Form
             Reload();
             if (f.Created.CanOpenGroupChat)
             {
-                using var chat = new GroupChatForm(_groups, _compressOffer, _auth, f.Created.GroupId);
+                using var chat = new GroupChatForm(_groups, _compressOffer, _auth, _chats, f.Created.GroupId);
                 chat.ShowDialog(this);
             }
         };
@@ -58,7 +63,7 @@ public sealed class GroupsHubForm : Form
             Reload();
             if (f.Joined is { CanOpenGroupChat: true } joined)
             {
-                using var chat = new GroupChatForm(_groups, _compressOffer, _auth, joined.GroupId);
+                using var chat = new GroupChatForm(_groups, _compressOffer, _auth, _chats, joined.GroupId);
                 chat.ShowDialog(this);
             }
         };
@@ -119,7 +124,7 @@ public sealed class GroupsHubForm : Form
         }
         else
         {
-            using var chat = new GroupChatForm(_groups, _compressOffer, _auth, g.GroupId);
+            using var chat = new GroupChatForm(_groups, _compressOffer, _auth, _chats, g.GroupId);
             chat.ShowDialog(this);
         }
         Reload();

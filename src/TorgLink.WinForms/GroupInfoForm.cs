@@ -1,3 +1,5 @@
+using ShortP2P.Auth;
+using ShortP2P.Client.Services;
 using TorgLink.Groups;
 using TorgLink.Localization;
 
@@ -7,7 +9,8 @@ namespace TorgLink.WinForms;
 public sealed class GroupInfoForm : Form
 {
     private readonly IGroupService _groups;
-    private readonly ShortP2P.Auth.AuthService _auth;
+    private readonly AuthService _auth;
+    private readonly ChatRepository _chats;
     private readonly Guid _groupId;
     private readonly ListView _list = new()
     {
@@ -19,6 +22,7 @@ public sealed class GroupInfoForm : Form
     private readonly Button _dm = new() { AutoSize = true };
     private readonly Button _ban = new() { AutoSize = true };
     private readonly Button _policy = new() { AutoSize = true };
+    private readonly Button _invite = new() { AutoSize = true };
     private readonly Label _attachmentPolicy = new()
     {
         AutoSize = false,
@@ -29,10 +33,11 @@ public sealed class GroupInfoForm : Form
     private List<GroupMemberView> _members = new();
     private GroupSummary? _summary;
 
-    public GroupInfoForm(IGroupService groups, ShortP2P.Auth.AuthService auth, Guid groupId)
+    public GroupInfoForm(IGroupService groups, AuthService auth, ChatRepository chats, Guid groupId)
     {
         _groups = groups;
         _auth = auth;
+        _chats = chats;
         _groupId = groupId;
         Width = 640;
         Height = 420;
@@ -47,6 +52,7 @@ public sealed class GroupInfoForm : Form
         top.Controls.Add(_dm);
         top.Controls.Add(_ban);
         top.Controls.Add(_policy);
+        top.Controls.Add(_invite);
         var policyPanel = new Panel { Dock = DockStyle.Top, Height = 96, Padding = new Padding(0) };
         policyPanel.Controls.Add(_attachmentPolicy);
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 28, Padding = new Padding(8, 4, 8, 4) };
@@ -64,6 +70,7 @@ public sealed class GroupInfoForm : Form
             if (f.ShowDialog(this) == DialogResult.OK)
                 Reload();
         };
+        _invite.Click += (_, _) => OnInvite();
     }
 
     protected override void OnShown(EventArgs e)
@@ -72,6 +79,7 @@ public sealed class GroupInfoForm : Form
         _dm.Text = LocalizationUtils.GetStringByKey("groups.members.open_dm");
         _ban.Text = LocalizationUtils.GetStringByKey("groups.ban.action");
         _policy.Text = LocalizationUtils.GetStringByKey("groups.policy.open");
+        _invite.Text = LocalizationUtils.GetStringByKey("groups.invite.members");
         if (_auth.CurrentUser != null)
             _groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
         Reload();
@@ -85,6 +93,8 @@ public sealed class GroupInfoForm : Form
             ? LocalizationUtils.GetStringByKey("groups.banned.can_dm_staff")
             : LocalizationUtils.GetStringByKey("groups.delivery.aggregate_only");
         _policy.Visible = _summary?.MyRole == GroupMemberRole.Owner && _summary.MyStatus == GroupMemberStatus.Active;
+        _invite.Visible = _summary?.MyStatus == GroupMemberStatus.Active &&
+                          _summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin;
 
         var policy = _groups.GetAttachmentPolicyAsync(_groupId).GetAwaiter().GetResult();
         _attachmentPolicy.Text = GroupAttachmentPolicyInfoFormatter.FormatSummary(
@@ -109,6 +119,15 @@ public sealed class GroupInfoForm : Form
             var item = new ListViewItem(new[] { title, role, status, m.NetworkId }) { Tag = m };
             _list.Items.Add(item);
         }
+    }
+
+    private void OnInvite()
+    {
+        if (_summary == null)
+            return;
+        using var f = new InviteMembersForm(_groups, _auth, _chats, _groupId);
+        f.ShowDialog(this);
+        Reload();
     }
 
     private GroupMemberView? Selected()

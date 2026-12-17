@@ -171,6 +171,12 @@ public sealed partial class MainForm : AppForm
         _chats.IncomingChatInvite += OnIncomingChatInvite;
         _chats.ChatMessageAppended -= OnChatMessageAppended;
         _chats.ChatMessageAppended += OnChatMessageAppended;
+        var ingress = _services.GetRequiredService<GroupInviteIngress>();
+        ingress.Incoming -= OnIncomingGroupInvite;
+        ingress.Incoming += OnIncomingGroupInvite;
+        var groups = _services.GetRequiredService<IGroupService>();
+        groups.GroupsChanged -= OnGroupsChanged;
+        groups.GroupsChanged += OnGroupsChanged;
         _refreshTimer.Start();
         ScheduleReload();
     }
@@ -183,6 +189,8 @@ public sealed partial class MainForm : AppForm
         _chats.ChatCreated -= OnChatCreated;
         _chats.IncomingChatInvite -= OnIncomingChatInvite;
         _chats.ChatMessageAppended -= OnChatMessageAppended;
+        _services.GetRequiredService<GroupInviteIngress>().Incoming -= OnIncomingGroupInvite;
+        _services.GetRequiredService<IGroupService>().GroupsChanged -= OnGroupsChanged;
         foreach (var f in _openChats.Values.ToList())
         {
             try
@@ -209,6 +217,28 @@ public sealed partial class MainForm : AppForm
         _pendingOpenChatId = e.ChatId;
         ScheduleReload();
         ScheduleOpenChat(e.ChatId);
+    }
+
+    private void OnGroupsChanged() => ScheduleReload();
+
+    private void OnIncomingGroupInvite(object? sender, GroupInviteReceivedEventArgs e)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var groups = _services.GetRequiredService<IGroupService>();
+                await groups.RecordIncomingGroupInviteAsync(
+                    e.Invite.GroupId,
+                    e.InviterNetworkIdShort,
+                    e.InviterNickname).ConfigureAwait(false);
+                ScheduleReload();
+            }
+            catch
+            {
+                // invite persistence must not crash UI
+            }
+        });
     }
 
     private void OnChatMessageAppended(object? sender, ChatMessageAppendedEventArgs e)
@@ -447,6 +477,23 @@ public sealed partial class MainForm : AppForm
             groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
 
         var summary = groups.GetGroupAsync(groupId).GetAwaiter().GetResult();
+        if (summary?.MyStatus == GroupMemberStatus.IncomingInvite)
+        {
+            var inviter = string.IsNullOrWhiteSpace(summary.OwnerNetworkId) ? "?" : summary.OwnerNetworkId;
+            var result = MessageBox.Show(
+                this,
+                LocalizationUtils.GetStringByKeyWithFormat("groups.invite.prompt", inviter),
+                LocalizationUtils.GetStringByKey("groups.invite.title"),
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (result == DialogResult.Yes)
+                groups.AcceptGroupInviteAsync(groupId).GetAwaiter().GetResult();
+            else
+                groups.DeclineGroupInviteAsync(groupId).GetAwaiter().GetResult();
+            ScheduleReload();
+            return true;
+        }
+
         if (summary == null || !summary.CanOpenGroupChat)
         {
             MessageBox.Show(
@@ -461,7 +508,7 @@ public sealed partial class MainForm : AppForm
         }
 
         var compress = _services.GetRequiredService<IGroupAttachmentCompressOffer>();
-        using var form = new GroupChatForm(groups, compress, _auth, groupId);
+        using var form = new GroupChatForm(groups, compress, _auth, _chats, groupId);
         form.ShowDialog(this);
         ScheduleReload();
         return true;

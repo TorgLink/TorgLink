@@ -50,16 +50,20 @@ public static class GroupChatListUi
     public static string MembershipBadge(GroupMemberStatus status) => status switch
     {
         GroupMemberStatus.PendingJoin => PendingBadge,
+        GroupMemberStatus.IncomingInvite => PendingBadge,
         GroupMemberStatus.Rejected => RejectedBadge,
         _ => ""
     };
 
     /// <summary>
     /// Owner and approved members (Active) open the group chat like a normal conversation.
-    /// PendingJoin / Rejected stay listed with a badge but must not open the chat window.
+    /// IncomingInvite / PendingJoin / Rejected stay listed with a badge but must not open the chat window.
     /// </summary>
     public static bool CanOpenGroupChat(GroupMemberStatus status) =>
         status == GroupMemberStatus.Active;
+
+    public static bool NeedsInviteDecision(GroupMemberStatus status) =>
+        status == GroupMemberStatus.IncomingInvite;
 
     public static string DisplayName(string name, GroupMemberStatus status)
     {

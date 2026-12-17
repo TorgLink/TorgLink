@@ -130,7 +130,17 @@ internal static class Program
         services.AddTransient<AddChatForm>();
         services.AddTransient<MessengerServersForm>();
         services.AddSingleton<ShortP2P.Client.Services.GroupRepository>();
-        services.AddSingleton<TorgLink.Groups.IGroupService, TorgLink.Groups.SqliteGroupService>();
+        services.AddSingleton<TorgLink.Groups.GroupInviteIngress>();
+        services.AddSingleton<TorgLink.Groups.IGroupInviteWireSender>(sp => new TorgLink.Groups.GroupInviteWireSender(
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<IUdpTransportFactory>()));
+        services.AddSingleton<TorgLink.Groups.IGroupService>(sp => new TorgLink.Groups.SqliteGroupService(
+            sp.GetRequiredService<ShortP2P.Client.Services.GroupRepository>(),
+            sp.GetRequiredService<IMessengerServerRepository>(),
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<TorgLink.Groups.IGroupInviteWireSender>()));
         services.AddSingleton<TorgLink.Groups.IGroupAttachmentCompressOffer, TorgLink.Groups.StubGroupAttachmentCompressOffer>();
         services.AddSingleton<TorgLink.Groups.GroupCrOutboxWorker>();
         services.AddSingleton<TorgLink.Groups.GroupLocalMessageSendWorker>();

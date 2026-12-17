@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Windows.Forms;
+using ShortP2P.Auth;
+using ShortP2P.Client.Services;
 using TorgLink.Groups;
 using TorgLink.Localization;
 
@@ -13,27 +15,32 @@ public sealed partial class GroupChatForm : Form
 {
     private readonly IGroupService _groups;
     private readonly IGroupAttachmentCompressOffer _compressOffer;
-    private readonly ShortP2P.Auth.AuthService _auth;
+    private readonly AuthService _auth;
+    private readonly ChatRepository _chats;
     private readonly Guid _groupId;
     private readonly ListBox _list = new() { Dock = DockStyle.Fill, IntegralHeight = false };
     private readonly TextBox _composer = new() { Dock = DockStyle.Fill };
     private readonly Button _send = new() { AutoSize = true };
     private readonly Button _info = new() { AutoSize = true };
+    private readonly Button _invite = new() { AutoSize = true, Visible = false, Text = "+" };
     private readonly Button _voice = new() { AutoSize = true };
     private readonly Button _image = new() { AutoSize = true };
     private readonly Button _video = new() { AutoSize = true };
     private readonly Label _syncStatus = new() { AutoSize = true };
+    private readonly ToolTip _toolTips = new();
     private readonly List<GroupLocalMessage> _messages = new();
 
     public GroupChatForm(
         IGroupService groups,
         IGroupAttachmentCompressOffer compressOffer,
-        ShortP2P.Auth.AuthService auth,
+        AuthService auth,
+        ChatRepository chats,
         Guid groupId)
     {
         _groups = groups;
         _compressOffer = compressOffer;
         _auth = auth;
+        _chats = chats;
         _groupId = groupId;
         Width = 560;
         Height = 520;
@@ -52,6 +59,7 @@ public sealed partial class GroupChatForm : Form
         media.Controls.Add(_image);
         media.Controls.Add(_video);
         media.Controls.Add(_info);
+        media.Controls.Add(_invite);
 
         var bottom = new TableLayoutPanel
         {
@@ -77,8 +85,13 @@ public sealed partial class GroupChatForm : Form
         _list.DoubleClick += (_, _) => OpenSelectedAttachment();
         _info.Click += (_, _) =>
         {
-            using var info = new GroupInfoForm(_groups, _auth, _groupId);
+            using var info = new GroupInfoForm(_groups, _auth, _chats, _groupId);
             info.ShowDialog(this);
+        };
+        _invite.Click += (_, _) =>
+        {
+            using var invite = new InviteMembersForm(_groups, _auth, _chats, _groupId);
+            invite.ShowDialog(this);
         };
         Load += (_, _) => OnLoadForm();
     }
@@ -115,6 +128,11 @@ public sealed partial class GroupChatForm : Form
             ? "\u2699"
             : "\u2139";
         _info.Font = new Font("Segoe UI Symbol", 12f);
+        _invite.Text = "+";
+        _invite.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
+        _invite.Visible = summary.MyStatus == GroupMemberStatus.Active &&
+                          summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin;
+        _toolTips.SetToolTip(_invite, LocalizationUtils.GetStringByKey("groups.invite.members"));
         _groups.LocalMessagesChanged -= OnLocalMessagesChanged;
         _groups.LocalMessagesChanged += OnLocalMessagesChanged;
         _groups.SyncStatusChanged -= OnSyncStatusChanged;
