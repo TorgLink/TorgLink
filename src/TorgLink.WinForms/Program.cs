@@ -134,7 +134,8 @@ internal static class Program
         services.AddSingleton<TorgLink.Groups.IGroupInviteWireSender>(sp => new TorgLink.Groups.GroupInviteWireSender(
             sp.GetRequiredService<AuthService>(),
             sp.GetRequiredService<ChatRepository>(),
-            sp.GetRequiredService<IUdpTransportFactory>()));
+            sp.GetRequiredService<IUdpTransportFactory>(),
+            sp.GetRequiredService<MessengerServerSyncService>()));
         services.AddSingleton<TorgLink.Groups.IGroupService>(sp => new TorgLink.Groups.SqliteGroupService(
             sp.GetRequiredService<ShortP2P.Client.Services.GroupRepository>(),
             sp.GetRequiredService<IMessengerServerRepository>(),

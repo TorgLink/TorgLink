@@ -105,24 +105,38 @@ public sealed class InviteMembersPage : ContentPage
             if (selected.Count == 0)
                 return;
 
-            await _groups.InviteMembersAsync(new InviteMembersRequest
+            _sendButton.IsEnabled = false;
+            try
             {
-                GroupId = _groupId,
-                TargetNetworkIds = selected
-            }).ConfigureAwait(true);
+                await _groups.InviteMembersAsync(new InviteMembersRequest
+                {
+                    GroupId = _groupId,
+                    TargetNetworkIds = selected
+                }).ConfigureAwait(false);
+            }
+            finally
+            {
+                await MainThread.InvokeOnMainThreadAsync(() => _sendButton.IsEnabled = true)
+                    .ConfigureAwait(false);
+            }
 
-            await DisplayAlertAsync(
-                LocalizationUtils.GetStringByKey("groups.invite.members_title"),
-                LocalizationUtils.GetStringByKey("groups.invite.sent"),
-                LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
-            await Navigation.PopAsync().ConfigureAwait(true);
+            await MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+                await DisplayAlertAsync(
+                    LocalizationUtils.GetStringByKey("groups.invite.members_title"),
+                    LocalizationUtils.GetStringByKey("groups.invite.sent"),
+                    LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+                await Navigation.PopAsync().ConfigureAwait(true);
+            }).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            await DisplayAlertAsync(
-                LocalizationUtils.GetStringByKey("groups.invite.members_title"),
-                ex.Message,
-                LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            // ContentDialog must be created on the UI thread (RPC_E_WRONG_THREAD → 0xC000027B).
+            await MainThread.InvokeOnMainThreadAsync(() =>
+                DisplayAlertAsync(
+                    LocalizationUtils.GetStringByKey("groups.invite.members_title"),
+                    ex.Message,
+                    LocalizationUtils.GetStringByKey("ok"))).ConfigureAwait(false);
         }
     }
 

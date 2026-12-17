@@ -238,6 +238,7 @@ public static class MauiProgram
             sp.GetRequiredService<AuthService>(),
             sp.GetRequiredService<ChatRepository>(),
             sp.GetRequiredService<IUdpTransportFactory>(),
+            sp.GetRequiredService<MessengerServerSyncService>(),
             dest => sp.GetService<IAdditionalTransportProvider>()?.ResolveOutbound(dest)));
         builder.Services.AddSingleton<IGroupService>(sp => new SqliteGroupService(
             sp.GetRequiredService<GroupRepository>(),

@@ -179,7 +179,13 @@ public partial class ChatsPage : ContentPage
     private void OnP2pIncomingGroupInvite(object? sender, GroupInviteReceivedEventArgs e) =>
         MauiProgram.Services.GetRequiredService<GroupInviteIngress>().Raise(e);
 
-    private async void OnIncomingGroupInvite(object? sender, GroupInviteReceivedEventArgs e)
+    private void OnIncomingGroupInvite(object? sender, GroupInviteReceivedEventArgs e)
+    {
+        // P2P / messenger-server callbacks arrive off the UI thread.
+        MainThread.BeginInvokeOnMainThread(() => _ = RecordIncomingGroupInviteAsync(e));
+    }
+
+    private async Task RecordIncomingGroupInviteAsync(GroupInviteReceivedEventArgs e)
     {
         try
         {
@@ -187,8 +193,8 @@ public partial class ChatsPage : ContentPage
                     e.Invite.GroupId,
                     e.InviterNetworkIdShort,
                     e.InviterNickname)
-                .ConfigureAwait(false);
-            await RefreshAsync().ConfigureAwait(false);
+                .ConfigureAwait(true);
+            await RefreshAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
