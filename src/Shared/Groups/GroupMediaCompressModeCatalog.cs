@@ -10,8 +10,8 @@ namespace TorgLink.Groups;
 /// </summary>
 public static class GroupMediaCompressModeCatalog
 {
-    /// <summary>AAC-ish audio for size estimates and Windows transcode profiles.</summary>
-    public const int DefaultAudioBitrateBps = 48_000;
+    /// <summary>AAC-ish audio for size estimates and Windows transcode profiles (24 kbit/s).</summary>
+    public const int DefaultAudioBitrateBps = 24_000;
 
     /// <summary>~8% container / mux overhead on top of elementary streams.</summary>
     private const double ContainerOverheadFactor = 1.08;
