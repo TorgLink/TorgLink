@@ -61,13 +61,23 @@ public static class GroupMediaCompressModeCatalog
         };
     }
 
+    /// <summary>Formats bits/s using SI kilobit/megabit (÷1000 / ÷1_000_000), not kibibit.</summary>
     public static string FormatBitrateMbps(int bitrateBps)
     {
-        var mbps = bitrateBps / 1_000_000.0;
-        if (mbps >= 0.1)
-            return mbps.ToString("0.#", CultureInfo.InvariantCulture) + " Mbps";
-        var kbps = bitrateBps / 1000.0;
-        return kbps.ToString("0.#", CultureInfo.InvariantCulture) + " kbps";
+        const int bitsPerKilobit = 1_000;
+        const int bitsPerMegabit = 1_000_000;
+        var mbit = bitrateBps / (double)bitsPerMegabit;
+        if (mbit >= 0.1)
+            return mbit.ToString("0.#", CultureInfo.InvariantCulture) + " Mbit/s";
+        var kbit = bitrateBps / (double)bitsPerKilobit;
+        return kbit.ToString("0.#", CultureInfo.InvariantCulture) + " kbit/s";
+    }
+
+    private static string FormatVoiceQualityLabel(int bitrateBps)
+    {
+        const int bitsPerKilobit = 1_000;
+        var kbit = bitrateBps / (double)bitsPerKilobit;
+        return kbit.ToString("0.#", CultureInfo.InvariantCulture) + " kbit/s";
     }
 
     public static int EstimateVideoBytes(double durationSeconds, int videoBitrateBps, int audioBitrateBps)
@@ -106,11 +116,10 @@ public static class GroupMediaCompressModeCatalog
             if (estimated > maxBytes)
                 continue;
 
-            var kbps = bitrate / 1000;
             list.Add(new GroupMediaCompressMode
             {
-                Id = "a-" + kbps,
-                QualityLabel = kbps.ToString(CultureInfo.InvariantCulture) + " kbps",
+                Id = "a-" + bitrate,
+                QualityLabel = FormatVoiceQualityLabel(bitrate),
                 Width = 0,
                 Height = 0,
                 VideoBitrateBps = 0,
@@ -133,7 +142,7 @@ public static class GroupMediaCompressModeCatalog
                 list.Add(new GroupMediaCompressMode
                 {
                     Id = "a-below-" + bitrate,
-                    QualityLabel = (bitrate / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " kbps",
+                    QualityLabel = FormatVoiceQualityLabel(bitrate),
                     Width = 0,
                     Height = 0,
                     VideoBitrateBps = 0,
