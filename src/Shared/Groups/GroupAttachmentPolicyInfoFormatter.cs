@@ -16,9 +16,12 @@ public static class GroupAttachmentPolicyInfoFormatter
         Func<string, string> getString,
         Func<string, object[], string> getStringFormat)
     {
-        ArgumentNullException.ThrowIfNull(policy);
-        ArgumentNullException.ThrowIfNull(getString);
-        ArgumentNullException.ThrowIfNull(getStringFormat);
+        if (policy == null)
+            throw new ArgumentNullException(nameof(policy));
+        if (getString == null)
+            throw new ArgumentNullException(nameof(getString));
+        if (getStringFormat == null)
+            throw new ArgumentNullException(nameof(getStringFormat));
 
         var sb = new StringBuilder();
         sb.AppendLine(getString("groups.info.attachments"));
@@ -68,7 +71,8 @@ public static class GroupAttachmentPolicyInfoFormatter
     /// <summary>Ordered rows for richer UI bindings.</summary>
     public static IReadOnlyList<GroupAttachmentPolicyInfoRow> GetRows(GroupAttachmentPolicy policy)
     {
-        ArgumentNullException.ThrowIfNull(policy);
+        if (policy == null)
+            throw new ArgumentNullException(nameof(policy));
         return
         [
             new GroupAttachmentPolicyInfoRow("groups.policy.photo", policy.AllowPhoto, policy.MaxPhotoBytes),

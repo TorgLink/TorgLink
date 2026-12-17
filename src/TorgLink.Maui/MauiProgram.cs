@@ -232,8 +232,10 @@ public static class MauiProgram
         builder.Services.AddTransient<LanScanPage>();
         builder.Services.AddTransient<BlacklistPage>();
         builder.Services.AddTransient<LogsPage>();
-        builder.Services.AddSingleton<IGroupService, StubGroupService>();
+        builder.Services.AddSingleton<GroupRepository>();
+        builder.Services.AddSingleton<IGroupService, SqliteGroupService>();
         builder.Services.AddSingleton<IGroupAttachmentCompressOffer, StubGroupAttachmentCompressOffer>();
+        builder.Services.AddSingleton<GroupCrOutboxWorker>();
         builder.Services.AddTransient<GroupsHubPage>();
         builder.Services.AddTransient<CreateGroupPage>();
         builder.Services.AddTransient<JoinGroupPage>();

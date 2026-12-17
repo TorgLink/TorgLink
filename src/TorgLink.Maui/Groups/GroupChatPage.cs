@@ -6,33 +6,48 @@ using TorgLink.Localization;
 namespace TorgLink.Maui;
 
 /// <summary>
-/// Active-member group chat stub: owner/approved members can read and write locally.
+/// Active-member group chat stub: owner/approved members can read and write locally
+/// (text + voice/image/video gated by attachment policy). Network fan-out comes later.
 /// Pending/Rejected must never navigate here (gated in the chat list).
 /// </summary>
-public sealed class GroupChatPage : ContentPage
+public sealed partial class GroupChatPage : ContentPage
 {
     private readonly IGroupService _groups;
+    private readonly IGroupAttachmentCompressOffer _compressOffer;
     private readonly AuthService _auth;
     private readonly Guid _groupId;
-    private readonly ObservableCollection<string> _messages = [];
+    private readonly ObservableCollection<GroupLocalMessageListItem> _rows = [];
     private readonly CollectionView _list = new();
     private readonly Entry _composer = new();
     private readonly Button _send = new();
     private readonly Button _info = new();
+    private readonly Button _voice = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
+    private readonly Button _camera = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
+    private readonly Button _photo = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
+    private readonly Button _clip = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
     private readonly Label _stubNote = new() { FontSize = 12 };
+    private readonly Label _voiceRecordingLabel = new() { FontSize = 13, FontAttributes = FontAttributes.Bold };
+    private readonly HorizontalStackLayout _voiceRecordingBar = new() { Spacing = 8, IsVisible = false };
 
-    public GroupChatPage(IGroupService groups, AuthService auth, Guid groupId)
+    public GroupChatPage(
+        IGroupService groups,
+        IGroupAttachmentCompressOffer compressOffer,
+        AuthService auth,
+        Guid groupId)
     {
         _groups = groups;
+        _compressOffer = compressOffer;
         _auth = auth;
         _groupId = groupId;
 
-        _list.ItemsSource = _messages;
+        _list.ItemsSource = _rows;
+        _list.SelectionMode = SelectionMode.Single;
+        _list.SelectionChanged += OnMessageSelectionChanged;
         _list.ItemTemplate = new DataTemplate(() =>
         {
             var label = new Label { FontSize = 15, LineBreakMode = LineBreakMode.WordWrap };
             label.SetDynamicResource(Label.TextColorProperty, "MidnightBlue");
-            label.SetBinding(Label.TextProperty, ".");
+            label.SetBinding(Label.TextProperty, nameof(GroupLocalMessageListItem.DisplayText));
             return new Border
             {
                 Padding = new Thickness(12, 8),
@@ -49,17 +64,56 @@ public sealed class GroupChatPage : ContentPage
         };
 
         _send.Clicked += OnSendClicked;
+        _voice.Clicked += OnVoiceClicked;
+        _camera.Clicked += OnAttachCameraClicked;
+        _photo.Clicked += OnAttachImageClicked;
+        _clip.Clicked += OnAttachVideoOrDocClicked;
         _info.Clicked += async (_, _) =>
             await Navigation.PushAsync(new GroupInfoPage(_groups, _auth, _groupId)).ConfigureAwait(true);
         _stubNote.SetDynamicResource(Label.TextColorProperty, "MutedText");
-
-        var composerRow = new Grid
+        _voice.ImageSource = "icon_mic.png";
+        _camera.ImageSource = "icon_camera.png";
+        _photo.ImageSource = "icon_photo.png";
+        _clip.ImageSource = "icon_clip.png";
+        _voice.BackgroundColor = Colors.Transparent;
+        _camera.BackgroundColor = Colors.Transparent;
+        _photo.BackgroundColor = Colors.Transparent;
+        _clip.BackgroundColor = Colors.Transparent;
+        _voiceRecordingLabel.SetDynamicResource(Label.TextColorProperty, "Danger");
+        _voiceRecordingBar.Children.Add(new BoxView
         {
-            ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)],
-            ColumnSpacing = 8,
-            Children = { _composer, _send }
+            WidthRequest = 10,
+            HeightRequest = 10,
+            CornerRadius = 5,
+            Color = Colors.Red,
+            VerticalOptions = LayoutOptions.Center
+        });
+        _voiceRecordingBar.Children.Add(_voiceRecordingLabel);
+
+        var mediaRow = new Grid
+        {
+            ColumnDefinitions =
+            [
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            ],
+            ColumnSpacing = 4,
+            Children = { _voice, _camera, _photo, _clip, _send }
         };
-        Grid.SetColumn(_send, 1);
+        Grid.SetColumn(_camera, 1);
+        Grid.SetColumn(_photo, 2);
+        Grid.SetColumn(_clip, 3);
+        Grid.SetColumn(_send, 5);
+
+        var composerBlock = new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children = { _voiceRecordingBar, _composer, mediaRow }
+        };
 
         Content = new Grid
         {
@@ -71,11 +125,11 @@ public sealed class GroupChatPage : ContentPage
                 new RowDefinition(GridLength.Star),
                 new RowDefinition(GridLength.Auto)
             ],
-            Children = { _info, _stubNote, _list, composerRow }
+            Children = { _info, _stubNote, _list, composerBlock }
         };
         Grid.SetRow(_stubNote, 1);
         Grid.SetRow(_list, 2);
-        Grid.SetRow(composerRow, 3);
+        Grid.SetRow(composerBlock, 3);
     }
 
     protected override async void OnAppearing()
@@ -89,8 +143,8 @@ public sealed class GroupChatPage : ContentPage
         if (_list.EmptyView is Label empty)
             empty.Text = LocalizationUtils.GetStringByKey("groups.chat.empty");
 
-        if (_groups is StubGroupService stub && _auth.CurrentUser is { } u)
-            stub.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
+        if (_auth.CurrentUser is { } u)
+            _groups.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
 
         var summary = await _groups.GetGroupAsync(_groupId).ConfigureAwait(true);
         if (summary == null || !summary.CanOpenGroupChat)
@@ -106,15 +160,50 @@ public sealed class GroupChatPage : ContentPage
         }
 
         Title = summary.Name;
+        await ReloadMessagesAsync().ConfigureAwait(true);
     }
 
-    private void OnSendClicked(object? sender, EventArgs e)
+    private async Task ReloadMessagesAsync()
+    {
+        var rows = await _groups.ListLocalMessagesAsync(_groupId).ConfigureAwait(true);
+        _rows.Clear();
+        foreach (var m in rows)
+            _rows.Add(new GroupLocalMessageListItem(m));
+    }
+
+    private async Task AppendAndReloadAsync(GroupLocalMessage msg)
+    {
+        await _groups.AppendLocalMessageAsync(_groupId, msg).ConfigureAwait(true);
+        await ReloadMessagesAsync().ConfigureAwait(true);
+    }
+
+    private async void OnSendClicked(object? sender, EventArgs e)
     {
         var text = (_composer.Text ?? "").Trim();
         if (text.Length == 0)
             return;
         var nick = _auth.CurrentUser?.Nickname ?? "Me";
-        _messages.Add($"{nick}: {text}");
+        await AppendAndReloadAsync(new GroupLocalMessage
+        {
+            Kind = GroupLocalMessageKind.Text,
+            SenderDisplayName = nick,
+            Text = text
+        }).ConfigureAwait(true);
         _composer.Text = "";
+    }
+
+    private async void OnMessageSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_list.SelectedItem is not GroupLocalMessageListItem item)
+            return;
+        _list.SelectedItem = null;
+        await OpenLocalAttachmentAsync(item.Message).ConfigureAwait(true);
+    }
+
+    private sealed class GroupLocalMessageListItem
+    {
+        public GroupLocalMessageListItem(GroupLocalMessage message) => Message = message;
+        public GroupLocalMessage Message { get; }
+        public string DisplayText => Message.FormatListLine();
     }
 }

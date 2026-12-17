@@ -38,30 +38,30 @@ public sealed class JoinGroupPage : ContentPage
         _idEntry.Placeholder = LocalizationUtils.GetStringByKey("groups.join.id_ph");
         _hint.Text = LocalizationUtils.GetStringByKey("groups.join.hint");
         _joinButton.Text = LocalizationUtils.GetStringByKey("groups.join.action");
-        if (_groups is StubGroupService stub && _auth.CurrentUser is { } u)
-            stub.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
+        if (_auth.CurrentUser is { } u)
+            _groups.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
     }
 
     private async void OnJoinClicked(object? sender, EventArgs e)
     {
         try
         {
-            if (_groups is StubGroupService stub && _auth.CurrentUser is { } u)
-                stub.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
+            if (_auth.CurrentUser is { } u)
+                _groups.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
 
             var raw = (_idEntry.Text ?? "").Trim();
             GroupSummary summary;
-            if (_groups is StubGroupService demoStub &&
+            if (_groups is SqliteGroupService demoSqlite &&
                 string.Equals(raw, "reject", StringComparison.OrdinalIgnoreCase))
             {
-                summary = await demoStub.RequestRejectedJoinDemoAsync().ConfigureAwait(true);
+                summary = await demoSqlite.RequestRejectedJoinDemoAsync().ConfigureAwait(true);
             }
-            else if (_groups is StubGroupService memberStub &&
+            else if (_groups is SqliteGroupService memberSqlite &&
                      (string.Equals(raw, "member", StringComparison.OrdinalIgnoreCase) ||
                       string.Equals(raw, "active", StringComparison.OrdinalIgnoreCase)))
             {
                 // Approved member: same chat open/read/write as owner (no badge).
-                summary = await memberStub.RequestApprovedMemberDemoAsync().ConfigureAwait(true);
+                summary = await memberSqlite.RequestApprovedMemberDemoAsync().ConfigureAwait(true);
             }
             else
             {
@@ -74,7 +74,8 @@ public sealed class JoinGroupPage : ContentPage
             await Navigation.PopAsync().ConfigureAwait(true);
             if (summary.CanOpenGroupChat)
             {
-                await Navigation.PushAsync(new GroupChatPage(_groups, _auth, summary.GroupId))
+                var compress = MauiProgram.Services.GetRequiredService<IGroupAttachmentCompressOffer>();
+                await Navigation.PushAsync(new GroupChatPage(_groups, compress, _auth, summary.GroupId))
                     .ConfigureAwait(true);
                 return;
             }

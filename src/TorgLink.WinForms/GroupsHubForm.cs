@@ -7,6 +7,7 @@ namespace TorgLink.WinForms;
 public sealed class GroupsHubForm : Form
 {
     private readonly IGroupService _groups;
+    private readonly IGroupAttachmentCompressOffer _compressOffer;
     private readonly ShortP2P.Auth.AuthService _auth;
     private readonly ListBox _list = new() { Dock = DockStyle.Fill, IntegralHeight = false };
     private readonly Button _create = new() { AutoSize = true };
@@ -15,9 +16,13 @@ public sealed class GroupsHubForm : Form
     private readonly Label _deliveryNote = new() { AutoSize = true };
     private List<GroupSummary> _items = new();
 
-    public GroupsHubForm(IGroupService groups, ShortP2P.Auth.AuthService auth)
+    public GroupsHubForm(
+        IGroupService groups,
+        IGroupAttachmentCompressOffer compressOffer,
+        ShortP2P.Auth.AuthService auth)
     {
         _groups = groups;
+        _compressOffer = compressOffer;
         _auth = auth;
         Width = 480;
         Height = 420;
@@ -41,7 +46,7 @@ public sealed class GroupsHubForm : Form
             Reload();
             if (f.Created.CanOpenGroupChat)
             {
-                using var chat = new GroupChatForm(_groups, _auth, f.Created.GroupId);
+                using var chat = new GroupChatForm(_groups, _compressOffer, _auth, f.Created.GroupId);
                 chat.ShowDialog(this);
             }
         };
@@ -53,7 +58,7 @@ public sealed class GroupsHubForm : Form
             Reload();
             if (f.Joined is { CanOpenGroupChat: true } joined)
             {
-                using var chat = new GroupChatForm(_groups, _auth, joined.GroupId);
+                using var chat = new GroupChatForm(_groups, _compressOffer, _auth, joined.GroupId);
                 chat.ShowDialog(this);
             }
         };
@@ -65,8 +70,8 @@ public sealed class GroupsHubForm : Form
     {
         base.OnShown(e);
         ApplyLoc();
-        if (_groups is StubGroupService stub && _auth.CurrentUser != null)
-            stub.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
+        if (_auth.CurrentUser != null)
+            _groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
         Reload();
     }
 
@@ -114,7 +119,7 @@ public sealed class GroupsHubForm : Form
         }
         else
         {
-            using var chat = new GroupChatForm(_groups, _auth, g.GroupId);
+            using var chat = new GroupChatForm(_groups, _compressOffer, _auth, g.GroupId);
             chat.ShowDialog(this);
         }
         Reload();

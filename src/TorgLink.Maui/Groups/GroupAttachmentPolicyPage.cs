@@ -79,8 +79,8 @@ public sealed class GroupAttachmentPolicyPage : ContentPage
         Title = LocalizationUtils.GetStringByKey("groups.policy.title");
         _hint.Text = LocalizationUtils.GetStringByKey("groups.policy.hint");
         _save.Text = LocalizationUtils.GetStringByKey("groups.policy.save");
-        if (_groups is StubGroupService stub && _auth.CurrentUser is { } u)
-            stub.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
+        if (_auth.CurrentUser is { } u)
+            _groups.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
 
         var p = await _groups.GetAttachmentPolicyAsync(_groupId).ConfigureAwait(true);
         _photo.IsToggled = p.AllowPhoto;

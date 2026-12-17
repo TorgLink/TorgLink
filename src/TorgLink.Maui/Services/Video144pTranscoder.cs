@@ -26,9 +26,28 @@ internal static class Video144pTranscoder
             return (true, raw, sourceMime, sourceFileName, null);
         }
 
+        var (w, h) = mode.GetVideoResolution();
+        return await PrepareAsync(sourcePath, sourceFileName, sourceMime, w, h, mode.GetCameraVideoBitrate())
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Re-encode to an explicit resolution/bitrate (group compress mode picker).</summary>
+    public static async Task<(bool Ok, byte[]? Bytes, string Mime, string FileName, string? Error)> PrepareAsync(
+        string sourcePath,
+        string sourceFileName,
+        string sourceMime,
+        int width,
+        int height,
+        int videoBitrateBps)
+    {
 #if WINDOWS
-        return await TranscodeWindowsAsync(sourcePath, sourceFileName, mode).ConfigureAwait(false);
+        return await TranscodeWindowsAsync(sourcePath, sourceFileName, width, height, videoBitrateBps)
+            .ConfigureAwait(false);
 #else
+        _ = sourceMime;
+        _ = width;
+        _ = height;
+        _ = videoBitrateBps;
         // No portable transcoder on Android/iOS yet — send original (size still enforced by caller).
         var bytes = await File.ReadAllBytesAsync(sourcePath).ConfigureAwait(false);
         return (true, bytes, sourceMime, sourceFileName, null);
@@ -37,9 +56,16 @@ internal static class Video144pTranscoder
 
 #if WINDOWS
     private static async Task<(bool Ok, byte[]? Bytes, string Mime, string FileName, string? Error)>
-        TranscodeWindowsAsync(string sourcePath, string sourceFileName, TrafficQualityMode mode)
+        TranscodeWindowsAsync(
+            string sourcePath,
+            string sourceFileName,
+            int width,
+            int height,
+            int videoBitrateBps)
     {
-        var (w, h) = mode.GetVideoResolution();
+        var w = Math.Max(16, width);
+        var h = Math.Max(16, height);
+        var bitrate = Math.Max(32_000, videoBitrateBps);
         var destName = Path.GetFileNameWithoutExtension(sourceFileName) + $"_{w}x{h}.mp4";
         string? lastError = null;
 
@@ -51,7 +77,7 @@ internal static class Video144pTranscoder
             // 1) Mutate a stock MP4 profile in place (replacing Video with CreateH264() yields Unknown on many GPUs).
             // 2) Retry with hardware acceleration off.
             // 3) Stock QVGA profile + VideoTransformEffect OutputSize (scale in the graph).
-            foreach (var attempt in BuildAttempts(w, h, mode.GetCameraVideoBitrate()))
+            foreach (var attempt in BuildAttempts(w, h, bitrate))
             {
                 var dest = await folder.CreateFileAsync(
                     $"torglink_vid_{DateTime.UtcNow.Ticks}.mp4",

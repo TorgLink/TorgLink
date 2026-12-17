@@ -11,6 +11,11 @@ namespace TorgLink.Groups;
 /// </summary>
 public interface IGroupService
 {
+    /// <summary>
+    /// Optional UI hint for the local NetworkId/display name. SQLite-backed impl uses AuthService.
+    /// </summary>
+    void SetLocalIdentity(string networkId, string displayName);
+
     Task<IReadOnlyList<GroupSummary>> ListMyGroupsAsync(CancellationToken ct = default);
 
     Task<GroupSummary> CreateGroupAsync(CreateGroupRequest request, CancellationToken ct = default);
@@ -37,4 +42,10 @@ public interface IGroupService
 
     /// <summary>Whether current user may open 1:1 with this member (Owner/Admin; banned may escalate).</summary>
     bool CanOpenDirectChat(GroupMemberView member, GroupMemberStatus myStatus);
+
+    /// <summary>Local stub feed for Active members (process-lifetime; not GroupSession MSG).</summary>
+    Task<IReadOnlyList<GroupLocalMessage>> ListLocalMessagesAsync(Guid groupId, CancellationToken ct = default);
+
+    /// <summary>Append a local stub chat row (text or media) after policy checks in the UI.</summary>
+    Task AppendLocalMessageAsync(Guid groupId, GroupLocalMessage message, CancellationToken ct = default);
 }

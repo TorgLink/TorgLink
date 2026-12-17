@@ -15,7 +15,8 @@ internal static class MediaEconomy
 
     private const int EconomyVoiceBitrateBps = 12_000;
     private const int UltraEconomyVoiceBitrateBps = 8_000;
-    public const int MinVoiceBitrateBps = UltraEconomyVoiceBitrateBps;
+    /// <summary>Floor for Opus encode (group ladder may go to 4 kbit/s below 6).</summary>
+    public const int MinVoiceBitrateBps = 4_000;
     private const int DefaultSpeechBitrateBps = TrafficQualityModeExtensions.NormalVoiceBitrate;
 
     private static TrafficQualityMode Mode(P2pRoutingSettings settings) => settings.TrafficQuality;

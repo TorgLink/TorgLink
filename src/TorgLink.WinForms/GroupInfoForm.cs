@@ -72,8 +72,8 @@ public sealed class GroupInfoForm : Form
         _dm.Text = LocalizationUtils.GetStringByKey("groups.members.open_dm");
         _ban.Text = LocalizationUtils.GetStringByKey("groups.ban.action");
         _policy.Text = LocalizationUtils.GetStringByKey("groups.policy.open");
-        if (_groups is StubGroupService stub && _auth.CurrentUser != null)
-            stub.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
+        if (_auth.CurrentUser != null)
+            _groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
         Reload();
     }
 
