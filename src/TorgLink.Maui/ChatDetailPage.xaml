@@ -40,8 +40,8 @@
                                             IsVisible="{Binding HasAvatar}">
                                         <Image Source="{Binding AvatarImage}" Aspect="AspectFill" />
                                     </Border>
-                                    <Ellipse WidthRequest="12" HeightRequest="12" Fill="#34C759"
-                                             HorizontalOptions="End" VerticalOptions="End" Stroke="White"
+                                    <Ellipse WidthRequest="12" HeightRequest="12" Fill="{DynamicResource OnlineGreen}"
+                                             HorizontalOptions="End" VerticalOptions="End" Stroke="{DynamicResource AvatarRing}"
                                              StrokeThickness="2" IsVisible="{Binding IsPeerOnline}" />
                                 </Grid>
                                 <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
@@ -82,7 +82,7 @@
                                TextColor="{DynamicResource MidnightBlue}" LineBreakMode="TailTruncation" />
                         <HorizontalStackLayout Spacing="6">
                             <Ellipse x:Name="PeerPresenceDot" WidthRequest="8" HeightRequest="8" VerticalOptions="Center"
-                                     Fill="#CD5C5C" />
+                                     Fill="{DynamicResource Danger}" />
                             <Label x:Name="PeerStatusLabel" FontSize="11" TextColor="{DynamicResource MutedText}"
                                    VerticalOptions="Center" LineBreakMode="TailTruncation" />
                         </HorizontalStackLayout>
@@ -152,7 +152,7 @@
                                             </VerticalStackLayout>
                                             <HorizontalStackLayout Spacing="6" HorizontalOptions="End">
                                                 <Label Text="{Binding TimeLabel}" FontSize="10"
-                                                       TextColor="{DynamicResource MutedText}" />
+                                                       TextColor="{Binding TimeColor}" />
                                                 <Label Text="{Binding DeliveryGlyph}" TextColor="{Binding DeliveryGlyphColor}"
                                                        FontSize="11" IsVisible="{Binding ShowDelivery}" />
                                             </HorizontalStackLayout>

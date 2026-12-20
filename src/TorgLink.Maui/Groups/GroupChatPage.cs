@@ -64,7 +64,6 @@ public sealed partial class GroupChatPage : ContentPage
     private readonly Label _groupNameLabel = new() { FontSize = 16, FontAttributes = FontAttributes.Bold };
     private readonly Label _groupAvatarInitials = new()
     {
-        TextColor = Colors.White,
         FontAttributes = FontAttributes.Bold,
         FontSize = 13,
         HorizontalOptions = LayoutOptions.Center,
@@ -147,6 +146,7 @@ public sealed partial class GroupChatPage : ContentPage
                 .ConfigureAwait(true);
 
         _groupNameLabel.SetDynamicResource(Label.TextColorProperty, "MidnightBlue");
+        _groupAvatarInitials.SetDynamicResource(Label.TextColorProperty, "ButtonText");
         _syncStatus.SetDynamicResource(Label.TextColorProperty, "MutedText");
         _groupIdLabel.SetDynamicResource(Label.TextColorProperty, "MutedText");
         _back.SetDynamicResource(Button.TextColorProperty, "MidnightBlue");
@@ -164,14 +164,15 @@ public sealed partial class GroupChatPage : ContentPage
         _photo.BackgroundColor = Colors.Transparent;
         _clip.BackgroundColor = Colors.Transparent;
         _voiceRecordingLabel.SetDynamicResource(Label.TextColorProperty, "Danger");
-        _voiceRecordingBar.Children.Add(new BoxView
+        var recordingDot = new BoxView
         {
             WidthRequest = 10,
             HeightRequest = 10,
             CornerRadius = 5,
-            Color = Colors.Red,
             VerticalOptions = LayoutOptions.Center
-        });
+        };
+        recordingDot.SetDynamicResource(BoxView.ColorProperty, "Danger");
+        _voiceRecordingBar.Children.Add(recordingDot);
         _voiceRecordingBar.Children.Add(_voiceRecordingLabel);
     }
 

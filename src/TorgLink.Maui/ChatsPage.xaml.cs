@@ -692,7 +692,7 @@ public sealed class ChatListRowVm : INotifyPropertyChanged
         _lastPreview = preview;
         _timeLabel = "";
         _deliveryGlyph = GroupChatListUi.MembershipBadge(group.MyStatus);
-        _deliveryGlyphColor = group.IsRejected ? Colors.Red : Color.FromArgb("#B8860B");
+        _deliveryGlyphColor = group.IsRejected ? TorgLinkTheme.Danger : TorgLinkTheme.Pending;
         _showDelivery = _deliveryGlyph.Length > 0;
     }
 
@@ -863,11 +863,10 @@ public sealed class ChatListRowVm : INotifyPropertyChanged
             ds = MessageDeliveryStatus.Delivered;
         return ds switch
         {
-            MessageDeliveryStatus.Pending => (preview, time, "\u23f3", Color.FromArgb("#B8860B"), true),
-            MessageDeliveryStatus.Sent => (preview, time, OutgoingDeliveryIndicators.Sent, TorgLinkTheme.Check, true),
-            MessageDeliveryStatus.Failed => (preview, time, "!", Colors.Red, true),
-            _ => (preview, time, OutgoingDeliveryIndicators.Delivered, TorgLinkTheme.Check, true)
+            MessageDeliveryStatus.Pending => (preview, time, "\u23f3", TorgLinkTheme.Pending, true),
+            MessageDeliveryStatus.Sent => (preview, time, OutgoingDeliveryIndicators.Sent, TorgLinkTheme.ListCheck, true),
+            MessageDeliveryStatus.Failed => (preview, time, "!", TorgLinkTheme.Danger, true),
+            _ => (preview, time, OutgoingDeliveryIndicators.Delivered, TorgLinkTheme.ListCheck, true)
         };
     }
 }
-

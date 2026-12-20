@@ -165,6 +165,7 @@ public static partial class StringCatalog
         ["theme.cold"] = "Froid",
         ["theme.forest"] = "Forêt",
         ["theme.mono"] = "Mono",
+        ["theme.black_white"] = "Noir et blanc",
         ["header.port"] = "Port : {0}",
         ["header.mesh_on"] = "Mesh connecté",
         ["header.mesh_off"] = "Mesh désactivé",

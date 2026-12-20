@@ -164,6 +164,7 @@ public static partial class StringCatalog
         ["theme.cold"] = "冷色",
         ["theme.forest"] = "森林",
         ["theme.mono"] = "单色",
+        ["theme.black_white"] = "黑白",
         ["header.port"] = "端口：{0}",
         ["header.mesh_on"] = "Mesh 已连接",
         ["header.mesh_off"] = "Mesh 已关闭",

@@ -81,8 +81,10 @@ internal static class ListRowHighlight
             value is Color color)
             return color;
 
-        return TorgLinkTheme.Current.IsDark
-            ? Color.FromArgb("#3A3A3C")
-            : Color.FromArgb("#E5E5EA");
+        return TorgLinkTheme.Current.IsMonochrome
+            ? Color.FromArgb("#2E2E2E")
+            : TorgLinkTheme.Current.IsDark
+                ? Color.FromArgb("#3A3A3C")
+                : Color.FromArgb("#E5E5EA");
     }
 }

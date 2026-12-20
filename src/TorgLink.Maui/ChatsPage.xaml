@@ -59,8 +59,8 @@
                                         IsVisible="{Binding HasAvatar}">
                                     <Image Source="{Binding AvatarImage}" Aspect="AspectFill" />
                                 </Border>
-                                <Ellipse WidthRequest="12" HeightRequest="12" Fill="#34C759"
-                                         HorizontalOptions="End" VerticalOptions="End" Stroke="White"
+                                <Ellipse WidthRequest="12" HeightRequest="12" Fill="{DynamicResource OnlineGreen}"
+                                         HorizontalOptions="End" VerticalOptions="End" Stroke="{DynamicResource AvatarRing}"
                                          StrokeThickness="2" IsVisible="{Binding IsPeerOnline}" />
                             </Grid>
                             <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">

@@ -49,6 +49,7 @@ public partial class SettingsPage : ContentPage
         _profileBackup = profileBackup;
         _lora = lora;
         LanguageService.Changed += OnLanguageChanged;
+        ThemeService.Changed += OnThemeChanged;
         ProfileRow.GestureRecognizers.Add(new TapGestureRecognizer
         {
             Command = new Command(async () =>
@@ -61,6 +62,27 @@ public partial class SettingsPage : ContentPage
 
     private void OnLanguageChanged(object? sender, EventArgs e) =>
         MainThread.BeginInvokeOnMainThread(async () => await LoadAsync().ConfigureAwait(true));
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (MainThread.IsMainThread)
+            RefreshThemeDependentUi();
+        else
+            MainThread.BeginInvokeOnMainThread(RefreshThemeDependentUi);
+    }
+
+    private void RefreshThemeDependentUi()
+    {
+        // Recompute everything that caches palette colors instead of using DynamicResource.
+        var u = _auth.CurrentUser;
+        Header.Bind(u, _p2p);
+        if (u != null)
+            AvatarBadge.Apply(ProfileAvatar, ProfileInitials, ProfileAvatarImage, u.Nickname,
+                u.NetworkIdShort, u.Avatar);
+        RebuildLanguageTiles();
+        RebuildThemeChips();
+        RebuildEconomyChips();
+    }
 
     protected override async void OnAppearing()
     {
@@ -343,7 +365,9 @@ public partial class SettingsPage : ContentPage
                 WidthRequest = 36,
                 HeightRequest = 36,
                 StrokeThickness = selected ? 3 : 1,
-                Stroke = selected ? palette.TextPrimary : palette.Hairline,
+                Stroke = selected
+                    ? palette.IsMonochrome ? palette.Muted : palette.TextPrimary
+                    : palette.Hairline,
                 StrokeShape = new RoundRectangle { CornerRadius = 18 },
                 BackgroundColor = palette.Accent,
                 HorizontalOptions = LayoutOptions.Center
@@ -351,7 +375,8 @@ public partial class SettingsPage : ContentPage
             var chip = new VerticalStackLayout
             {
                 Spacing = 6,
-                WidthRequest = 72
+                WidthRequest = 72,
+                Margin = new Thickness(0, 0, 10, 10)
             };
             chip.Children.Add(swatch);
             chip.Children.Add(new Label
@@ -365,7 +390,6 @@ public partial class SettingsPage : ContentPage
             tap.Tapped += (_, _) =>
             {
                 ThemeService.Apply(kind);
-                RebuildThemeChips();
             };
             chip.GestureRecognizers.Add(tap);
             ThemeChips.Children.Add(chip);
@@ -623,4 +647,3 @@ public partial class SettingsPage : ContentPage
         app.MainPage = login;
     }
 }
-

@@ -8,7 +8,8 @@ public enum ThemeKind
     LightFlame,
     ColdBlue,
     Forest,
-    Mono
+    Mono,
+    BlackWhite
 }
 
 public sealed record ThemePalette(
@@ -31,6 +32,12 @@ public sealed record ThemePalette(
     Color Offline,
     Color Danger)
 {
+    /// <summary>True for themes that must not use any chromatic colors.</summary>
+    public bool IsMonochrome { get; init; }
+
+    /// <summary>Warning color; monochrome themes override it with a gray.</summary>
+    public Color Warning { get; init; } = Color.FromArgb("#FF9500");
+
     public string Title => LocalizationUtils.GetStringByKey(TitleKey);
 }
 
@@ -43,7 +50,8 @@ public static class ThemeCatalog
         ThemeKind.LightFlame,
         ThemeKind.ColdBlue,
         ThemeKind.Forest,
-        ThemeKind.Mono
+        ThemeKind.Mono,
+        ThemeKind.BlackWhite
     ];
 
     public static ThemePalette Get(ThemeKind kind) => kind switch
@@ -53,6 +61,7 @@ public static class ThemeCatalog
         ThemeKind.ColdBlue => ColdBlue,
         ThemeKind.Forest => Forest,
         ThemeKind.Mono => Mono,
+        ThemeKind.BlackWhite => BlackWhite,
         _ => DarkFlame
     };
 
@@ -175,4 +184,30 @@ public static class ThemeCatalog
         Color.FromArgb("#34C759"),
         Color.FromArgb("#666666"),
         Color.FromArgb("#FF5252"));
+
+    // High-contrast monochrome: pure black/white surfaces and text, with gray only for
+    // secondary states. Unlike Mono, every semantic/accent color stays on the gray axis.
+    private static readonly ThemePalette BlackWhite = new(
+        "theme.black_white",
+        true,
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#CCCCCC"),
+        Color.FromArgb("#000000"),
+        Color.FromArgb("#111111"),
+        Color.FromArgb("#1A1A1A"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#B3B3B3"),
+        Color.FromArgb("#3D3D3D"),
+        Color.FromArgb("#1F1F1F"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#000000"),
+        Color.FromArgb("#000000"),
+        Color.FromArgb("#000000"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#8C8C8C"),
+        Color.FromArgb("#D9D9D9"))
+    {
+        IsMonochrome = true,
+        Warning = Color.FromArgb("#D9D9D9")
+    };
 }
