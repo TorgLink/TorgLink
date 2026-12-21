@@ -687,8 +687,10 @@ public sealed class ChatListRowVm : INotifyPropertyChanged
         Chat = chat;
         Group = group;
         _isPeerOnline = false;
-        _initials = TorgLinkTheme.Initials(group.Name);
-        _avatarColor = TorgLinkTheme.AvatarColor(chat.PeerNetworkIdShort);
+        // TRL-104: groups without a custom avatar use the local default image.
+        _initials = "";
+        _avatarImage = GroupAvatarUi.DefaultSource;
+        _avatarColor = Colors.Transparent;
         _lastPreview = preview;
         _timeLabel = "";
         _deliveryGlyph = GroupChatListUi.MembershipBadge(group.MyStatus);
@@ -821,6 +823,14 @@ public sealed class ChatListRowVm : INotifyPropertyChanged
 
     private void ApplyPeerVisuals()
     {
+        if (IsGroup)
+        {
+            // Keep the default group badge transparent around its own grey circle.
+            Set(ref _avatarColor, Colors.Transparent, nameof(AvatarColor));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PeerNickname)));
+            return;
+        }
+
         Set(ref _initials, TorgLinkTheme.Initials(Chat.PeerNickname), nameof(Initials));
         Set(ref _avatarColor, TorgLinkTheme.AvatarColor(Chat.PeerNetworkIdShort), nameof(AvatarColor));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PeerNickname)));

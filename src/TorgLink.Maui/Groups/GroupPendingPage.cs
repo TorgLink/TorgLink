@@ -8,6 +8,7 @@ public sealed class GroupPendingPage : ContentPage
 {
     private readonly IGroupService _groups;
     private readonly Guid _groupId;
+    private readonly Image _groupAvatar = GroupAvatarUi.CreateDefaultImage(64);
     private readonly Label _nameLabel = new() { FontSize = 22, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center };
     private readonly Label _statusLabel = new() { FontSize = 16, HorizontalTextAlignment = TextAlignment.Center };
     private readonly Label _bodyLabel = new() { FontSize = 14, HorizontalTextAlignment = TextAlignment.Center };
@@ -27,7 +28,7 @@ public sealed class GroupPendingPage : ContentPage
             Padding = new Thickness(24),
             Spacing = 16,
             VerticalOptions = LayoutOptions.Center,
-            Children = { _nameLabel, _statusLabel, _bodyLabel, _backButton }
+            Children = { _groupAvatar, _nameLabel, _statusLabel, _bodyLabel, _backButton }
         };
     }
 

@@ -15,6 +15,7 @@ public sealed class GroupInfoPage : ContentPage
     private readonly ObservableCollection<MemberRow> _rows = [];
     private readonly CollectionView _list = new();
     private readonly Label _header = new() { FontSize = 18, FontAttributes = FontAttributes.Bold };
+    private readonly Image _groupAvatar = GroupAvatarUi.CreateDefaultImage(64);
     private readonly Label _attachmentPolicy = new() { FontSize = 13, LineBreakMode = LineBreakMode.WordWrap };
     private readonly Label _bannedHint = new() { FontSize = 13, IsVisible = false };
     private readonly Button _policyButton = new();
@@ -45,6 +46,19 @@ public sealed class GroupInfoPage : ContentPage
         };
         _refreshButton.Clicked += async (_, _) => await ReloadAsync().ConfigureAwait(true);
         _backButton.Clicked += async (_, _) => await Navigation.PopAsync().ConfigureAwait(true);
+        _header.VerticalOptions = LayoutOptions.Center;
+
+        var headerRow = new Grid
+        {
+            ColumnDefinitions =
+            [
+                new ColumnDefinition(new GridLength(64)),
+                new ColumnDefinition(GridLength.Star)
+            ],
+            ColumnSpacing = 12,
+            Children = { _groupAvatar, _header }
+        };
+        Grid.SetColumn(_header, 1);
 
         _list.ItemsSource = _rows;
         _list.ItemTemplate = new DataTemplate(() =>
@@ -96,7 +110,7 @@ public sealed class GroupInfoPage : ContentPage
             ],
             Children =
             {
-                _header, _attachmentPolicy, _bannedHint, _policyButton, _inviteButton, _list, _refreshButton,
+                headerRow, _attachmentPolicy, _bannedHint, _policyButton, _inviteButton, _list, _refreshButton,
                 _backButton
             }
         };
@@ -129,11 +143,13 @@ public sealed class GroupInfoPage : ContentPage
         _summary = await _groups.GetGroupAsync(_groupId).ConfigureAwait(true);
         if (_summary == null)
         {
+            _groupAvatar.IsVisible = false;
             _header.Text = LocalizationUtils.GetStringByKey("groups.info.missing");
             _rows.Clear();
             return;
         }
 
+        _groupAvatar.IsVisible = true;
         if (_summary.IsPending)
         {
             await Navigation.PushAsync(new GroupPendingPage(_groups, _groupId)).ConfigureAwait(true);

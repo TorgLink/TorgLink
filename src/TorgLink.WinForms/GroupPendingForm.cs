@@ -26,6 +26,17 @@ public sealed class GroupPendingForm : Form
                    LocalizationUtils.GetStringByKey("groups.pending.waiting") + Environment.NewLine +
                    LocalizationUtils.GetStringByKey("groups.pending.body")
         };
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Padding = new Padding(12)
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.Controls.Add(GroupAvatarAssets.CreateDefaultPicture(64), 0, 0);
+        layout.Controls.Add(body, 1, 0);
         var close = new Button
         {
             Text = LocalizationUtils.GetStringByKey("close"),
@@ -33,7 +44,7 @@ public sealed class GroupPendingForm : Form
             Dock = DockStyle.Bottom,
             Height = 36
         };
-        Controls.Add(body);
+        Controls.Add(layout);
         Controls.Add(close);
         AcceptButton = close;
     }

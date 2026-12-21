@@ -62,13 +62,7 @@ public sealed partial class GroupChatPage : ContentPage
     private readonly Button _photo = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
     private readonly Button _clip = new() { WidthRequest = 40, HeightRequest = 40, Padding = 8, BorderWidth = 0 };
     private readonly Label _groupNameLabel = new() { FontSize = 16, FontAttributes = FontAttributes.Bold };
-    private readonly Label _groupAvatarInitials = new()
-    {
-        FontAttributes = FontAttributes.Bold,
-        FontSize = 13,
-        HorizontalOptions = LayoutOptions.Center,
-        VerticalOptions = LayoutOptions.Center
-    };
+    private readonly Image _groupAvatar = GroupAvatarUi.CreateDefaultImage(40);
     private readonly Label _syncStatus = new() { FontSize = 11 };
     private readonly Label _groupIdLabel = new() { FontSize = 10 };
     private readonly Label _voiceRecordingLabel = new() { FontSize = 13, FontAttributes = FontAttributes.Bold };
@@ -146,7 +140,6 @@ public sealed partial class GroupChatPage : ContentPage
                 .ConfigureAwait(true);
 
         _groupNameLabel.SetDynamicResource(Label.TextColorProperty, "MidnightBlue");
-        _groupAvatarInitials.SetDynamicResource(Label.TextColorProperty, "ButtonText");
         _syncStatus.SetDynamicResource(Label.TextColorProperty, "MutedText");
         _groupIdLabel.SetDynamicResource(Label.TextColorProperty, "MutedText");
         _back.SetDynamicResource(Button.TextColorProperty, "MidnightBlue");
@@ -218,7 +211,23 @@ public sealed partial class GroupChatPage : ContentPage
             };
             initials.SetBinding(Label.TextProperty, nameof(ChatListRowVm.Initials));
             initials.SetBinding(IsVisibleProperty, nameof(ChatListRowVm.ShowInitials));
-            var avatarHost = new Grid { WidthRequest = 48, HeightRequest = 48, Children = { avatarFill, initials } };
+            var avatarImage = new Image
+            {
+                WidthRequest = 48,
+                HeightRequest = 48,
+                Aspect = Aspect.AspectFit,
+                HorizontalOptions = LayoutOptions.Center,
+                VerticalOptions = LayoutOptions.Center,
+                InputTransparent = true
+            };
+            avatarImage.SetBinding(Image.SourceProperty, nameof(ChatListRowVm.AvatarImage));
+            avatarImage.SetBinding(IsVisibleProperty, nameof(ChatListRowVm.HasAvatar));
+            var avatarHost = new Grid
+            {
+                WidthRequest = 48,
+                HeightRequest = 48,
+                Children = { avatarFill, initials, avatarImage }
+            };
 
             var name = new Label
             {
@@ -302,20 +311,11 @@ public sealed partial class GroupChatPage : ContentPage
         };
         header.SetDynamicResource(BackgroundColorProperty, "Surface");
 
-        var avatar = new Border
-        {
-            WidthRequest = 40,
-            HeightRequest = 40,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 20 },
-            VerticalOptions = LayoutOptions.Center
-        };
-        avatar.SetDynamicResource(BackgroundColorProperty, "Accent");
         var avatarHost = new Grid
         {
             WidthRequest = 40,
             HeightRequest = 40,
-            Children = { avatar, _groupAvatarInitials }
+            Children = { _groupAvatar }
         };
 
         var titleStack = new VerticalStackLayout
@@ -404,7 +404,6 @@ public sealed partial class GroupChatPage : ContentPage
 
         Title = summary.Name;
         _groupNameLabel.Text = summary.Name;
-        _groupAvatarInitials.Text = TorgLinkTheme.Initials(summary.Name);
         _groupIdLabel.Text = summary.GroupId.ToString("N")[..8] + "…";
         _info.Text = "";
         _info.ImageSource = summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin

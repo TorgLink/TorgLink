@@ -12,7 +12,13 @@ public sealed class GroupsHubForm : Form
     private readonly IGroupAttachmentCompressOffer _compressOffer;
     private readonly AuthService _auth;
     private readonly ChatRepository _chats;
-    private readonly ListBox _list = new() { Dock = DockStyle.Fill, IntegralHeight = false };
+    private readonly ListBox _list = new()
+    {
+        Dock = DockStyle.Fill,
+        IntegralHeight = false,
+        DrawMode = DrawMode.OwnerDrawFixed,
+        ItemHeight = 52
+    };
     private readonly Button _create = new() { AutoSize = true };
     private readonly Button _join = new() { AutoSize = true };
     private readonly Button _open = new() { AutoSize = true };
@@ -68,6 +74,7 @@ public sealed class GroupsHubForm : Form
             }
         };
         _open.Click += (_, _) => OpenSelected();
+        _list.DrawItem += OnDrawGroupItem;
         _list.DoubleClick += (_, _) => OpenSelected();
     }
 
@@ -96,6 +103,36 @@ public sealed class GroupsHubForm : Form
         _list.Items.Clear();
         foreach (var g in _items)
             _list.Items.Add(g.ListDisplayName);
+    }
+
+    private void OnDrawGroupItem(object? sender, DrawItemEventArgs e)
+    {
+        e.DrawBackground();
+        if (e.Index < 0 || e.Index >= _items.Count)
+            return;
+
+        var group = _items[e.Index];
+        var iconSize = Math.Min(40, Math.Max(16, e.Bounds.Height - 8));
+        var iconBounds = new Rectangle(
+            e.Bounds.Left + 8,
+            e.Bounds.Top + (e.Bounds.Height - iconSize) / 2,
+            iconSize,
+            iconSize);
+        GroupAvatarAssets.DrawDefault(e.Graphics, iconBounds);
+
+        var textBounds = new Rectangle(
+            iconBounds.Right + 10,
+            e.Bounds.Top,
+            Math.Max(0, e.Bounds.Right - iconBounds.Right - 10),
+            e.Bounds.Height);
+        TextRenderer.DrawText(
+            e.Graphics,
+            group.ListDisplayName,
+            e.Font ?? _list.Font,
+            textBounds,
+            e.ForeColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        e.DrawFocusRectangle();
     }
 
     private void OpenSelected()

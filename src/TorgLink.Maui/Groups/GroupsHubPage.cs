@@ -31,17 +31,31 @@ public sealed class GroupsHubPage : ContentPage
         _list.SelectionChanged += OnSelectionChanged;
         _list.ItemTemplate = new DataTemplate(() =>
         {
+            var avatar = GroupAvatarUi.CreateDefaultImage(48);
             var name = new Label { FontAttributes = FontAttributes.Bold, FontSize = 16 };
             name.SetBinding(Label.TextProperty, nameof(GroupSummary.ListDisplayName));
             var sub = new Label { FontSize = 12 };
             sub.SetDynamicResource(Label.TextColorProperty, "MutedText");
             sub.SetBinding(Label.TextProperty, nameof(GroupSummary.GroupId));
-            return new VerticalStackLayout
+            var texts = new VerticalStackLayout
             {
-                Padding = new Thickness(8, 10),
                 Spacing = 2,
+                VerticalOptions = LayoutOptions.Center,
                 Children = { name, sub }
             };
+            var row = new Grid
+            {
+                Padding = new Thickness(8, 10),
+                ColumnDefinitions =
+                [
+                    new ColumnDefinition(new GridLength(48)),
+                    new ColumnDefinition(GridLength.Star)
+                ],
+                ColumnSpacing = 8,
+                Children = { avatar, texts }
+            };
+            Grid.SetColumn(texts, 1);
+            return row;
         });
         _list.EmptyView = new Label
         {

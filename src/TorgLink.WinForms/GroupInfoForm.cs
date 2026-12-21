@@ -23,6 +23,13 @@ public sealed class GroupInfoForm : Form
     private readonly Button _ban = new() { AutoSize = true };
     private readonly Button _policy = new() { AutoSize = true };
     private readonly Button _invite = new() { AutoSize = true };
+    private readonly PictureBox _groupAvatar = GroupAvatarAssets.CreateDefaultPicture(64);
+    private readonly Label _groupName = new()
+    {
+        AutoSize = true,
+        Font = new Font("Segoe UI", 14f, FontStyle.Bold),
+        Anchor = AnchorStyles.Left
+    };
     private readonly Label _attachmentPolicy = new()
     {
         AutoSize = false,
@@ -53,6 +60,18 @@ public sealed class GroupInfoForm : Form
         top.Controls.Add(_ban);
         top.Controls.Add(_policy);
         top.Controls.Add(_invite);
+        var header = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            Padding = new Padding(8, 4, 8, 0)
+        };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.Controls.Add(_groupAvatar, 0, 0);
+        header.Controls.Add(_groupName, 1, 0);
         var policyPanel = new Panel { Dock = DockStyle.Top, Height = 96, Padding = new Padding(0) };
         policyPanel.Controls.Add(_attachmentPolicy);
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 28, Padding = new Padding(8, 4, 8, 4) };
@@ -61,6 +80,7 @@ public sealed class GroupInfoForm : Form
         Controls.Add(bottom);
         Controls.Add(policyPanel);
         Controls.Add(top);
+        Controls.Add(header);
 
         _dm.Click += (_, _) => OnDm();
         _ban.Click += (_, _) => OnBan();
@@ -89,6 +109,7 @@ public sealed class GroupInfoForm : Form
     {
         _summary = _groups.GetGroupAsync(_groupId).GetAwaiter().GetResult();
         Text = _summary?.Name ?? LocalizationUtils.GetStringByKey("groups.info.title");
+        _groupName.Text = _summary?.Name ?? LocalizationUtils.GetStringByKey("groups.info.title");
         _hint.Text = _summary?.MyStatus == GroupMemberStatus.Banned
             ? LocalizationUtils.GetStringByKey("groups.banned.can_dm_staff")
             : LocalizationUtils.GetStringByKey("groups.delivery.aggregate_only");

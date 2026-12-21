@@ -26,6 +26,13 @@ public sealed partial class GroupChatForm : Form
     private readonly Button _voice = new() { AutoSize = true };
     private readonly Button _image = new() { AutoSize = true };
     private readonly Button _video = new() { AutoSize = true };
+    private readonly PictureBox _groupAvatar = GroupAvatarAssets.CreateDefaultPicture(40);
+    private readonly Label _groupName = new()
+    {
+        AutoSize = true,
+        Font = new Font("Segoe UI", 12f, FontStyle.Bold),
+        Margin = new Padding(4, 10, 8, 0)
+    };
     private readonly Label _syncStatus = new() { AutoSize = true };
     private readonly ToolTip _toolTips = new();
     private readonly List<GroupLocalMessage> _messages = new();
@@ -47,6 +54,8 @@ public sealed partial class GroupChatForm : Form
         StartPosition = FormStartPosition.CenterParent;
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
+        top.Controls.Add(_groupAvatar);
+        top.Controls.Add(_groupName);
         top.Controls.Add(_syncStatus);
 
         var media = new FlowLayoutPanel
@@ -123,6 +132,7 @@ public sealed partial class GroupChatForm : Form
         }
 
         Text = summary.Name;
+        _groupName.Text = summary.Name;
         // U+2699 GEAR / U+2139 INFORMATION SOURCE (text-style, same role split as MAUI icons).
         _info.Text = summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin
             ? "\u2699"

@@ -91,6 +91,7 @@
     <EmbeddedResource Include="Resources\logo_32.png" />
     <EmbeddedResource Include="Resources\logo_64.png" />
     <EmbeddedResource Include="Resources\logo_256.png" />
+    <EmbeddedResource Include="Resources\default_group_avatar.png" />
     <EmbeddedResource Include="Resources\flag_ru.png" />
     <EmbeddedResource Include="Resources\flag_gb.png" />
     <EmbeddedResource Include="Resources\flag_es.png" />

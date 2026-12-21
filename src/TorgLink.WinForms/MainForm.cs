@@ -126,7 +126,7 @@ public sealed partial class MainForm : AppForm
     private void ApplyListRowHeight()
     {
         using var bold = new Font(_list.Font, FontStyle.Bold);
-        _list.ItemHeight = Math.Max(bold.Height + 8, 26);
+        _list.ItemHeight = Math.Max(bold.Height + 8, 44);
     }
 
     /// <summary>
@@ -659,7 +659,24 @@ public sealed partial class MainForm : AppForm
         var baseFont = e.Font ?? _list.Font;
         using var drawFont = emphasize ? new Font(baseFont, FontStyle.Bold) : null;
         var font = drawFont ?? baseFont;
-        TextRenderer.DrawText(e.Graphics, text, font, e.Bounds, e.ForeColor,
+        var textBounds = e.Bounds;
+        if (GroupChatListUi.IsGroupPeerKey(chat.PeerNetworkIdShort))
+        {
+            var iconSize = Math.Min(32, Math.Max(16, e.Bounds.Height - 8));
+            var iconBounds = new Rectangle(
+                e.Bounds.Left + 8,
+                e.Bounds.Top + (e.Bounds.Height - iconSize) / 2,
+                iconSize,
+                iconSize);
+            GroupAvatarAssets.DrawDefault(e.Graphics, iconBounds);
+            textBounds = new Rectangle(
+                iconBounds.Right + 8,
+                e.Bounds.Top,
+                Math.Max(0, e.Bounds.Right - iconBounds.Right - 8),
+                e.Bounds.Height);
+        }
+
+        TextRenderer.DrawText(e.Graphics, text, font, textBounds, e.ForeColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         e.DrawFocusRectangle();
     }
