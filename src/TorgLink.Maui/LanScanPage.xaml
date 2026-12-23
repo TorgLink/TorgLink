@@ -15,7 +15,7 @@
                 <DataTemplate>
                     <Grid Padding="12,8" ColumnDefinitions="Auto,*" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto">
                         <Grid.GestureRecognizers>
-                            <TapGestureRecognizer NumberOfTapsRequired="2" Tapped="OnPeerDoubleTapped" />
+                            <TapGestureRecognizer Tapped="OnPeerDoubleTapped" />
                         </Grid.GestureRecognizers>
                         <Ellipse Grid.Row="0" Grid.RowSpan="3" Grid.Column="0" WidthRequest="10" HeightRequest="10"
                                  VerticalOptions="Center" Fill="{DynamicResource Danger}">

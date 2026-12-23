@@ -41,7 +41,7 @@ public partial class NetworkPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        Title = LocalizationUtils.GetStringByKey("tab.network");
+        Title = LocalizationUtils.GetStringByKey("connection.open");
         ApplyLocalizedUi();
         _lora.DirectoryChanged -= OnLoRaDirectoryChanged;
         _lora.DirectoryChanged += OnLoRaDirectoryChanged;
@@ -50,11 +50,12 @@ public partial class NetworkPage : ContentPage
 
     private void ApplyLocalizedUi()
     {
-        AddChatButton.Text = LocalizationUtils.GetStringByKey("network.add_chat");
-        MyQrButton.Text = LocalizationUtils.GetStringByKey("network.my_qr");
-        CopyKeyButton.Text = LocalizationUtils.GetStringByKey("network.copy_key");
-        RoutingButton.Text = LocalizationUtils.GetStringByKey("settings.routing");
-        ServersButton.Text = LocalizationUtils.GetStringByKey("network.servers");
+        AddChatButton.Text = LocalizationUtils.GetStringByKey("people.add_code");
+        MyQrButton.Text = LocalizationUtils.GetStringByKey("addcode.show");
+        CopyKeyButton.IsVisible = false;
+        RoutingButton.Text = LocalizationUtils.GetStringByKey("settings.section.advanced");
+        ServersButton.Text = LocalizationUtils.GetStringByKey("connection.open_servers");
+        LoRaPeersTitle.Text = LocalizationUtils.GetStringByKey("settings.section.lora");
     }
 
     protected override void OnDisappearing()
@@ -102,8 +103,8 @@ public partial class NetworkPage : ContentPage
             });
         }
 
-        LoRaPeersTitle.IsVisible = _lora.IsRunning || _loraPeers.Count > 0;
-        LoRaPeersCollection.IsVisible = LoRaPeersTitle.IsVisible;
+        LoRaPeersTitle.IsVisible = false;
+        LoRaPeersCollection.IsVisible = false;
     }
 
     private async void OnAddChatClicked(object? sender, EventArgs e)

@@ -219,6 +219,7 @@ public static class MauiProgram
             sp.GetRequiredService<IAdditionalTransportProvider>()));
         builder.Services.AddTransient<LoginPage>();
         builder.Services.AddTransient<RegisterPage>();
+        builder.Services.AddTransient<FirstFindPage>();
         builder.Services.AddTransient<ChatsPage>();
         builder.Services.AddTransient<ContactsPage>();
         builder.Services.AddTransient<NetworkPage>();

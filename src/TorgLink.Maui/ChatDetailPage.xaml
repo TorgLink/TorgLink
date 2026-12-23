@@ -66,7 +66,7 @@
 
         <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto">
             <Grid BackgroundColor="{DynamicResource Surface}">
-                <Grid Padding="8,8,12,4" ColumnDefinitions="36,48,*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                <Grid Padding="8,8,12,4" ColumnDefinitions="36,48,*,Auto,Auto" ColumnSpacing="8">
                     <Button Text="‹" FontSize="28" BackgroundColor="Transparent"
                             TextColor="{DynamicResource MidnightBlue}" Padding="0" Clicked="OnBackClicked" />
                     <Grid Grid.Column="1" WidthRequest="40" HeightRequest="40" x:Name="PeerAvatarHost">
@@ -87,33 +87,22 @@
                                    VerticalOptions="Center" LineBreakMode="TailTruncation" />
                         </HorizontalStackLayout>
                         <Label x:Name="PeerIdLabel" FontSize="10" TextColor="{DynamicResource MutedText}"
-                               LineBreakMode="TailTruncation" />
+                               LineBreakMode="TailTruncation" IsVisible="False" />
                     </VerticalStackLayout>
                     <Button x:Name="BotCommandsButton" Grid.Column="3" Text="/" FontSize="16" FontAttributes="Bold"
                             Padding="0" WidthRequest="40" HeightRequest="40"
                             BackgroundColor="Transparent" TextColor="{DynamicResource MidnightBlue}"
                             VerticalOptions="Center" IsVisible="False" Clicked="OnBotCommandsClicked" />
-                    <Button x:Name="PathModeButton" Grid.Column="4" FontSize="13"
-                            Padding="10,0" HeightRequest="40" MinimumWidthRequest="72"
+                    <Button x:Name="MoreButton" Grid.Column="4" Text="⋯" FontSize="22"
+                            Padding="0" WidthRequest="40" HeightRequest="40"
                             BorderWidth="0" BackgroundColor="Transparent"
                             TextColor="{DynamicResource MidnightBlue}"
-                            VerticalOptions="Center" Clicked="OnPathModeClicked" />
-                    <Button x:Name="BlockPeerButton" Grid.Column="5" ImageSource="icon_block.png"
-                            Padding="8" WidthRequest="40" HeightRequest="40"
-                            BorderWidth="0" BackgroundColor="Transparent"
-                            VerticalOptions="Center" Clicked="OnBlockPeerClicked" />
-                    <Button x:Name="ChatInfoButton" Grid.Column="6" ImageSource="icon_info.png"
-                            Padding="8" WidthRequest="40" HeightRequest="40"
-                            BorderWidth="0" BackgroundColor="Transparent"
-                            VerticalOptions="Center" Clicked="OnChatInfoClicked" />
-                    <Button x:Name="ClearChatButton" Grid.Column="7" ImageSource="icon_trash.png"
-                            Padding="8" WidthRequest="40" HeightRequest="40"
-                            BorderWidth="0" BackgroundColor="Transparent"
-                            VerticalOptions="Center" Clicked="OnClearChatClicked" />
-                    <Button x:Name="EmergencyUntrustButton" Grid.Column="8" ImageSource="icon_alert.png"
-                            Padding="8" WidthRequest="40" HeightRequest="40"
-                            BorderWidth="0" BackgroundColor="Transparent"
-                            VerticalOptions="Center" Clicked="OnEmergencyUntrustClicked" />
+                            VerticalOptions="Center" Clicked="OnMoreClicked" />
+                    <Button x:Name="PathModeButton" IsVisible="False" Clicked="OnPathModeClicked" />
+                    <Button x:Name="BlockPeerButton" IsVisible="False" Clicked="OnBlockPeerClicked" />
+                    <Button x:Name="ChatInfoButton" IsVisible="False" Clicked="OnChatInfoClicked" />
+                    <Button x:Name="ClearChatButton" IsVisible="False" Clicked="OnClearChatClicked" />
+                    <Button x:Name="EmergencyUntrustButton" IsVisible="False" Clicked="OnEmergencyUntrustClicked" />
                 </Grid>
             </Grid>
 
@@ -206,8 +195,9 @@
                 </HorizontalStackLayout>
                 <Border Grid.Row="1" Stroke="{DynamicResource Hairline}" StrokeThickness="1"
                         StrokeShape="RoundRectangle 18" Padding="10,0" BackgroundColor="{DynamicResource FieldBackground}">
-                    <Entry x:Name="MessageEntry" MaxLength="32768"
-                           BackgroundColor="Transparent" FontSize="15" />
+                    <Editor x:Name="MessageEntry" MaxLength="32768" AutoSize="TextChanges"
+                            MinimumHeightRequest="40" MaximumHeightRequest="120"
+                            BackgroundColor="Transparent" FontSize="15" />
                 </Border>
                 <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,Auto,*,48" ColumnSpacing="4">
                     <Button x:Name="VoiceButton" ImageSource="icon_mic.png" Padding="8" WidthRequest="40" HeightRequest="40"

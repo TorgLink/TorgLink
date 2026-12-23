@@ -24,7 +24,12 @@ public sealed partial class GroupChatPage : ContentPage
     private readonly ObservableCollection<ChatListRowVm> _sidebarRows = [];
     private readonly CollectionView _list = new();
     private readonly CollectionView _sidebarChats = new();
-    private readonly Entry _composer = new();
+    private readonly Editor _composer = new()
+    {
+        AutoSize = EditorAutoSizeOption.TextChanges,
+        MinimumHeightRequest = 40,
+        MaximumHeightRequest = 120
+    };
     private readonly Button _send = new();
     private readonly Button _back = new()
     {
@@ -127,6 +132,7 @@ public sealed partial class GroupChatPage : ContentPage
     private void WireChromeButtons()
     {
         _send.Clicked += OnSendClicked;
+        ChatComposerKeys.Attach(_composer, () => OnSendClicked(_send, EventArgs.Empty));
         _voice.Clicked += OnVoiceClicked;
         _camera.Clicked += OnAttachCameraClicked;
         _photo.Clicked += OnAttachImageClicked;
@@ -404,7 +410,8 @@ public sealed partial class GroupChatPage : ContentPage
 
         Title = summary.Name;
         _groupNameLabel.Text = summary.Name;
-        _groupIdLabel.Text = summary.GroupId.ToString("N")[..8] + "…";
+        _groupIdLabel.IsVisible = false;
+        _groupIdLabel.Text = "";
         _info.Text = "";
         _info.ImageSource = summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin
             ? "icon_settings.png"
@@ -541,11 +548,10 @@ public sealed partial class GroupChatPage : ContentPage
     {
         var chats = LocalizationUtils.GetStringByKey("tab.chats");
         var contacts = LocalizationUtils.GetStringByKey("tab.contacts");
-        var network = LocalizationUtils.GetStringByKey("tab.network");
         var settings = LocalizationUtils.GetStringByKey("tab.settings");
         var cancel = LocalizationUtils.GetStringByKey("cancel");
         var choice = await DisplayActionSheet(string.Empty, cancel, destruction: null,
-                chats, contacts, network, settings)
+                chats, contacts, settings)
             .ConfigureAwait(true);
         if (string.IsNullOrEmpty(choice) || choice == cancel)
             return;
@@ -556,8 +562,6 @@ public sealed partial class GroupChatPage : ContentPage
             shell.GoToTab(AppShell.TabKind.Chats);
         else if (choice == contacts)
             shell.GoToTab(AppShell.TabKind.Contacts);
-        else if (choice == network)
-            shell.GoToTab(AppShell.TabKind.Network);
         else if (choice == settings)
             shell.GoToTab(AppShell.TabKind.Settings);
     }

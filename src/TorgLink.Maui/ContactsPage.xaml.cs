@@ -25,6 +25,7 @@ public sealed class ContactRow
     public bool IsOnline { get; init; }
     public bool IsBot { get; init; }
     public string BotMark { get; init; } = "";
+    public string WriteLabel { get; init; } = "";
 }
 
 public partial class ContactsPage : ContentPage
@@ -38,6 +39,7 @@ public partial class ContactsPage : ContentPage
     private readonly ObservableCollection<ContactRow> _rows = [];
     private bool _scanning;
     private string _search = "";
+    private bool _hasServer;
 
     public ContactsPage(AuthService auth, ChatRepository chats, UserP2pRuntime p2p,
         MeshtasticTransportHost lora, ILogger<ContactsPage> logger)
@@ -49,6 +51,42 @@ public partial class ContactsPage : ContentPage
         _lora = lora;
         _logger = logger;
         ContactsCollection.ItemsSource = _rows;
+        SizeChanged += OnPageSizeChanged;
+    }
+
+    private void OnPageSizeChanged(object? sender, EventArgs e) => ApplyPeopleLayout();
+
+    private void ApplyPeopleLayout()
+    {
+        var wide = Width >= 800;
+        if (wide)
+        {
+            PeopleBody.ColumnDefinitions[0].Width = new GridLength(360);
+            PeopleBody.ColumnDefinitions[1].Width = GridLength.Star;
+            PeopleBody.RowDefinitions.Clear();
+            Grid.SetRow(PeopleActions, 0);
+            Grid.SetColumn(PeopleActions, 0);
+            Grid.SetRow(ContactsCollection, 0);
+            Grid.SetColumn(ContactsCollection, 1);
+            ContactsCollection.IsVisible = true;
+        }
+        else
+        {
+            PeopleBody.ColumnDefinitions[0].Width = GridLength.Star;
+            PeopleBody.ColumnDefinitions[1].Width = new GridLength(0);
+            if (PeopleBody.RowDefinitions.Count < 2)
+            {
+                PeopleBody.RowDefinitions.Clear();
+                PeopleBody.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                PeopleBody.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+            }
+
+            Grid.SetRow(PeopleActions, 0);
+            Grid.SetColumn(PeopleActions, 0);
+            Grid.SetRow(ContactsCollection, 1);
+            Grid.SetColumn(ContactsCollection, 0);
+            ContactsCollection.IsVisible = true;
+        }
     }
 
     protected override async void OnAppearing()
@@ -56,8 +94,17 @@ public partial class ContactsPage : ContentPage
         base.OnAppearing();
         Title = LocalizationUtils.GetStringByKey("tab.contacts");
         SearchEntry.Placeholder = LocalizationUtils.GetStringByKey("contacts.search");
-        ScanButton.Text = LocalizationUtils.GetStringByKey("contacts.scan");
-        EmptyContactsLabel.Text = LocalizationUtils.GetStringByKey("contacts.empty");
+        Title = LocalizationUtils.GetStringByKey("tab.contacts");
+        ScanButton.Text = LocalizationUtils.GetStringByKey("people.find_servers");
+        NearbyButton.Text = LocalizationUtils.GetStringByKey("people.find_nearby");
+        AddByCodeButton.Text = LocalizationUtils.GetStringByKey("people.add_code");
+        ConnectServerButton.Text = LocalizationUtils.GetStringByKey("people.connect_server");
+        _hasServer = await HasConnectedServerAsync().ConfigureAwait(true);
+        ConnectServerButton.IsVisible = !_hasServer;
+        EmptyContactsLabel.Text = _hasServer
+            ? LocalizationUtils.GetStringByKey("contacts.empty")
+            : LocalizationUtils.GetStringByKey("people.need_server");
+        ApplyPeopleLayout();
         var u = _auth.CurrentUser;
         if (u != null)
             _ = EnsureConnectivityAsync(u);
@@ -85,22 +132,89 @@ public partial class ContactsPage : ContentPage
         ApplyFilter();
     }
 
-    private async void OnScanClicked(object? sender, EventArgs e)
+    private async Task<bool> HasConnectedServerAsync()
+    {
+        var manager = _p2p.MessengerServers?.Manager;
+        if (manager == null)
+            return false;
+        try
+        {
+            var status = await manager.GetLinkStatusAsync().ConfigureAwait(true);
+            return status != MessengerServerLinkStatus.Disabled;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "List active messenger servers");
+            return false;
+        }
+    }
+
+    private async void OnAddByCodeClicked(object? sender, EventArgs e)
+    {
+        var page = MauiProgram.Services.GetRequiredService<AddChatPage>();
+        await Navigation.PushModalAsync(new NavigationPage(page)).ConfigureAwait(true);
+        await RefreshAsync().ConfigureAwait(true);
+    }
+
+    private async void OnConnectServerClicked(object? sender, EventArgs e) =>
+        await Navigation.PushAsync(MauiProgram.Services.GetRequiredService<MessengerServersPage>())
+            .ConfigureAwait(true);
+
+    private async void OnNearbyClicked(object? sender, EventArgs e) =>
+        await RunSearchAsync(nearbyOnly: true).ConfigureAwait(true);
+
+    private async void OnScanClicked(object? sender, EventArgs e) =>
+        await RunSearchAsync(nearbyOnly: false).ConfigureAwait(true);
+
+    private async Task RunSearchAsync(bool nearbyOnly)
     {
         if (_scanning)
             return;
 
         _scanning = true;
         ScanButton.IsEnabled = false;
-        var sec = (int)Math.Round(LocalNetworkScanner.DefaultScanListenDuration.TotalSeconds);
-        ScanStatusLabel.Text = LocalizationUtils.GetStringByKeyWithFormat("contacts.scanning_detail", sec);
+        NearbyButton.IsEnabled = false;
+        ScanStatusLabel.Text = nearbyOnly
+            ? LocalizationUtils.GetStringByKey("people.searching_nearby")
+            : LocalizationUtils.GetStringByKey("people.searching_servers");
         ScanSpinner.IsRunning = true;
         ScanStatusRow.IsVisible = true;
         try
         {
+            _hasServer = await HasConnectedServerAsync().ConfigureAwait(true);
+            if (!nearbyOnly && !_hasServer)
+            {
+                EmptyContactsLabel.Text = LocalizationUtils.GetStringByKey("people.need_server");
+                ConnectServerButton.IsVisible = true;
+                return;
+            }
+
+            if (!nearbyOnly)
+                await MessengerServersBootstrap.EnsureRunningAsync(_p2p, _logger).ConfigureAwait(true);
+
+            // Show server results before Wi-Fi, Bluetooth, or LoRa. ScanAsync still
+            // refreshes GetClients, but its Bluetooth pass currently starts first.
+            var serverRound = _p2p.LocalScan.PrioritizedExternalDiscoveryRound;
+            if (serverRound != null && _hasServer)
+            {
+                ScanStatusLabel.Text = LocalizationUtils.GetStringByKey("people.searching_servers");
+                try
+                {
+                    await serverRound(CancellationToken.None).ConfigureAwait(true);
+                    await RefreshAsync().ConfigureAwait(true);
+                }
+                catch (Exception ex)
+                {
+                    // Same as ScanAsync: a server-round failure must not block nearby search.
+                    _logger.LogWarning(ex, "Server discovery round failed");
+                }
+            }
+
+            ScanStatusLabel.Text = LocalizationUtils.GetStringByKey("people.searching_nearby");
             await Task.WhenAll(
                 _p2p.LocalScan.ScanAsync(LocalNetworkScanner.DefaultScanListenDuration),
                 _lora.ScanAsync()).ConfigureAwait(true);
+
             if (_p2p.MessengerServers != null)
             {
                 var bots = await _p2p.MessengerServers.ProbeAndListRemoteBotsAsync(CancellationToken.None)
@@ -111,6 +225,10 @@ public partial class ContactsPage : ContentPage
             }
 
             await RefreshAsync().ConfigureAwait(true);
+            _hasServer = await HasConnectedServerAsync().ConfigureAwait(true);
+            ConnectServerButton.IsVisible = !_hasServer;
+            if (!nearbyOnly && _rows.Count == 0)
+                EmptyContactsLabel.Text = LocalizationUtils.GetStringByKey("people.none");
         }
         catch (Exception ex)
         {
@@ -124,6 +242,7 @@ public partial class ContactsPage : ContentPage
             ScanStatusRow.IsVisible = false;
             ScanStatusLabel.Text = "";
             ScanButton.IsEnabled = true;
+            NearbyButton.IsEnabled = true;
         }
     }
 
@@ -160,12 +279,13 @@ public partial class ContactsPage : ContentPage
                 Chat = c,
                 Peer = chatPeer,
                 Name = c.PeerNickname,
-                Detail = versionText.Length > 0 ? versionText : c.PeerNetworkIdShort,
+                Detail = versionText.Length > 0 ? versionText : (chatPeer != null ? FoundLabel(chatPeer) : ""),
                 Initials = TorgLinkTheme.Initials(c.PeerNickname),
                 AvatarColor = TorgLinkTheme.AvatarColor(c.PeerNetworkIdShort),
                 IsOnline = chatIsBot ? false : IsOnline(c.PeerNetworkIdShort, chatPeer),
                 IsBot = chatIsBot,
-                BotMark = chatIsBot ? BotMarkText() : ""
+                BotMark = chatIsBot ? BotMarkText() : "",
+                WriteLabel = LocalizationUtils.GetStringByKey("people.write")
             });
         }
 
@@ -181,12 +301,13 @@ public partial class ContactsPage : ContentPage
             {
                 Peer = p,
                 Name = nick,
-                Detail = versionText.Length > 0 ? versionText : $"{id} · {TransportLabel(p)}",
+                Detail = versionText.Length > 0 ? versionText : FoundLabel(p),
                 Initials = TorgLinkTheme.Initials(nick),
                 AvatarColor = TorgLinkTheme.AvatarColor(id),
                 IsOnline = p.IsBot ? false : IsOnline(id, p),
                 IsBot = p.IsBot,
-                BotMark = p.IsBot ? BotMarkText() : ""
+                BotMark = p.IsBot ? BotMarkText() : "",
+                WriteLabel = LocalizationUtils.GetStringByKey("people.write")
             });
         }
 
@@ -217,10 +338,11 @@ public partial class ContactsPage : ContentPage
             {
                 Peer = peer,
                 Name = nick,
-                Detail = $"{id} · Meshtastic",
+                Detail = LocalizationUtils.GetStringByKey("people.found_lora"),
                 Initials = TorgLinkTheme.Initials(nick),
                 AvatarColor = TorgLinkTheme.AvatarColor(id),
-                IsOnline = _lora.HasRecentPeer(id)
+                IsOnline = _lora.HasRecentPeer(id),
+                WriteLabel = LocalizationUtils.GetStringByKey("people.write")
             });
         }
 
@@ -282,21 +404,20 @@ public partial class ContactsPage : ContentPage
         IEnumerable<ContactRow> src = _allRows;
         if (_search.Length > 0)
             src = _allRows.Where(r =>
-                r.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
-                r.Detail.Contains(_search, StringComparison.OrdinalIgnoreCase));
+                r.Name.Contains(_search, StringComparison.OrdinalIgnoreCase));
 
         _rows.Clear();
         foreach (var row in src)
             _rows.Add(row);
     }
 
-    private static string TransportLabel(DiscoveredLocalPeer p) =>
+    private static string FoundLabel(DiscoveredLocalPeer p) =>
         p.TransportKind switch
         {
-            TransportKind.Udp => "LAN",
-            TransportKind.Bluetooth => "Bluetooth",
-            TransportKind.MessengerServer => LocalizationUtils.GetStringByKey("network.servers"),
-            _ => p.TransportKind.ToString()
+            TransportKind.MessengerServer => LocalizationUtils.GetStringByKey("people.found_server"),
+            TransportKind.Bluetooth => LocalizationUtils.GetStringByKey("people.found_nearby"),
+            TransportKind.Udp => LocalizationUtils.GetStringByKey("people.found_nearby"),
+            _ => LocalizationUtils.GetStringByKey("people.found_nearby")
         };
 
     private void OnContactRowLoaded(object? sender, EventArgs e)
@@ -323,6 +444,9 @@ public partial class ContactsPage : ContentPage
         ListRowHighlight.SetRestColor(rowRoot, rest);
     }
 
+    private async void OnWriteClicked(object? sender, EventArgs e) =>
+        await OpenContactAsync(sender as Element).ConfigureAwait(true);
+
     private async void OnContactRowTapped(object? sender, TappedEventArgs e)
     {
         var walk = sender switch
@@ -331,6 +455,11 @@ public partial class ContactsPage : ContentPage
             Element el => el,
             _ => null
         };
+        await OpenContactAsync(walk).ConfigureAwait(true);
+    }
+
+    private async Task OpenContactAsync(Element? walk)
+    {
         ContactRow? row = null;
         for (var el = walk; el != null; el = el.Parent as Element)
             if (el.BindingContext is ContactRow vm)

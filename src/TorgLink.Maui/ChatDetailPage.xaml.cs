@@ -108,6 +108,7 @@ public partial class ChatDetailPage : ContentPage
         _logger = logger;
         MessagesCollection.ItemsSource = _messageItems;
         SidebarChats.ItemsSource = _sidebarRows;
+        ChatComposerKeys.Attach(MessageEntry, () => OnSendClicked(this, EventArgs.Empty));
         Unloaded += OnPageUnloaded;
         UpdateSidebarVisibility();
         PeerAvatarHost.GestureRecognizers.Add(new TapGestureRecognizer
@@ -190,7 +191,8 @@ public partial class ChatDetailPage : ContentPage
         PeerNameLabel.Text = FormatPeerTitle(chat);
         AvatarBadge.Apply(PeerAvatarFill, PeerAvatarInitials, PeerAvatarImage, chat.PeerNickname,
             chat.PeerNetworkIdShort, null);
-        PeerIdLabel.Text = LocalizationUtils.GetStringByKeyWithFormat("chat.node", chat.PeerNetworkIdShort);
+        PeerIdLabel.IsVisible = false;
+        PeerIdLabel.Text = "";
         await RefreshSidebarAsync().ConfigureAwait(true);
         _ = ApplyPeerAvatarBestEffortAsync(chat, chat.PeerNickname);
         SetControlHint(BlockPeerButton, LocalizationUtils.GetStringByKey("blacklist.add_hint"));
@@ -198,6 +200,7 @@ public partial class ChatDetailPage : ContentPage
         ApplyChatInfoButtonText();
         SetControlHint(EmergencyUntrustButton, LocalizationUtils.GetStringByKey("safety.untrust_hint"));
         SetControlHint(PathModeButton, LocalizationUtils.GetStringByKey("chat.path_hint"));
+        SetControlHint(MoreButton, LocalizationUtils.GetStringByKey("chat.more"));
         SetControlHint(BotCommandsButton, LocalizationUtils.GetStringByKey("chat.commands"));
         BotCommandsButton.IsVisible = chat.IsBot;
         MessageEntry.Placeholder = LocalizationUtils.GetStringByKey("chat.message_ph");
@@ -1880,20 +1883,19 @@ public partial class ChatDetailPage : ContentPage
     {
         var chats = LocalizationUtils.GetStringByKey("tab.chats");
         var contacts = LocalizationUtils.GetStringByKey("tab.contacts");
-        var network = LocalizationUtils.GetStringByKey("tab.network");
         var settings = LocalizationUtils.GetStringByKey("tab.settings");
-        var addChat = LocalizationUtils.GetStringByKey("network.add_chat");
+        var addChat = LocalizationUtils.GetStringByKey("chats.find_person");
         var cancel = LocalizationUtils.GetStringByKey("cancel");
         var choice = await DisplayActionSheet(string.Empty, cancel, destruction: null,
-                chats, contacts, network, settings, addChat)
+                chats, contacts, settings, addChat)
             .ConfigureAwait(true);
         if (string.IsNullOrEmpty(choice) || choice == cancel)
             return;
         if (choice == addChat)
         {
-            var page = MauiProgram.Services.GetRequiredService<AddChatPage>();
-            await Navigation.PushModalAsync(new NavigationPage(page)).ConfigureAwait(true);
-            await RefreshSidebarAsync().ConfigureAwait(true);
+            await Navigation.PopAsync().ConfigureAwait(true);
+            if (Shell.Current is AppShell findShell)
+                findShell.GoToTab(AppShell.TabKind.Contacts);
             return;
         }
         if (Shell.Current is not AppShell shell)
@@ -1903,8 +1905,6 @@ public partial class ChatDetailPage : ContentPage
             shell.GoToTab(AppShell.TabKind.Chats);
         else if (choice == contacts)
             shell.GoToTab(AppShell.TabKind.Contacts);
-        else if (choice == network)
-            shell.GoToTab(AppShell.TabKind.Network);
         else if (choice == settings)
             shell.GoToTab(AppShell.TabKind.Settings);
     }
@@ -1978,7 +1978,8 @@ public partial class ChatDetailPage : ContentPage
             _chat.PeerNickname = display;
         Title = _chat != null ? FormatPeerTitle(_chat) : display;
         PeerNameLabel.Text = Title;
-        PeerIdLabel.Text = LocalizationUtils.GetStringByKeyWithFormat("chat.node", id);
+        PeerIdLabel.IsVisible = false;
+        PeerIdLabel.Text = "";
         RefreshSafetyLabel(chat);
         await ApplyPeerAvatarBestEffortAsync(chat, display).ConfigureAwait(true);
     }
@@ -2252,10 +2253,34 @@ public partial class ChatDetailPage : ContentPage
         SessionStatusLabel.Text = status switch
         {
             ChatHandshakeStatus.InProgress => LocalizationUtils.GetStringByKey("chat.session_negotiating"),
-            ChatHandshakeStatus.Established => LocalizationUtils.GetStringByKey("chat.session_established"),
+            ChatHandshakeStatus.Established => string.Empty,
             _ => string.Empty
         };
+        SessionStatusLabel.IsVisible = SessionStatusLabel.Text.Length > 0;
         RefreshQuantumPeerMark();
+    }
+
+    private async void OnMoreClicked(object? sender, EventArgs e)
+    {
+        var path = LocalizationUtils.GetStringByKey("chat.path_title");
+        var info = LocalizationUtils.GetStringByKey("chat.info");
+        var clear = LocalizationUtils.GetStringByKey("chat.clear_title");
+        var block = LocalizationUtils.GetStringByKey("blacklist.add");
+        var emergency = LocalizationUtils.GetStringByKey("safety.untrust_hint");
+        var cancel = LocalizationUtils.GetStringByKey("cancel");
+        var choice = await DisplayActionSheetAsync(LocalizationUtils.GetStringByKey("chat.more"), cancel, null,
+                path, info, clear, block, emergency)
+            .ConfigureAwait(true);
+        if (choice == path)
+            OnPathModeClicked(sender, e);
+        else if (choice == info)
+            OnChatInfoClicked(sender, e);
+        else if (choice == clear)
+            OnClearChatClicked(sender, e);
+        else if (choice == block)
+            OnBlockPeerClicked(sender, e);
+        else if (choice == emergency)
+            OnEmergencyUntrustClicked(sender, e);
     }
 
     private async void OnPathModeClicked(object? sender, EventArgs e)

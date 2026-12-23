@@ -35,6 +35,11 @@ public partial class AddChatPage : ContentPage
     {
         Title = LocalizationUtils.GetStringByKey("addchat.title");
         BackButton.Text = LocalizationUtils.GetStringByKey("common.back");
+        HintLabel.Text = LocalizationUtils.GetStringByKey("addcode.hint");
+        ShowCodeButton.Text = LocalizationUtils.GetStringByKey("addcode.show");
+        ScanCamButton.Text = LocalizationUtils.GetStringByKey("addcode.read");
+        ScanImgButton.Text = LocalizationUtils.GetStringByKey("addchat.scan_img");
+        AdvancedToggleButton.Text = LocalizationUtils.GetStringByKey("addcode.advanced");
         NickLabel.Text = LocalizationUtils.GetStringByKey("addchat.nick");
         IdLabel.Text = LocalizationUtils.GetStringByKey("addchat.id");
         PubKeyLabel.Text = LocalizationUtils.GetStringByKey("addchat.pubkey");
@@ -43,10 +48,14 @@ public partial class AddChatPage : ContentPage
         PeerNickEntry.Placeholder = LocalizationUtils.GetStringByKey("addchat.ph_nick");
         PeerIdEntry.Placeholder = LocalizationUtils.GetStringByKey("addchat.ph_id");
         PeerPubKeyEditor.Placeholder = LocalizationUtils.GetStringByKey("addchat.ph_key");
-        ScanCamButton.Text = LocalizationUtils.GetStringByKey("addchat.scan_cam");
-        ScanImgButton.Text = LocalizationUtils.GetStringByKey("addchat.scan_img");
         SaveButton.Text = LocalizationUtils.GetStringByKey("save");
     }
+
+    private async void OnShowCodeClicked(object? sender, EventArgs e) =>
+        await Navigation.PushAsync(MauiProgram.Services.GetRequiredService<MyQrPage>()).ConfigureAwait(true);
+
+    private void OnAdvancedToggleClicked(object? sender, EventArgs e) =>
+        AdvancedPanel.IsVisible = !AdvancedPanel.IsVisible;
 
     private async void OnBackClicked(object? sender, EventArgs e)
     {
@@ -186,6 +195,14 @@ public partial class AddChatPage : ContentPage
         }
     }
 
+    private async Task OpenChatAfterCodeAsync(int chatId)
+    {
+        await Navigation.PopModalAsync().ConfigureAwait(true);
+        var host = Shell.Current?.CurrentPage;
+        if (host != null)
+            await ChatNav.OpenChatAsync(host, chatId).ConfigureAwait(true);
+    }
+
     private void ApplyQrPayload(PeerQrPayload payload)
     {
         PeerNickEntry.Text = payload.N;
@@ -210,7 +227,7 @@ public partial class AddChatPage : ContentPage
 
             await _p2p.TryEnsureChatSessionStartedAsync(chat.Id, SynchronizationContext.Current).ConfigureAwait(true);
 
-            await Navigation.PopModalAsync().ConfigureAwait(true);
+            await OpenChatAfterCodeAsync(chat.Id).ConfigureAwait(true);
         }
         catch (Exception ex)
         {

@@ -4,14 +4,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:TorgLink.Maui"
              x:Class="TorgLink.Maui.ContactsPage"
-             Title="Контакты"
+             Title="People"
              Shell.NavBarIsVisible="False"
-             BackgroundColor="{DynamicResource PageBackground}">
-    <Grid RowDefinitions="Auto,Auto,*">
+             BackgroundColor="{DynamicResource PageBackground}"
+             SizeChanged="OnPageSizeChanged">
+    <Grid RowDefinitions="Auto,*">
         <local:AppHeaderView x:Name="Header" />
 
-        <VerticalStackLayout Grid.Row="1" Padding="16,4,16,10" Spacing="6">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <Grid x:Name="PeopleBody" Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="0">
+            <VerticalStackLayout x:Name="PeopleActions" Padding="16,4,16,10" Spacing="8">
                 <Border Stroke="{DynamicResource Hairline}" StrokeThickness="1"
                         BackgroundColor="{DynamicResource FieldBackground}"
                         StrokeShape="RoundRectangle 18" Padding="12,0">
@@ -23,71 +24,86 @@
                                FontSize="15" TextChanged="OnSearchChanged" />
                     </Grid>
                 </Border>
-                <Button x:Name="ScanButton" Grid.Column="1" FontSize="14" FontAttributes="Bold"
+                <Button x:Name="ScanButton" FontSize="14" FontAttributes="Bold"
                         CornerRadius="24" HeightRequest="48" Padding="16,0"
                         BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}"
                         Clicked="OnScanClicked" />
-            </Grid>
-            <HorizontalStackLayout x:Name="ScanStatusRow" IsVisible="False" Spacing="8">
-                <ActivityIndicator x:Name="ScanSpinner" WidthRequest="16" HeightRequest="16"
-                                   Color="{DynamicResource Accent}" />
-                <Label x:Name="ScanStatusLabel" FontSize="12" TextColor="{DynamicResource MutedText}"
-                       VerticalOptions="Center" LineBreakMode="TailTruncation" />
-            </HorizontalStackLayout>
-        </VerticalStackLayout>
+                <Button x:Name="NearbyButton" FontSize="14"
+                        CornerRadius="24" HeightRequest="48" Padding="16,0"
+                        BackgroundColor="Transparent" TextColor="{DynamicResource MidnightBlue}"
+                        BorderColor="{DynamicResource Hairline}" BorderWidth="1"
+                        Clicked="OnNearbyClicked" />
+                <Button x:Name="AddByCodeButton" FontSize="14"
+                        BackgroundColor="Transparent" TextColor="{DynamicResource Accent}"
+                        Clicked="OnAddByCodeClicked" />
+                <Button x:Name="ConnectServerButton" FontSize="14"
+                        BackgroundColor="Transparent" TextColor="{DynamicResource Accent}"
+                        Clicked="OnConnectServerClicked" IsVisible="False" />
+                <HorizontalStackLayout x:Name="ScanStatusRow" IsVisible="False" Spacing="8">
+                    <ActivityIndicator x:Name="ScanSpinner" WidthRequest="16" HeightRequest="16"
+                                       Color="{DynamicResource Accent}" />
+                    <Label x:Name="ScanStatusLabel" FontSize="12" TextColor="{DynamicResource MutedText}"
+                           VerticalOptions="Center" LineBreakMode="TailTruncation" />
+                </HorizontalStackLayout>
+            </VerticalStackLayout>
 
-        <CollectionView x:Name="ContactsCollection" Grid.Row="2" SelectionMode="None">
-            <CollectionView.EmptyView>
-                <Label x:Name="EmptyContactsLabel"
-                       TextColor="{DynamicResource MutedText}" HorizontalOptions="Center"
-                       VerticalOptions="Center" Margin="24" />
-            </CollectionView.EmptyView>
-            <CollectionView.ItemTemplate>
-                <DataTemplate>
-                    <Grid Padding="16,10" ColumnDefinitions="52,*" ColumnSpacing="12"
-                          Loaded="OnContactRowLoaded">
-                        <Grid.GestureRecognizers>
-                            <TapGestureRecognizer Tapped="OnContactRowTapped" />
-                        </Grid.GestureRecognizers>
-                        <Grid WidthRequest="48" HeightRequest="48">
-                            <Border WidthRequest="48" HeightRequest="48" StrokeThickness="0"
-                                    StrokeShape="RoundRectangle 24" BackgroundColor="{Binding AvatarColor}" />
-                            <Label Text="{Binding Initials}" TextColor="White" FontAttributes="Bold" FontSize="15"
-                                   HorizontalOptions="Center" VerticalOptions="Center" />
-                            <Ellipse WidthRequest="12" HeightRequest="12" Fill="{DynamicResource OnlineGreen}"
-                                     HorizontalOptions="End" VerticalOptions="End" Stroke="{DynamicResource AvatarRing}" StrokeThickness="2"
-                                     IsVisible="{Binding IsOnline}" />
-                        </Grid>
-                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
-                            <HorizontalStackLayout Spacing="8">
-                                <Label Text="{Binding Name}" FontSize="16" FontAttributes="Bold"
-                                       TextColor="{DynamicResource MidnightBlue}" VerticalOptions="Center">
+            <CollectionView x:Name="ContactsCollection" Grid.Column="1" SelectionMode="None">
+                <CollectionView.EmptyView>
+                    <Label x:Name="EmptyContactsLabel"
+                           TextColor="{DynamicResource MutedText}" HorizontalOptions="Center"
+                           VerticalOptions="Center" Margin="24" HorizontalTextAlignment="Center" />
+                </CollectionView.EmptyView>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Padding="16,10" ColumnDefinitions="52,*,Auto" ColumnSpacing="12"
+                              Loaded="OnContactRowLoaded">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnContactRowTapped" />
+                            </Grid.GestureRecognizers>
+                            <Grid WidthRequest="48" HeightRequest="48">
+                                <Border WidthRequest="48" HeightRequest="48" StrokeThickness="0"
+                                        StrokeShape="RoundRectangle 24" BackgroundColor="{Binding AvatarColor}" />
+                                <Label Text="{Binding Initials}" TextColor="White" FontAttributes="Bold" FontSize="15"
+                                       HorizontalOptions="Center" VerticalOptions="Center" />
+                                <Ellipse WidthRequest="12" HeightRequest="12" Fill="{DynamicResource OnlineGreen}"
+                                         HorizontalOptions="End" VerticalOptions="End" Stroke="{DynamicResource AvatarRing}" StrokeThickness="2"
+                                         IsVisible="{Binding IsOnline}" />
+                            </Grid>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                <HorizontalStackLayout Spacing="8">
+                                    <Label Text="{Binding Name}" FontSize="16" FontAttributes="Bold"
+                                           TextColor="{DynamicResource MidnightBlue}" VerticalOptions="Center">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsBot}" Value="True">
+                                                <Setter Property="TextColor" Value="#1C1C1E" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                    <Border IsVisible="{Binding IsBot}" BackgroundColor="{DynamicResource BotHighlight}"
+                                            Stroke="{DynamicResource BotHighlightBorder}" StrokeThickness="1" Padding="6,1"
+                                            StrokeShape="RoundRectangle 6" VerticalOptions="Center">
+                                        <Label Text="{Binding BotMark}" FontSize="11" FontAttributes="Bold"
+                                               TextColor="#1C1C1E" />
+                                    </Border>
+                                </HorizontalStackLayout>
+                                <Label Text="{Binding Detail}" FontSize="12" TextColor="{DynamicResource MutedText}"
+                                       LineBreakMode="TailTruncation">
                                     <Label.Triggers>
                                         <DataTrigger TargetType="Label" Binding="{Binding IsBot}" Value="True">
-                                            <Setter Property="TextColor" Value="#1C1C1E" />
+                                            <Setter Property="TextColor" Value="#3A3A3C" />
+                                            <Setter Property="LineBreakMode" Value="WordWrap" />
                                         </DataTrigger>
                                     </Label.Triggers>
                                 </Label>
-                                <Border IsVisible="{Binding IsBot}" BackgroundColor="{DynamicResource BotHighlight}"
-                                        Stroke="{DynamicResource BotHighlightBorder}" StrokeThickness="1" Padding="6,1"
-                                        StrokeShape="RoundRectangle 6" VerticalOptions="Center">
-                                    <Label Text="{Binding BotMark}" FontSize="11" FontAttributes="Bold"
-                                           TextColor="#1C1C1E" />
-                                </Border>
-                            </HorizontalStackLayout>
-                            <Label Text="{Binding Detail}" FontSize="12" TextColor="{DynamicResource MutedText}"
-                                   LineBreakMode="TailTruncation">
-                                <Label.Triggers>
-                                    <DataTrigger TargetType="Label" Binding="{Binding IsBot}" Value="True">
-                                        <Setter Property="TextColor" Value="#3A3A3C" />
-                                        <Setter Property="LineBreakMode" Value="WordWrap" />
-                                    </DataTrigger>
-                                </Label.Triggers>
-                            </Label>
-                        </VerticalStackLayout>
-                    </Grid>
-                </DataTemplate>
-            </CollectionView.ItemTemplate>
-        </CollectionView>
+                            </VerticalStackLayout>
+                            <Button Grid.Column="2" Text="{Binding WriteLabel}" FontSize="13"
+                                    Padding="12,0" HeightRequest="36" CornerRadius="18"
+                                    BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}"
+                                    Clicked="OnWriteClicked" VerticalOptions="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </Grid>
     </Grid>
 </ContentPage>

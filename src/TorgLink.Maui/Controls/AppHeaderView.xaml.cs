@@ -29,7 +29,8 @@ public partial class AppHeaderView : ContentView
     {
         ApplyProfileAccessibility();
         NickLabel.Text = user?.Nickname ?? "";
-        PortLabel.Text = user == null ? "" : LocalizationUtils.GetStringByKeyWithFormat("header.port", user.DataUdpPort);
+        PortLabel.IsVisible = false;
+        PortLabel.Text = "";
         if (user == null)
         {
             SelfAvatarHost.IsVisible = false;
@@ -42,11 +43,10 @@ public partial class AppHeaderView : ContentView
         }
 
         var meshOn = p2p.LocalScan.IsUdpListening || p2p.Settings.EnableUdpTransport;
-        MeshDot.Fill = meshOn ? TorgLinkTheme.Online : TorgLinkTheme.Offline;
+        MeshDot.IsVisible = false;
+        MeshLabel.IsVisible = false;
+        BtIcon.IsVisible = false;
         MeshLabel.Text = meshOn ? LocalizationUtils.GetStringByKey("header.mesh_on") : LocalizationUtils.GetStringByKey("header.mesh_off");
-        MeshLabel.TextColor = meshOn ? TorgLinkTheme.Online : TorgLinkTheme.Muted;
-        var btOn = p2p.Settings.EnableBluetoothTransport && p2p.LocalScan.IsBluetoothListening;
-        BtIcon.Opacity = btOn ? 1 : 0.28;
 
         SubscribeLinkStatus(p2p);
         _ = RefreshServerStatusAsync(p2p);
@@ -79,17 +79,33 @@ public partial class AppHeaderView : ContentView
 
     private void ApplyProfileAccessibility()
     {
-        var profile = LocalizationUtils.GetStringByKey("profile.title");
+        var profile = LocalizationUtils.GetStringByKey("tab.settings");
         ToolTipProperties.SetText(SelfAvatarHost, profile);
         SemanticProperties.SetDescription(SelfAvatarHost, profile);
+        if (ServerLabel.GestureRecognizers.Count == 0)
+        {
+            var open = new TapGestureRecognizer
+            {
+                Command = new Command(async () => await OpenConnectionAsync().ConfigureAwait(true))
+            };
+            ServerLabel.GestureRecognizers.Add(open);
+            ServerDot.GestureRecognizers.Add(open);
+        }
     }
 
-    private static async Task OpenProfileAsync()
+    private static Task OpenProfileAsync()
+    {
+        if (Shell.Current is AppShell shell)
+            shell.GoToTab(AppShell.TabKind.Settings);
+        return Task.CompletedTask;
+    }
+
+    private static async Task OpenConnectionAsync()
     {
         var current = Shell.Current?.CurrentPage;
-        if (current is null or ProfilePage)
+        if (current == null)
             return;
-        var page = MauiProgram.Services.GetRequiredService<ProfilePage>();
+        var page = MauiProgram.Services.GetRequiredService<NetworkPage>();
         await current.Navigation.PushAsync(page).ConfigureAwait(true);
     }
 

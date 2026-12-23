@@ -80,6 +80,8 @@ public partial class ChatsPage : ContentPage
         Title = LocalizationUtils.GetStringByKey("tab.chats");
         SearchEntry.Placeholder = LocalizationUtils.GetStringByKey("search");
         EmptyChatsLabel.Text = LocalizationUtils.GetStringByKey("chats.empty");
+        EmptyFindButton.Text = LocalizationUtils.GetStringByKey("chats.find_person");
+        CreateGroupButton.Text = LocalizationUtils.GetStringByKey("chats.new_group");
         SemanticProperties.SetDescription(CreateGroupButton, LocalizationUtils.GetStringByKey("groups.create.title"));
         _chats.ChatListChanged -= OnChatListChangedFromInvite;
         _chats.ChatListChanged += OnChatListChangedFromInvite;
@@ -497,28 +499,42 @@ public partial class ChatsPage : ContentPage
         await Navigation.PushAsync(page).ConfigureAwait(true);
     }
 
+    private void OnEmptyFindClicked(object? sender, EventArgs e)
+    {
+        if (Shell.Current is AppShell shell)
+            shell.GoToTab(AppShell.TabKind.Contacts);
+    }
+
     private async void OnAddChatClicked(object? sender, EventArgs e)
     {
         var choice = await DisplayActionSheetAsync(
             LocalizationUtils.GetStringByKey("chats.add_menu"),
             LocalizationUtils.GetStringByKey("cancel"),
             null,
-            LocalizationUtils.GetStringByKey("network.add_chat"),
-            LocalizationUtils.GetStringByKey("groups.hub.title")).ConfigureAwait(true);
+            LocalizationUtils.GetStringByKey("chats.find_person"),
+            LocalizationUtils.GetStringByKey("chats.new_group"),
+            LocalizationUtils.GetStringByKey("people.add_code")).ConfigureAwait(true);
 
-        if (choice == LocalizationUtils.GetStringByKey("groups.hub.title"))
+        if (choice == LocalizationUtils.GetStringByKey("chats.new_group"))
         {
             var hub = MauiProgram.Services.GetRequiredService<GroupsHubPage>();
             await Navigation.PushAsync(hub).ConfigureAwait(true);
             return;
         }
 
-        if (choice != LocalizationUtils.GetStringByKey("network.add_chat"))
+        if (choice == LocalizationUtils.GetStringByKey("people.add_code"))
+        {
+            var page = MauiProgram.Services.GetRequiredService<AddChatPage>();
+            await Navigation.PushModalAsync(new NavigationPage(page)).ConfigureAwait(true);
+            await RefreshAsync().ConfigureAwait(true);
+            return;
+        }
+
+        if (choice != LocalizationUtils.GetStringByKey("chats.find_person"))
             return;
 
-        var page = MauiProgram.Services.GetRequiredService<AddChatPage>();
-        await Navigation.PushModalAsync(new NavigationPage(page)).ConfigureAwait(true);
-        await RefreshAsync().ConfigureAwait(true);
+        if (Shell.Current is AppShell shell)
+            shell.GoToTab(AppShell.TabKind.Contacts);
     }
 
     private void OnChatRowLoaded(object? sender, EventArgs e)

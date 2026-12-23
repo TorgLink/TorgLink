@@ -4,15 +4,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:TorgLink.Maui"
              x:Class="TorgLink.Maui.NetworkPage"
-             Title="Network"
-             Shell.NavBarIsVisible="False"
+             Title="Connection"
+             Shell.NavBarIsVisible="True"
              BackgroundColor="{DynamicResource PageBackground}">
     <ScrollView>
         <VerticalStackLayout Spacing="14" Padding="0,0,0,20">
             <local:AppHeaderView x:Name="Header" />
-            <Label x:Name="LoRaPeersTitle" Text="LoRa / Meshtastic peers" FontAttributes="Bold" FontSize="16"
-                   TextColor="{DynamicResource MidnightBlue}" Margin="16,8,16,0" />
-            <CollectionView x:Name="LoRaPeersCollection" HeightRequest="220" Margin="0,0,0,8">
+            <Label x:Name="LoRaPeersTitle" FontAttributes="Bold" FontSize="16"
+                   TextColor="{DynamicResource MidnightBlue}" Margin="16,8,16,0" IsVisible="False" />
+            <CollectionView x:Name="LoRaPeersCollection" HeightRequest="220" Margin="0,0,0,8" IsVisible="False">
                 <CollectionView.ItemTemplate>
                     <DataTemplate>
                         <Grid Padding="16,6" ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -33,9 +33,9 @@
                 <Button x:Name="AddChatButton" Clicked="OnAddChatClicked" Style="{StaticResource NetworkTile}" />
                 <Button x:Name="MyQrButton" Grid.Column="1" Clicked="OnMyQrClicked"
                         Style="{StaticResource NetworkTile}" />
-                <Button x:Name="CopyKeyButton" Grid.Row="1" Clicked="OnCopyKeysClicked"
+                <Button x:Name="RoutingButton" Grid.Row="1" Grid.ColumnSpan="2" Clicked="OnRoutingClicked"
                         Style="{StaticResource NetworkTile}" />
-                <Button x:Name="RoutingButton" Grid.Row="1" Grid.Column="1" Clicked="OnRoutingClicked"
+                <Button x:Name="CopyKeyButton" IsVisible="False" Clicked="OnCopyKeysClicked"
                         Style="{StaticResource NetworkTile}" />
             </Grid>
             <Button x:Name="ServersButton" Clicked="OnServersClicked" Margin="16,0"
