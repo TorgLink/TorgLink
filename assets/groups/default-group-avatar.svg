@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Default group avatar">
+  <defs>
+    <clipPath id="badge-clip">
+      <circle cx="128" cy="128" r="124"/>
+    </clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="124" fill="#808080"/>
+  <g clip-path="url(#badge-clip)" fill="#FFFFFF">
+    <circle cx="85.5" cy="86.5" r="21.5"/>
+    <ellipse cx="85.5" cy="166" rx="47.5" ry="60"/>
+    <circle cx="170.5" cy="86.5" r="21.5"/>
+    <ellipse cx="170.5" cy="166" rx="47.5" ry="60"/>
+    <g fill="#808080" stroke="#808080" stroke-width="6.5" stroke-linejoin="round">
+      <circle cx="128" cy="104" r="30.5"/>
+      <path d="M 111 132 C 82 137 60 158 60 188 C 60 222 88 243 128 243 C 168 243 196 222 196 188 C 196 158 174 137 145 132 Z"/>
+    </g>
+    <circle cx="128" cy="104" r="30.5"/>
+    <path d="M 111 132 C 82 137 60 158 60 188 C 60 222 88 243 128 243 C 168 243 196 222 196 188 C 196 158 174 137 145 132 Z"/>
+  </g>
+</svg>

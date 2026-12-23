@@ -20,6 +20,7 @@ using ShortP2P.Discovery.Pings;
 using ShortP2P.Discovery.Profile;
 using ShortP2P.Discovery.RouteTables;
 using TorgLink.Maui.Services;
+using TorgLink.Groups;
 using ShortP2P.Client.Transport;
 using ShortP2P.Transport;
 using ShortP2P.Transport.Abstractions;
@@ -231,6 +232,29 @@ public static class MauiProgram
         builder.Services.AddTransient<LanScanPage>();
         builder.Services.AddTransient<BlacklistPage>();
         builder.Services.AddTransient<LogsPage>();
+        builder.Services.AddSingleton<GroupRepository>();
+        builder.Services.AddSingleton<GroupInviteIngress>();
+        builder.Services.AddSingleton<GroupInviteIngressHost>();
+        builder.Services.AddSingleton<GroupQuorumClient>();
+        builder.Services.AddSingleton<IGroupInviteWireSender>(sp => new GroupInviteWireSender(
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<IUdpTransportFactory>(),
+            sp.GetRequiredService<MessengerServerSyncService>(),
+            dest => sp.GetService<IAdditionalTransportProvider>()?.ResolveOutbound(dest)));
+        builder.Services.AddSingleton<IGroupService>(sp => new SqliteGroupService(
+            sp.GetRequiredService<GroupRepository>(),
+            sp.GetRequiredService<IMessengerServerRepository>(),
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<IGroupInviteWireSender>(),
+            sp.GetRequiredService<GroupQuorumClient>()));
+        builder.Services.AddSingleton<IGroupAttachmentCompressOffer, StubGroupAttachmentCompressOffer>();
+        builder.Services.AddSingleton<GroupCrOutboxWorker>();
+        builder.Services.AddSingleton<GroupLocalMessageSendWorker>();
+        builder.Services.AddTransient<GroupsHubPage>();
+        builder.Services.AddTransient<CreateGroupPage>();
+        builder.Services.AddTransient<JoinGroupPage>();
         builder.Services.AddTransient<AppShell>();
 
 #if DEBUG
@@ -239,6 +263,7 @@ public static class MauiProgram
 
         var app = builder.Build();
         Services = app.Services;
+        Services.GetRequiredService<GroupInviteIngressHost>().Start();
         var logFactory = Services.GetRequiredService<ILoggerFactory>();
         AppLog.Initialize(logFactory);
         P2PSession.TrafficLogger = logFactory.CreateLogger<P2PSession>();

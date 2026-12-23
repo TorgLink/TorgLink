@@ -7,7 +7,6 @@ namespace TorgLink.Maui;
 
 public partial class AppHeaderView : ContentView
 {
-    private static readonly Color ServerWaiting = Color.FromArgb("#E6B422");
     private int _serverStatusEpoch;
     private UserP2pRuntime? _p2p;
     private MessengerServerManager? _manager;
@@ -131,9 +130,9 @@ public partial class AppHeaderView : ContentView
                 ServerLabel.TextColor = TorgLinkTheme.Online;
                 break;
             case MessengerServerLinkStatus.Waiting:
-                ServerDot.Fill = ServerWaiting;
+                ServerDot.Fill = TorgLinkTheme.ServerWaiting;
                 ServerLabel.Text = LocalizationUtils.GetStringByKey("header.server_wait");
-                ServerLabel.TextColor = ServerWaiting;
+                ServerLabel.TextColor = TorgLinkTheme.ServerWaiting;
                 break;
             case MessengerServerLinkStatus.Disconnected:
                 ServerDot.Fill = TorgLinkTheme.Danger;

@@ -8,7 +8,7 @@ public sealed class LanguageSelectPage : ContentPage
     private readonly Label _warning = new()
     {
         FontSize = 13,
-        TextColor = Color.FromArgb("#FF9500"),
+        TextColor = TorgLinkTheme.Warning,
         HorizontalTextAlignment = TextAlignment.Center,
         IsVisible = false
     };
@@ -112,4 +112,3 @@ public sealed class LanguageSelectPage : ContentPage
             new NavigationPage(MauiProgram.Services.GetRequiredService<LoginPage>());
     }
 }
-

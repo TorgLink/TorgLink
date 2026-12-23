@@ -23,13 +23,22 @@ public partial class App : MauiWinUIApplication
         this.InitializeComponent();
         UnhandledException += (_, e) =>
         {
-            var sb = new System.Text.StringBuilder();
-            for (var ex = e.Exception; ex != null; ex = ex.InnerException)
-                sb.Append(" -> ").Append(ex.GetType().FullName).Append(" hr=0x")
-                  .Append(unchecked((uint)ex.HResult).ToString("X8")).Append(": ").Append(ex.Message);
-            NLog.LogManager.GetLogger("GlobalExceptions")
-                .Error("WinUI UnhandledException (Handled={Handled}): {Chain}", sb.ToString());
-            NLog.LogManager.Flush();
+            // Always mark handled first — logging must not leave the process as fatal 0xC000027B.
+            e.Handled = true;
+            try
+            {
+                var sb = new System.Text.StringBuilder();
+                for (var ex = e.Exception; ex != null; ex = ex.InnerException)
+                    sb.Append(" -> ").Append(ex.GetType().FullName).Append(" hr=0x")
+                      .Append(unchecked((uint)ex.HResult).ToString("X8")).Append(": ").Append(ex.Message);
+                NLog.LogManager.GetLogger("GlobalExceptions")
+                    .Error(e.Exception, "WinUI UnhandledException: {0}", sb.ToString());
+                NLog.LogManager.Flush();
+            }
+            catch
+            {
+                // ignore — keep process alive
+            }
         };
     }
 

@@ -47,7 +47,9 @@ internal static class ThemeService
         Set(app, "PrimaryDark", p.AccentDark);
         Set(app, "PageBackground", p.PageBackground);
         Set(app, "Surface", p.Surface);
-        Set(app, "ChatSidebarBackground", p.IsDark ? Color.FromArgb("#2F4F4F") : p.Surface);
+        Set(app, "ChatSidebarBackground", p.IsMonochrome
+            ? Color.FromArgb("#0D0D0D")
+            : p.IsDark ? Color.FromArgb("#2F4F4F") : p.Surface);
         Set(app, "FieldBackground", p.FieldBackground);
         Set(app, "TextPrimary", p.TextPrimary);
         Set(app, "MidnightBlue", p.TextPrimary);
@@ -61,12 +63,18 @@ internal static class ThemeService
         Set(app, "OnlineGreen", p.Online);
         Set(app, "TabBarBackground", p.Surface);
         Set(app, "Danger", p.Danger);
+        Set(app, "Warning", p.Warning);
         Set(app, "Magenta", p.Accent);
         Set(app, "OffBlack", p.PageBackground);
         // Hover/press for chat & contact list rows: gray on dark themes, light-gray on light.
-        Set(app, "ListRowHover", p.IsDark
-            ? Color.FromArgb("#3A3A3C")
-            : Color.FromArgb("#E5E5EA"));
+        Set(app, "ListRowHover", p.IsMonochrome
+            ? Color.FromArgb("#2E2E2E")
+            : p.IsDark ? Color.FromArgb("#3A3A3C") : Color.FromArgb("#E5E5EA"));
+        // Ring around the online dot: white works on colored avatars, black on monochrome ones.
+        Set(app, "AvatarRing", p.IsMonochrome ? Color.FromArgb("#000000") : Colors.White);
+        // Bot rows/badges keep their warm highlight in color themes and use gray in mono.
+        Set(app, "BotHighlight", p.IsMonochrome ? Color.FromArgb("#E6E6E6") : Color.FromArgb("#F6E27A"));
+        Set(app, "BotHighlightBorder", p.IsMonochrome ? Color.FromArgb("#808080") : Color.FromArgb("#C9A227"));
 
         app.Resources["PrimaryBrush"] = new SolidColorBrush(p.Accent);
         app.Resources["SecondaryBrush"] = new SolidColorBrush(p.Surface);

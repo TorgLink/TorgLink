@@ -45,4 +45,5 @@ public sealed class MessageRowVm
     public bool IsRetryable => Outgoing && DeliveryStatus == MessageDeliveryStatus.Failed && MessageId > 0;
     public Color BubbleColor { get; init; } = Colors.White;
     public string TimeLabel { get; init; } = "";
+    public Color TimeColor { get; init; } = Colors.Gray;
 }

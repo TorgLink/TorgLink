@@ -9,6 +9,7 @@ using ShortP2P.Client.Data;
 using ShortP2P.Client.Services;
 using ShortP2P.Client.Services.MessengerServers;
 using ShortP2P.Discovery.Profile;
+using TorgLink.Groups;
 using TorgLink.Localization;
 
 namespace TorgLink.Maui;
@@ -19,6 +20,7 @@ public partial class ChatsPage : ContentPage
     private readonly List<ChatListRowVm> _allRows = [];
     private readonly ObservableCollection<ChatListRowVm> _chatRows = [];
     private readonly ChatRepository _chats;
+    private readonly IGroupService _groups;
     private readonly ILogger<ChatsPage> _logger;
     private readonly MessengerServerManager _messengerServers;
     private readonly PeerBlacklist _blacklist;
@@ -32,7 +34,7 @@ public partial class ChatsPage : ContentPage
 
     public ChatsPage(AuthService auth, ChatRepository chats, UserP2pRuntime p2p,
         MessengerServerManager messengerServers, PeerBlacklist blacklist,
-        ILogger<ChatsPage> logger)
+        IGroupService groups, ILogger<ChatsPage> logger)
     {
         InitializeComponent();
         _auth = auth;
@@ -40,6 +42,7 @@ public partial class ChatsPage : ContentPage
         _p2p = p2p;
         _messengerServers = messengerServers;
         _blacklist = blacklist;
+        _groups = groups;
         _logger = logger;
         ChatsCollection.ItemsSource = _chatRows;
     }
@@ -77,6 +80,7 @@ public partial class ChatsPage : ContentPage
         Title = LocalizationUtils.GetStringByKey("tab.chats");
         SearchEntry.Placeholder = LocalizationUtils.GetStringByKey("search");
         EmptyChatsLabel.Text = LocalizationUtils.GetStringByKey("chats.empty");
+        SemanticProperties.SetDescription(CreateGroupButton, LocalizationUtils.GetStringByKey("groups.create.title"));
         _chats.ChatListChanged -= OnChatListChangedFromInvite;
         _chats.ChatListChanged += OnChatListChangedFromInvite;
         _chats.ChatCreated -= OnChatCreated;
@@ -91,8 +95,24 @@ public partial class ChatsPage : ContentPage
         _messengerServers.TrustThreatDetected += OnMessengerServerTrustThreat;
         _blacklist.Changed -= OnBlacklistChanged;
         _blacklist.Changed += OnBlacklistChanged;
+        // P2P → ingress is owned by GroupInviteIngressHost (process lifetime).
+        var ingress = MauiProgram.Services.GetRequiredService<GroupInviteIngress>();
+        ingress.Incoming -= OnIncomingGroupInvite;
+        ingress.Incoming += OnIncomingGroupInvite;
+        _groups.GroupsChanged -= OnGroupsChanged;
+        _groups.GroupsChanged += OnGroupsChanged;
         AttachPeerProfileHooks();
         EnsurePresenceRefreshTimerStarted();
+        try
+        {
+            MauiProgram.Services.GetRequiredService<GroupCrOutboxWorker>().Start();
+            MauiProgram.Services.GetRequiredService<GroupLocalMessageSendWorker>().Start();
+        }
+        catch
+        {
+            // Worker starts again from messenger bootstrap if DI is not ready yet.
+        }
+
         var u = _auth.CurrentUser;
         if (u != null)
         {
@@ -144,10 +164,37 @@ public partial class ChatsPage : ContentPage
         _chats.ChatCreated -= OnChatCreated;
         _messengerServers.TrustThreatDetected -= OnMessengerServerTrustThreat;
         _blacklist.Changed -= OnBlacklistChanged;
+        MauiProgram.Services.GetRequiredService<GroupInviteIngress>().Incoming -= OnIncomingGroupInvite;
+        _groups.GroupsChanged -= OnGroupsChanged;
         DetachPeerProfileHooks();
         if (_presenceRefreshTimer != null)
             _presenceRefreshTimer.Stop();
         base.OnDisappearing();
+    }
+
+    private void OnGroupsChanged() => _ = RefreshAsync();
+
+    private void OnIncomingGroupInvite(object? sender, GroupInviteReceivedEventArgs e)
+    {
+        // P2P / messenger-server callbacks arrive off the UI thread.
+        MainThread.BeginInvokeOnMainThread(() => _ = RecordIncomingGroupInviteAsync(e));
+    }
+
+    private async Task RecordIncomingGroupInviteAsync(GroupInviteReceivedEventArgs e)
+    {
+        try
+        {
+            await _groups.RecordIncomingGroupInviteAsync(
+                    e.Invite.GroupId,
+                    e.InviterNetworkIdShort,
+                    e.InviterNickname)
+                .ConfigureAwait(true);
+            await RefreshAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Record incoming group invite failed");
+        }
     }
 
     private void AttachPeerProfileHooks()
@@ -301,6 +348,12 @@ public partial class ChatsPage : ContentPage
             built.Add(new ChatListRowVm(c, last, _p2p.LocalScan.IsPeerSeenRecentlyOnLan(c.PeerNetworkIdShort)));
         }
 
+        _groups.SetLocalIdentity(u.NetworkIdShort, u.Nickname);
+        foreach (var g in await _groups.ListMyGroupsAsync().ConfigureAwait(false))
+            built.Add(ChatListRowVm.FromGroup(g));
+
+        built.Sort((a, b) => b.Chat.UpdatedUtcTicks.CompareTo(a.Chat.UpdatedUtcTicks));
+
         await ApplyPeerAvatarsAsync(built).ConfigureAwait(false);
 
         await MainThread.InvokeOnMainThreadAsync(() =>
@@ -320,6 +373,8 @@ public partial class ChatsPage : ContentPage
 
         foreach (var row in rows)
         {
+            if (row.IsGroup)
+                continue;
             try
             {
                 var snap = await store.GetAsync(CompressedNetworkId.FromShortString(row.PeerNetworkIdShort))
@@ -436,8 +491,31 @@ public partial class ChatsPage : ContentPage
         }
     }
 
+    private async void OnCreateGroupClicked(object? sender, EventArgs e)
+    {
+        var page = MauiProgram.Services.GetRequiredService<CreateGroupPage>();
+        await Navigation.PushAsync(page).ConfigureAwait(true);
+    }
+
     private async void OnAddChatClicked(object? sender, EventArgs e)
     {
+        var choice = await DisplayActionSheetAsync(
+            LocalizationUtils.GetStringByKey("chats.add_menu"),
+            LocalizationUtils.GetStringByKey("cancel"),
+            null,
+            LocalizationUtils.GetStringByKey("network.add_chat"),
+            LocalizationUtils.GetStringByKey("groups.hub.title")).ConfigureAwait(true);
+
+        if (choice == LocalizationUtils.GetStringByKey("groups.hub.title"))
+        {
+            var hub = MauiProgram.Services.GetRequiredService<GroupsHubPage>();
+            await Navigation.PushAsync(hub).ConfigureAwait(true);
+            return;
+        }
+
+        if (choice != LocalizationUtils.GetStringByKey("network.add_chat"))
+            return;
+
         var page = MauiProgram.Services.GetRequiredService<AddChatPage>();
         await Navigation.PushModalAsync(new NavigationPage(page)).ConfigureAwait(true);
         await RefreshAsync().ConfigureAwait(true);
@@ -482,18 +560,19 @@ public partial class ChatsPage : ContentPage
 
     private async void OnBlockChatClicked(object? sender, EventArgs e)
     {
-        ChatEntity? chat = null;
+        ChatListRowVm? rowVm = null;
         for (var p = sender as Element; p != null; p = p.Parent)
             if (p.BindingContext is ChatListRowVm row)
             {
-                chat = row.Chat;
+                rowVm = row;
                 break;
             }
 
         var u = _auth.CurrentUser;
-        if (chat == null || u == null)
+        if (rowVm == null || u == null || rowVm.IsGroup)
             return;
 
+        var chat = rowVm.Chat;
         await BlacklistUi.ConfirmAndBlockAsync(
                 this, _blacklist, u.Id, chat.PeerNetworkIdShort, chat.PeerNickname,
                 chat.IsBot, _messengerServers).ConfigureAwait(true);
@@ -515,6 +594,12 @@ public partial class ChatsPage : ContentPage
         if (row == null)
             return;
 
+        if (row.IsGroup)
+        {
+            await OpenGroupRowAsync(row).ConfigureAwait(true);
+            return;
+        }
+
         var chatId = row.Chat.Id;
         try
         {
@@ -525,6 +610,52 @@ public partial class ChatsPage : ContentPage
             _logger.LogWarning(ex, "Open chat {ChatId} failed", chatId);
             await DisplayAlertAsync(LocalizationUtils.GetStringByKey("chats.open_failed"), ex.Message, LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
         }
+    }
+
+    private async Task OpenGroupRowAsync(ChatListRowVm row)
+    {
+        var group = row.Group;
+        if (group == null)
+            return;
+
+        if (group.MyStatus == GroupMemberStatus.IncomingInvite)
+        {
+            await HandleIncomingGroupInviteCardAsync(group).ConfigureAwait(true);
+            return;
+        }
+
+        if (!group.CanOpenGroupChat)
+        {
+            var key = group.IsRejected
+                ? "groups.chat.blocked_rejected"
+                : "groups.chat.blocked_pending";
+            await DisplayAlertAsync(
+                LocalizationUtils.GetStringByKey("groups.chat.title"),
+                LocalizationUtils.GetStringByKey(key),
+                LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            return;
+        }
+
+        var compress = MauiProgram.Services.GetRequiredService<IGroupAttachmentCompressOffer>();
+        await Navigation.PushAsync(new GroupChatPage(_groups, compress, _auth, group.GroupId))
+            .ConfigureAwait(true);
+    }
+
+    private async Task HandleIncomingGroupInviteCardAsync(GroupSummary group)
+    {
+        var inviter = string.IsNullOrWhiteSpace(group.OwnerNetworkId) ? "?" : group.OwnerNetworkId;
+        var accept = await DisplayAlertAsync(
+            LocalizationUtils.GetStringByKey("groups.invite.title"),
+            LocalizationUtils.GetStringByKeyWithFormat("groups.invite.prompt", inviter),
+            LocalizationUtils.GetStringByKey("groups.invite.accept"),
+            LocalizationUtils.GetStringByKey("groups.invite.decline")).ConfigureAwait(true);
+
+        if (accept)
+            await _groups.AcceptGroupInviteAsync(group.GroupId).ConfigureAwait(true);
+        else
+            await _groups.DeclineGroupInviteAsync(group.GroupId).ConfigureAwait(true);
+
+        await RefreshAsync().ConfigureAwait(true);
     }
 }
 
@@ -544,17 +675,64 @@ public sealed class ChatListRowVm : INotifyPropertyChanged
     public ChatListRowVm(ChatEntity chat, ChatMessageEntity? last, bool isPeerOnline)
     {
         Chat = chat;
+        Group = null;
         _isPeerOnline = isPeerOnline;
         _initials = TorgLinkTheme.Initials(chat.PeerNickname);
         _avatarColor = TorgLinkTheme.AvatarColor(chat.PeerNetworkIdShort);
         (_lastPreview, _timeLabel, _deliveryGlyph, _deliveryGlyphColor, _showDelivery) = FromLast(last);
     }
 
+    private ChatListRowVm(ChatEntity chat, GroupSummary group, string preview)
+    {
+        Chat = chat;
+        Group = group;
+        _isPeerOnline = false;
+        // TRL-104: groups without a custom avatar use the local default image.
+        _initials = "";
+        _avatarImage = GroupAvatarUi.DefaultSource;
+        _avatarColor = Colors.Transparent;
+        _lastPreview = preview;
+        _timeLabel = "";
+        _deliveryGlyph = GroupChatListUi.MembershipBadge(group.MyStatus);
+        _deliveryGlyphColor = group.IsRejected ? TorgLinkTheme.Danger : TorgLinkTheme.Pending;
+        _showDelivery = _deliveryGlyph.Length > 0;
+    }
+
+    public static ChatListRowVm FromGroup(GroupSummary group)
+    {
+        var chat = new ChatEntity
+        {
+            Id = GroupChatListUi.SyntheticChatId(group.GroupId),
+            PeerNickname = group.Name,
+            PeerNetworkIdShort = GroupChatListUi.NetworkIdKey(group.GroupId),
+            PeerKeySourceKind = GroupChatListUi.PeerKeySourceKind,
+            PeerKeySourceDetail = group.MyStatus.ToString(),
+            UpdatedUtcTicks = DateTime.UtcNow.Ticks
+        };
+        var preview = group.MyStatus switch
+        {
+            GroupMemberStatus.IncomingInvite => LocalizationUtils.GetStringByKey("groups.chat.preview_invite"),
+            GroupMemberStatus.PendingJoin => LocalizationUtils.GetStringByKey("groups.chat.preview_pending"),
+            GroupMemberStatus.Rejected => LocalizationUtils.GetStringByKey("groups.chat.preview_rejected"),
+            _ => LocalizationUtils.GetStringByKey("groups.chat.empty")
+        };
+        return new ChatListRowVm(chat, group, preview);
+    }
+
     public ChatEntity Chat { get; }
+    public GroupSummary? Group { get; private set; }
+    public bool IsGroup => Group != null;
     public string PeerNickname => Chat.PeerNickname;
-    /// <summary>Nickname with quantum mark when <see cref="ChatEntity.MlKemSessionVerified"/>.</summary>
-    public string DisplayName =>
-        Chat.MlKemSessionVerified ? Chat.PeerNickname + " ⚛️" : Chat.PeerNickname;
+    /// <summary>Nickname with quantum mark when <see cref="ChatEntity.MlKemSessionVerified"/>; group badge when pending/rejected.</summary>
+    public string DisplayName
+    {
+        get
+        {
+            if (Group != null)
+                return Group.ListDisplayName;
+            return Chat.MlKemSessionVerified ? Chat.PeerNickname + " ⚛️" : Chat.PeerNickname;
+        }
+    }
     public string PeerNetworkIdShort => Chat.PeerNetworkIdShort;
     public string Initials => _initials;
     public Color AvatarColor => _avatarColor;
@@ -618,6 +796,8 @@ public sealed class ChatListRowVm : INotifyPropertyChanged
     {
         if (ReferenceEquals(this, other))
             return;
+        if (other.Group != null)
+            Group = other.Group;
         UpdateLastPreview(other._lastPreview, other._timeLabel, other._deliveryGlyph, other._deliveryGlyphColor,
             other._showDelivery);
         NotifyDisplayNameChanged();
@@ -631,7 +811,7 @@ public sealed class ChatListRowVm : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowInitials)));
         }
 
-        IsPeerOnline = other.IsPeerOnline;
+        IsPeerOnline = other.IsGroup ? false : other.IsPeerOnline;
     }
 
     public void UpdateLast(ChatMessageEntity? last)
@@ -643,6 +823,14 @@ public sealed class ChatListRowVm : INotifyPropertyChanged
 
     private void ApplyPeerVisuals()
     {
+        if (IsGroup)
+        {
+            // Keep the default group badge transparent around its own grey circle.
+            Set(ref _avatarColor, Colors.Transparent, nameof(AvatarColor));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PeerNickname)));
+            return;
+        }
+
         Set(ref _initials, TorgLinkTheme.Initials(Chat.PeerNickname), nameof(Initials));
         Set(ref _avatarColor, TorgLinkTheme.AvatarColor(Chat.PeerNetworkIdShort), nameof(AvatarColor));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PeerNickname)));
@@ -685,11 +873,10 @@ public sealed class ChatListRowVm : INotifyPropertyChanged
             ds = MessageDeliveryStatus.Delivered;
         return ds switch
         {
-            MessageDeliveryStatus.Pending => (preview, time, "\u23f3", Color.FromArgb("#B8860B"), true),
-            MessageDeliveryStatus.Sent => (preview, time, OutgoingDeliveryIndicators.Sent, TorgLinkTheme.Check, true),
-            MessageDeliveryStatus.Failed => (preview, time, "!", Colors.Red, true),
-            _ => (preview, time, OutgoingDeliveryIndicators.Delivered, TorgLinkTheme.Check, true)
+            MessageDeliveryStatus.Pending => (preview, time, "\u23f3", TorgLinkTheme.Pending, true),
+            MessageDeliveryStatus.Sent => (preview, time, OutgoingDeliveryIndicators.Sent, TorgLinkTheme.ListCheck, true),
+            MessageDeliveryStatus.Failed => (preview, time, "!", TorgLinkTheme.Danger, true),
+            _ => (preview, time, OutgoingDeliveryIndicators.Delivered, TorgLinkTheme.ListCheck, true)
         };
     }
 }
-

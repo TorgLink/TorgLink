@@ -10,7 +10,7 @@
     <Grid RowDefinitions="Auto,Auto,*">
         <local:AppHeaderView x:Name="Header" />
 
-        <Grid Grid.Row="1" Padding="16,4,16,10" ColumnDefinitions="*,48" ColumnSpacing="10">
+        <Grid Grid.Row="1" Padding="16,4,16,10" ColumnDefinitions="*,48,48" ColumnSpacing="10">
             <Border Stroke="{DynamicResource Hairline}" StrokeThickness="1" BackgroundColor="{DynamicResource FieldBackground}"
                     StrokeShape="RoundRectangle 18" Padding="12,0">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
@@ -21,7 +21,12 @@
                            FontSize="15" TextChanged="OnSearchChanged" />
                 </Grid>
             </Border>
-            <Button Grid.Column="1" Text="+" FontSize="22" FontAttributes="Bold" CornerRadius="24"
+            <Button x:Name="CreateGroupButton" Grid.Column="1"
+                    Text="𐀪𐀪𐀪" FontSize="11" CornerRadius="24"
+                    WidthRequest="48" HeightRequest="48" Padding="0"
+                    BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}"
+                    Clicked="OnCreateGroupClicked" />
+            <Button Grid.Column="2" Text="+" FontSize="22" FontAttributes="Bold" CornerRadius="24"
                     WidthRequest="48" HeightRequest="48" Padding="0"
                     BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}" Clicked="OnAddChatClicked" />
         </Grid>
@@ -54,8 +59,8 @@
                                         IsVisible="{Binding HasAvatar}">
                                     <Image Source="{Binding AvatarImage}" Aspect="AspectFill" />
                                 </Border>
-                                <Ellipse WidthRequest="12" HeightRequest="12" Fill="#34C759"
-                                         HorizontalOptions="End" VerticalOptions="End" Stroke="White"
+                                <Ellipse WidthRequest="12" HeightRequest="12" Fill="{DynamicResource OnlineGreen}"
+                                         HorizontalOptions="End" VerticalOptions="End" Stroke="{DynamicResource AvatarRing}"
                                          StrokeThickness="2" IsVisible="{Binding IsPeerOnline}" />
                             </Grid>
                             <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">

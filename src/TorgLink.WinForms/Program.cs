@@ -129,12 +129,33 @@ internal static class Program
         services.AddTransient<MainForm>();
         services.AddTransient<AddChatForm>();
         services.AddTransient<MessengerServersForm>();
+        services.AddSingleton<ShortP2P.Client.Services.GroupRepository>();
+        services.AddSingleton<TorgLink.Groups.GroupInviteIngress>();
+        services.AddSingleton<TorgLink.Groups.GroupInviteIngressHost>();
+        services.AddSingleton<TorgLink.Groups.GroupQuorumClient>();
+        services.AddSingleton<TorgLink.Groups.IGroupInviteWireSender>(sp => new TorgLink.Groups.GroupInviteWireSender(
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<IUdpTransportFactory>(),
+            sp.GetRequiredService<MessengerServerSyncService>()));
+        services.AddSingleton<TorgLink.Groups.IGroupService>(sp => new TorgLink.Groups.SqliteGroupService(
+            sp.GetRequiredService<ShortP2P.Client.Services.GroupRepository>(),
+            sp.GetRequiredService<IMessengerServerRepository>(),
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<TorgLink.Groups.IGroupInviteWireSender>(),
+            sp.GetRequiredService<TorgLink.Groups.GroupQuorumClient>()));
+        services.AddSingleton<TorgLink.Groups.IGroupAttachmentCompressOffer, TorgLink.Groups.StubGroupAttachmentCompressOffer>();
+        services.AddSingleton<TorgLink.Groups.GroupCrOutboxWorker>();
+        services.AddSingleton<TorgLink.Groups.GroupLocalMessageSendWorker>();
+        services.AddTransient<GroupsHubForm>();
         // LanScanForm is constructed from MainForm with UI callbacks.
 
         // Singletons include IAsyncDisposable-only services (LocalNetworkScanner,
         // MessengerServerSyncService, MessengerServerManager). Sync ServiceProvider.Dispose()
         // throws InvalidOperationException for those — always tear down via DisposeAsync.
         var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<TorgLink.Groups.GroupInviteIngressHost>().Start();
         var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("TorgLink.WinForms");
         logger.LogDebug("TorgLink WinForms (net472) started; logs={LogsDir}", logsDir);
 
@@ -167,7 +188,11 @@ internal static class Program
 
                 var sync = provider.GetRequiredService<MessengerServerSyncService>();
                 var manager = provider.GetRequiredService<MessengerServerManager>();
-                MessengerServersBootstrap.EnsureRunningAsync(sync, manager, logger).GetAwaiter().GetResult();
+                var groupOutbox = provider.GetRequiredService<TorgLink.Groups.GroupCrOutboxWorker>();
+                var groupMessageSend =
+                    provider.GetRequiredService<TorgLink.Groups.GroupLocalMessageSendWorker>();
+                MessengerServersBootstrap.EnsureRunningAsync(sync, manager, logger, groupOutbox, groupMessageSend)
+                    .GetAwaiter().GetResult();
                 try
                 {
                     using var main = provider.GetRequiredService<MainForm>();

@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ShortP2P.Auth;
@@ -9,6 +10,7 @@ using ShortP2P.Client.Services.MessengerServers;
 using ShortP2P.Crypto;
 using ShortP2P.Discovery;
 using ShortP2P.Transport;
+using TorgLink.Groups;
 using TorgLink.Localization;
 
 namespace TorgLink.WinForms;
@@ -29,6 +31,7 @@ public sealed partial class MainForm : AppForm
 
     private readonly Dictionary<int, ChatForm> _openChats = new();
     private int? _pendingOpenChatId;
+    private Button _btnGroups = null!;
 
     public MainForm()
     {
@@ -49,6 +52,15 @@ public sealed partial class MainForm : AppForm
         _chats = chats;
         _services = services;
         _logger = logger;
+
+        _btnGroups = new Button { AutoSize = true, Margin = new Padding(3) };
+        _toolbar.Controls.Add(_btnGroups);
+        _toolbar.Controls.SetChildIndex(_btnGroups, 1);
+        _btnGroups.Click += (_, _) =>
+        {
+            using var f = _services.GetRequiredService<GroupsHubForm>();
+            f.ShowDialog(this);
+        };
 
         _btnAdd.Click += (_, _) => OnAddChat();
         _btnLan.Click += (_, _) => OnLanScan();
@@ -102,6 +114,8 @@ public sealed partial class MainForm : AppForm
     {
         Text = "TorgLink";
         _btnAdd.Text = LocalizationUtils.GetStringByKey("network.add_chat");
+        if (_btnGroups != null)
+            _btnGroups.Text = LocalizationUtils.GetStringByKey("groups.hub.title");
         _btnLan.Text = LocalizationUtils.GetStringByKey("tab.contacts");
         _btnServers.Text = LocalizationUtils.GetStringByKey("network.servers");
         _btnMyQr.Text = LocalizationUtils.GetStringByKey("network.my_qr");
@@ -112,7 +126,7 @@ public sealed partial class MainForm : AppForm
     private void ApplyListRowHeight()
     {
         using var bold = new Font(_list.Font, FontStyle.Bold);
-        _list.ItemHeight = Math.Max(bold.Height + 8, 26);
+        _list.ItemHeight = Math.Max(bold.Height + 8, 44);
     }
 
     /// <summary>
@@ -157,6 +171,12 @@ public sealed partial class MainForm : AppForm
         _chats.IncomingChatInvite += OnIncomingChatInvite;
         _chats.ChatMessageAppended -= OnChatMessageAppended;
         _chats.ChatMessageAppended += OnChatMessageAppended;
+        var ingress = _services.GetRequiredService<GroupInviteIngress>();
+        ingress.Incoming -= OnIncomingGroupInvite;
+        ingress.Incoming += OnIncomingGroupInvite;
+        var groups = _services.GetRequiredService<IGroupService>();
+        groups.GroupsChanged -= OnGroupsChanged;
+        groups.GroupsChanged += OnGroupsChanged;
         _refreshTimer.Start();
         ScheduleReload();
     }
@@ -169,6 +189,8 @@ public sealed partial class MainForm : AppForm
         _chats.ChatCreated -= OnChatCreated;
         _chats.IncomingChatInvite -= OnIncomingChatInvite;
         _chats.ChatMessageAppended -= OnChatMessageAppended;
+        _services.GetRequiredService<GroupInviteIngress>().Incoming -= OnIncomingGroupInvite;
+        _services.GetRequiredService<IGroupService>().GroupsChanged -= OnGroupsChanged;
         foreach (var f in _openChats.Values.ToList())
         {
             try
@@ -195,6 +217,28 @@ public sealed partial class MainForm : AppForm
         _pendingOpenChatId = e.ChatId;
         ScheduleReload();
         ScheduleOpenChat(e.ChatId);
+    }
+
+    private void OnGroupsChanged() => ScheduleReload();
+
+    private void OnIncomingGroupInvite(object? sender, GroupInviteReceivedEventArgs e)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var groups = _services.GetRequiredService<IGroupService>();
+                await groups.RecordIncomingGroupInviteAsync(
+                    e.Invite.GroupId,
+                    e.InviterNetworkIdShort,
+                    e.InviterNickname).ConfigureAwait(false);
+                ScheduleReload();
+            }
+            catch
+            {
+                // invite persistence must not crash UI
+            }
+        });
     }
 
     private void OnChatMessageAppended(object? sender, ChatMessageAppendedEventArgs e)
@@ -299,6 +343,23 @@ public sealed partial class MainForm : AppForm
                     CaptureSelection();
 
                 var items = (await _chats.ListChatsAsync(user.Id).ConfigureAwait(false)).ToList();
+                var groups = _services.GetRequiredService<IGroupService>();
+                if (_auth.CurrentUser != null)
+            groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
+                foreach (var g in await groups.ListMyGroupsAsync().ConfigureAwait(false))
+                {
+                    items.Add(new ChatEntity
+                    {
+                        Id = GroupChatListUi.SyntheticChatId(g.GroupId),
+                        PeerNickname = g.ListDisplayName,
+                        PeerNetworkIdShort = GroupChatListUi.NetworkIdKey(g.GroupId),
+                        PeerKeySourceKind = GroupChatListUi.PeerKeySourceKind,
+                        PeerKeySourceDetail = g.MyStatus.ToString(),
+                        UpdatedUtcTicks = DateTime.UtcNow.Ticks
+                    });
+                }
+
+                items = items.OrderByDescending(c => c.UpdatedUtcTicks).ToList();
                 if (IsDisposed)
                     return;
 
@@ -399,7 +460,58 @@ public sealed partial class MainForm : AppForm
         var i = _list.SelectedIndex;
         if (i < 0 || i >= _items.Count)
             return;
-        OpenChat(_items[i]);
+        var chat = _items[i];
+        if (TryOpenGroupChat(chat))
+            return;
+        OpenChat(chat);
+    }
+
+    private bool TryOpenGroupChat(ChatEntity chat)
+    {
+        if (!string.Equals(chat.PeerKeySourceKind, GroupChatListUi.PeerKeySourceKind, StringComparison.Ordinal) ||
+            !GroupChatListUi.TryParseGroupId(chat.PeerNetworkIdShort, out var groupId))
+            return false;
+
+        var groups = _services.GetRequiredService<IGroupService>();
+        if (_auth.CurrentUser != null)
+            groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
+
+        var summary = groups.GetGroupAsync(groupId).GetAwaiter().GetResult();
+        if (summary?.MyStatus == GroupMemberStatus.IncomingInvite)
+        {
+            var inviter = string.IsNullOrWhiteSpace(summary.OwnerNetworkId) ? "?" : summary.OwnerNetworkId;
+            var result = MessageBox.Show(
+                this,
+                LocalizationUtils.GetStringByKeyWithFormat("groups.invite.prompt", inviter),
+                LocalizationUtils.GetStringByKey("groups.invite.title"),
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (result == DialogResult.Yes)
+                groups.AcceptGroupInviteAsync(groupId).GetAwaiter().GetResult();
+            else
+                groups.DeclineGroupInviteAsync(groupId).GetAwaiter().GetResult();
+            ScheduleReload();
+            return true;
+        }
+
+        if (summary == null || !summary.CanOpenGroupChat)
+        {
+            MessageBox.Show(
+                this,
+                summary?.IsRejected == true
+                    ? LocalizationUtils.GetStringByKey("groups.chat.blocked_rejected")
+                    : LocalizationUtils.GetStringByKey("groups.chat.blocked_pending"),
+                LocalizationUtils.GetStringByKey("groups.chat.title"),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return true;
+        }
+
+        var compress = _services.GetRequiredService<IGroupAttachmentCompressOffer>();
+        using var form = new GroupChatForm(groups, compress, _auth, _chats, groupId);
+        form.ShowDialog(this);
+        ScheduleReload();
+        return true;
     }
 
     private void ScheduleOpenChat(int chatId)
@@ -547,7 +659,24 @@ public sealed partial class MainForm : AppForm
         var baseFont = e.Font ?? _list.Font;
         using var drawFont = emphasize ? new Font(baseFont, FontStyle.Bold) : null;
         var font = drawFont ?? baseFont;
-        TextRenderer.DrawText(e.Graphics, text, font, e.Bounds, e.ForeColor,
+        var textBounds = e.Bounds;
+        if (GroupChatListUi.IsGroupPeerKey(chat.PeerNetworkIdShort))
+        {
+            var iconSize = Math.Min(32, Math.Max(16, e.Bounds.Height - 8));
+            var iconBounds = new Rectangle(
+                e.Bounds.Left + 8,
+                e.Bounds.Top + (e.Bounds.Height - iconSize) / 2,
+                iconSize,
+                iconSize);
+            GroupAvatarAssets.DrawDefault(e.Graphics, iconBounds);
+            textBounds = new Rectangle(
+                iconBounds.Right + 8,
+                e.Bounds.Top,
+                Math.Max(0, e.Bounds.Right - iconBounds.Right - 8),
+                e.Bounds.Height);
+        }
+
+        TextRenderer.DrawText(e.Graphics, text, font, textBounds, e.ForeColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         e.DrawFocusRectangle();
     }

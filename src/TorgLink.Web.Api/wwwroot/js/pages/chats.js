@@ -85,7 +85,22 @@ export function ChatsPage() {
       })
     ),
     listEl,
-    el("button", { class: "fab", title: t("network.add_chat"), onclick: () => nav("/app/add-chat") }, "+")
+    el(
+      "button",
+      {
+        class: "fab",
+        title: t("chats.add_menu"),
+        onclick: () => {
+          const choice = window.prompt(
+            `${t("chats.add_menu")}\n1 = ${t("network.add_chat")}\n2 = ${t("groups.hub.title")}`,
+            "1"
+          );
+          if (choice === "2") nav("/app/groups");
+          else if (choice === "1") nav("/app/add-chat");
+        }
+      },
+      "+"
+    )
   );
   return { root, dispose: off };
 }

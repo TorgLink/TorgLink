@@ -54,8 +54,8 @@
                                     StrokeShape="RoundRectangle 24" BackgroundColor="{Binding AvatarColor}" />
                             <Label Text="{Binding Initials}" TextColor="White" FontAttributes="Bold" FontSize="15"
                                    HorizontalOptions="Center" VerticalOptions="Center" />
-                            <Ellipse WidthRequest="12" HeightRequest="12" Fill="#34C759"
-                                     HorizontalOptions="End" VerticalOptions="End" Stroke="White" StrokeThickness="2"
+                            <Ellipse WidthRequest="12" HeightRequest="12" Fill="{DynamicResource OnlineGreen}"
+                                     HorizontalOptions="End" VerticalOptions="End" Stroke="{DynamicResource AvatarRing}" StrokeThickness="2"
                                      IsVisible="{Binding IsOnline}" />
                         </Grid>
                         <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
@@ -68,8 +68,8 @@
                                         </DataTrigger>
                                     </Label.Triggers>
                                 </Label>
-                                <Border IsVisible="{Binding IsBot}" BackgroundColor="#F6E27A"
-                                        Stroke="#C9A227" StrokeThickness="1" Padding="6,1"
+                                <Border IsVisible="{Binding IsBot}" BackgroundColor="{DynamicResource BotHighlight}"
+                                        Stroke="{DynamicResource BotHighlightBorder}" StrokeThickness="1" Padding="6,1"
                                         StrokeShape="RoundRectangle 6" VerticalOptions="Center">
                                     <Label Text="{Binding BotMark}" FontSize="11" FontAttributes="Bold"
                                            TextColor="#1C1C1E" />

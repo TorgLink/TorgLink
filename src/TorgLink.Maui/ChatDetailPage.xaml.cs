@@ -1083,7 +1083,11 @@ public partial class ChatDetailPage : ContentPage
         a.IsTransferOffer == b.IsTransferOffer &&
         a.ShowDelivery == b.ShowDelivery &&
         a.DeliveryGlyph == b.DeliveryGlyph &&
-        a.TimeLabel == b.TimeLabel;
+        a.TimeLabel == b.TimeLabel &&
+        Equals(a.MessageColor, b.MessageColor) &&
+        Equals(a.BubbleColor, b.BubbleColor) &&
+        Equals(a.DeliveryGlyphColor, b.DeliveryGlyphColor) &&
+        Equals(a.TimeColor, b.TimeColor);
 
     /// <summary>
     /// После выборки страницы сразу отпускаем BLOB: в списке они не нужны,
@@ -1116,13 +1120,14 @@ public partial class ChatDetailPage : ContentPage
     private MessageRowVm BuildMessageRowVm(ChatMessageEntity m)
     {
         var color = m.Outgoing ? TorgLinkTheme.SentText : TorgLinkTheme.Text;
+        var timeColor = m.Outgoing ? TorgLinkTheme.SentText : TorgLinkTheme.Muted;
         var sentLocal = new DateTimeOffset(m.SentUtcTicks, TimeSpan.Zero).ToLocalTime();
         var ts = sentLocal.ToString("HH:mm", CultureInfo.InvariantCulture);
         var ds = (MessageDeliveryStatus)m.DeliveryStatus;
         if (m.Outgoing && ds == MessageDeliveryStatus.NotApplicable)
             ds = MessageDeliveryStatus.Delivered;
         var (glyph, gColor, show) = DeliveryUiFor(ds, m.Outgoing);
-        var bubble = m.Outgoing ? TorgLinkTheme.OutgoingBubble : Color.FromArgb("#009999");
+        var bubble = m.Outgoing ? TorgLinkTheme.OutgoingBubble : TorgLinkTheme.IncomingBubble;
 
         switch (m.PayloadKind)
         {
@@ -1163,7 +1168,8 @@ public partial class ChatDetailPage : ContentPage
                     BubbleColumn = m.Outgoing ? 0 : 2,
                     DeliveryStatus = ds,
                     BubbleColor = bubble,
-                    TimeLabel = ts
+                    TimeLabel = ts,
+                    TimeColor = timeColor
                 };
         }
     }
@@ -1242,7 +1248,8 @@ public partial class ChatDetailPage : ContentPage
             BubbleColumn = m.Outgoing ? 0 : 2,
             DeliveryStatus = deliveryStatus,
             BubbleColor = bubble,
-            TimeLabel = ts
+            TimeLabel = ts,
+            TimeColor = m.Outgoing ? TorgLinkTheme.SentText : TorgLinkTheme.Muted
         };
     }
 
@@ -2074,18 +2081,29 @@ public partial class ChatDetailPage : ContentPage
         return string.IsNullOrEmpty(s) ? "document" : s;
     }
 
+    /// <summary>
+    /// Aggregate delivery glyph only (1:1 and groups). Groups v1 must not show per-recipient
+    /// counters such as 12/30 — plan §2 №41 / TRL-96.
+    /// </summary>
     private static (string Glyph, Color GlyphColor, bool Show) DeliveryUiFor(MessageDeliveryStatus status,
         bool outgoing)
     {
         if (!outgoing)
             return ("", Colors.Transparent, false);
-        return status switch
+        // Map to group aggregate semantics (same single-receipt UI).
+        var aggregate = status switch
         {
-            MessageDeliveryStatus.Pending => (OutgoingDeliveryIndicators.Pending, Color.FromArgb("#B8860B"), true),
-            MessageDeliveryStatus.Sent => (OutgoingDeliveryIndicators.Sent, TorgLinkTheme.Check, true),
-            MessageDeliveryStatus.Delivered => (OutgoingDeliveryIndicators.Delivered, TorgLinkTheme.Check, true),
-            MessageDeliveryStatus.Failed => (OutgoingDeliveryIndicators.Failed, Colors.Red, true),
-            _ => (OutgoingDeliveryIndicators.Delivered, TorgLinkTheme.Check, true)
+            MessageDeliveryStatus.Pending => TorgLink.Groups.GroupAggregateDeliveryStatus.Pending,
+            MessageDeliveryStatus.Sent => TorgLink.Groups.GroupAggregateDeliveryStatus.Sent,
+            MessageDeliveryStatus.Failed => TorgLink.Groups.GroupAggregateDeliveryStatus.Failed,
+            _ => TorgLink.Groups.GroupAggregateDeliveryStatus.Delivered
+        };
+        var glyph = TorgLink.Groups.GroupDeliveryStatusUi.Glyph(aggregate);
+        return aggregate switch
+        {
+            TorgLink.Groups.GroupAggregateDeliveryStatus.Pending => (glyph, TorgLinkTheme.BubblePending, true),
+            TorgLink.Groups.GroupAggregateDeliveryStatus.Failed => (glyph, TorgLinkTheme.BubbleDanger, true),
+            _ => (glyph, TorgLinkTheme.Check, true)
         };
     }
 
@@ -2346,4 +2364,3 @@ public partial class ChatDetailPage : ContentPage
         }
     }
 }
-

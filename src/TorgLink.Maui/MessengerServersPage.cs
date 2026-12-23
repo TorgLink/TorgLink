@@ -27,16 +27,19 @@ public sealed class MessengerServersPage : ContentPage
     private readonly ObservableCollection<MessengerServerRowVm> _rows = [];
     private readonly MessengerServerManager _manager;
     private readonly ILogger<MessengerServersPage> _logger;
-    private readonly Label _status = new() { FontSize = 12, TextColor = Colors.Gray };
-    private readonly Label _introLabel = new() { FontSize = 12, TextColor = Colors.Gray };
+    private readonly Label _status = new() { FontSize = 12 };
+    private readonly Label _introLabel = new() { FontSize = 12 };
     private readonly Label _baseUrlLabel = new();
-    private readonly Label _activeHintLabel = new() { FontSize = 12, TextColor = Colors.Gray };
+    private readonly Label _activeHintLabel = new() { FontSize = 12 };
     private bool _suppressActiveToggle;
 
     public MessengerServersPage(MessengerServerManager manager, ILogger<MessengerServersPage> logger)
     {
         _manager = manager;
         _logger = logger;
+        _status.SetDynamicResource(Label.TextColorProperty, "MutedText");
+        _introLabel.SetDynamicResource(Label.TextColorProperty, "MutedText");
+        _activeHintLabel.SetDynamicResource(Label.TextColorProperty, "MutedText");
 
         _list.ItemsSource = _rows;
         _backButton.Clicked += async (_, _) => await Navigation.PopAsync().ConfigureAwait(true);
@@ -128,7 +131,8 @@ public sealed class MessengerServersPage : ContentPage
             url.SetBinding(Label.TextProperty, nameof(MessengerServerRowVm.DisplayBaseUrl));
             url.Triggers.Add(LowRatingColorTrigger());
 
-            var meta = new Label { FontSize = 12, TextColor = Colors.Gray, LineBreakMode = LineBreakMode.WordWrap };
+            var meta = new Label { FontSize = 12, LineBreakMode = LineBreakMode.WordWrap };
+            meta.SetDynamicResource(Label.TextColorProperty, "MutedText");
             meta.SetBinding(Label.TextProperty, nameof(MessengerServerRowVm.MetaLine));
             meta.Triggers.Add(LowRatingColorTrigger());
 
@@ -150,8 +154,8 @@ public sealed class MessengerServersPage : ContentPage
             ask.Clicked += OnAskServersClicked;
 
             var delete = CreateRowActionButton(LocalizationUtils.GetStringByKey("servers.delete"));
-            delete.BackgroundColor = Colors.DarkRed;
-            delete.TextColor = Colors.White;
+            delete.SetDynamicResource(Button.BackgroundColorProperty, "Danger");
+            delete.SetDynamicResource(Button.TextColorProperty, "ButtonText");
             delete.Clicked += OnDeleteClicked;
 
             var texts = new VerticalStackLayout
@@ -675,4 +679,3 @@ file static class MessengerServersPageViewExtensions
         return view;
     }
 }
-
