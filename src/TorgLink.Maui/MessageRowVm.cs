@@ -38,6 +38,8 @@ public sealed class MessageRowVm
     public bool ShowDelivery { get; init; }
     public required string DeliveryGlyph { get; init; }
     public required Color DeliveryGlyphColor { get; init; }
+    /// <summary>Outgoing message is still awaiting confirmation: animate the hourglass glyph.</summary>
+    public bool ShowBusyHourglass => Outgoing && DeliveryStatus == MessageDeliveryStatus.Pending;
     public bool Outgoing { get; init; }
     /// <summary>0 = мои (слева), 2 = ответы пира (справа). Без DataTrigger — на Android он роняет CollectionView.</summary>
     public int BubbleColumn { get; init; }

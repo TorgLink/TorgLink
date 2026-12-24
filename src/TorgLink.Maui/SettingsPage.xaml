@@ -139,8 +139,8 @@
                     </VerticalStackLayout>
 
                     <VerticalStackLayout x:Name="PrivacySection" Spacing="0" IsVisible="False">
-                        <Button x:Name="BlacklistButton" Clicked="OnBlacklistClicked" BackgroundColor="Transparent"
-                                TextColor="{DynamicResource MidnightBlue}" HorizontalOptions="Fill" Padding="16,14" />
+                        <Button x:Name="BlacklistButton" Clicked="OnBlacklistClicked"
+                                HorizontalOptions="Fill" Margin="16,8,16,8" Padding="16,14" />
                         <Grid Padding="16,12" ColumnDefinitions="*,Auto">
                             <VerticalStackLayout Spacing="2">
                                 <Label x:Name="MlKemLabel" FontSize="16" TextColor="{DynamicResource MidnightBlue}" />

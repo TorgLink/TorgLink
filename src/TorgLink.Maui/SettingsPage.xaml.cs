@@ -200,23 +200,33 @@ public partial class SettingsPage : ContentPage
             if (!SectionMatches(key))
                 continue;
             var selected = key == _section && (!IsNarrowSettings || _narrowSectionOpen);
-            var button = new Button
+            var item = new Border
             {
-                Text = SectionTitle(key),
-                FontSize = 15,
                 HorizontalOptions = LayoutOptions.Fill,
+                MinimumHeightRequest = 44,
+                Padding = new Thickness(16, 12),
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = 8 },
                 BackgroundColor = selected ? TorgLinkTheme.Current.Surface : Colors.Transparent,
-                TextColor = selected ? TorgLinkTheme.Accent : TorgLinkTheme.Text,
-                Padding = new Thickness(16, 12)
+                Content = new Label
+                {
+                    Text = SectionTitle(key),
+                    FontSize = 15,
+                    HorizontalTextAlignment = TextAlignment.Start,
+                    VerticalOptions = LayoutOptions.Center,
+                    TextColor = selected ? TorgLinkTheme.Accent : TorgLinkTheme.Text
+                }
             };
             var captured = key;
-            button.Clicked += (_, _) =>
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += (_, _) =>
             {
                 _section = captured;
                 _narrowSectionOpen = true;
                 ApplySettingsLayout();
             };
-            SectionNav.Children.Add(button);
+            item.GestureRecognizers.Add(tap);
+            SectionNav.Children.Add(item);
         }
     }
 
