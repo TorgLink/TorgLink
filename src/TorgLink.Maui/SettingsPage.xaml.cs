@@ -558,7 +558,7 @@ public partial class SettingsPage : ContentPage
                 HeightRequest = 36,
                 StrokeThickness = selected ? 3 : 1,
                 Stroke = selected
-                    ? palette.IsMonochrome ? palette.Muted : palette.TextPrimary
+                    ? palette.TextPrimary
                     : palette.Hairline,
                 StrokeShape = new RoundRectangle { CornerRadius = 18 },
                 BackgroundColor = palette.Accent,

@@ -3,13 +3,10 @@ namespace TorgLink.Maui;
 
 public enum ThemeKind
 {
-    DarkFlame,
-    Night,
-    LightFlame,
-    ColdBlue,
-    Forest,
-    Mono,
-    BlackWhite
+    Light,
+    Dark,
+    ContrastLight,
+    ContrastDark
 }
 
 public sealed record ThemePalette(
@@ -32,10 +29,10 @@ public sealed record ThemePalette(
     Color Offline,
     Color Danger)
 {
-    /// <summary>True for themes that must not use any chromatic colors.</summary>
-    public bool IsMonochrome { get; init; }
+    /// <summary>True for the high-contrast (accessibility) themes.</summary>
+    public bool IsHighContrast { get; init; }
 
-    /// <summary>Warning color; monochrome themes override it with a gray.</summary>
+    /// <summary>Warning color; tuned per theme so the text stays readable on the page background.</summary>
     public Color Warning { get; init; } = Color.FromArgb("#FF9500");
 
     public string Title => LocalizationUtils.GetStringByKey(TitleKey);
@@ -45,27 +42,48 @@ public static class ThemeCatalog
 {
     public static readonly ThemeKind[] All =
     [
-        ThemeKind.DarkFlame,
-        ThemeKind.Night,
-        ThemeKind.LightFlame,
-        ThemeKind.ColdBlue,
-        ThemeKind.Forest,
-        ThemeKind.Mono,
-        ThemeKind.BlackWhite
+        ThemeKind.Light,
+        ThemeKind.Dark,
+        ThemeKind.ContrastLight,
+        ThemeKind.ContrastDark
     ];
 
     public static ThemePalette Get(ThemeKind kind) => kind switch
     {
-        ThemeKind.Night => Night,
-        ThemeKind.LightFlame => LightFlame,
-        ThemeKind.ColdBlue => ColdBlue,
-        ThemeKind.Forest => Forest,
-        ThemeKind.Mono => Mono,
-        ThemeKind.BlackWhite => BlackWhite,
-        _ => DarkFlame
+        ThemeKind.Light => Light,
+        ThemeKind.ContrastLight => ContrastLight,
+        ThemeKind.ContrastDark => ContrastDark,
+        _ => Dark
     };
 
-    private static readonly ThemePalette DarkFlame = new(
+    // Light: dark text on white, burnt-orange accent so both the accent text on white
+    // and the white text on the accent button clear WCAG AA.
+    private static readonly ThemePalette Light = new(
+        "theme.light",
+        false,
+        Color.FromArgb("#C2410C"),
+        Color.FromArgb("#9A3409"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#F4F4F6"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#111111"),
+        Color.FromArgb("#4B4B52"),
+        Color.FromArgb("#D6D6DC"),
+        Color.FromArgb("#ECECF0"),
+        Color.FromArgb("#C2410C"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#1F6FEB"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#1E7D32"),
+        Color.FromArgb("#6E6E78"),
+        Color.FromArgb("#C62828"))
+    {
+        Warning = Color.FromArgb("#A85A00")
+    };
+
+    // Dark: white text on near-black, bright-orange accent. Text on the accent
+    // (buttons, outgoing bubbles) is near-black for ~6.6:1 instead of white's ~2.9:1.
+    private static readonly ThemePalette Dark = new(
         "theme.dark",
         true,
         Color.FromArgb("#FF6A00"),
@@ -74,140 +92,68 @@ public static class ThemeCatalog
         Color.FromArgb("#1E1E20"),
         Color.FromArgb("#2A2A2C"),
         Color.FromArgb("#FFFFFF"),
-        Color.FromArgb("#8E8E93"),
-        Color.FromArgb("#2C2C2E"),
+        Color.FromArgb("#A8A8B0"),
+        Color.FromArgb("#34343A"),
         Color.FromArgb("#2A2A2C"),
         Color.FromArgb("#FF6A00"),
-        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#111111"),
         Color.FromArgb("#5AC8FA"),
-        Color.FromArgb("#FFFFFF"),
-        Color.FromArgb("#34C759"),
-        Color.FromArgb("#636366"),
-        Color.FromArgb("#FF453A"));
-
-    private static readonly ThemePalette Night = new(
-        "theme.night",
-        true,
-        Color.FromArgb("#6B8AFF"),
-        Color.FromArgb("#5470E0"),
-        Color.FromArgb("#000000"),
-        Color.FromArgb("#0E0E12"),
-        Color.FromArgb("#1A1A22"),
-        Colors.WhiteSmoke,
-        Color.FromArgb("#6E7380"),
-        Color.FromArgb("#1C1C24"),
-        Color.FromArgb("#16161C"),
-        Color.FromArgb("#6B8AFF"),
-        Color.FromArgb("#0A0A0E"),
-        Color.FromArgb("#9EB0FF"),
-        Color.FromArgb("#0A0A0E"),
-        Color.FromArgb("#34C759"),
-        Color.FromArgb("#4A4A52"),
-        Color.FromArgb("#FF453A"));
-
-    private static readonly ThemePalette LightFlame = new(
-        "theme.light",
-        false,
-        Color.FromArgb("#E39B2B"),
-        Color.FromArgb("#C4841F"),
-        Color.FromArgb("#FFFFFF"),
-        Color.FromArgb("#F7F7F8"),
-        Color.FromArgb("#F4F4F6"),
-        Color.FromArgb("#1C1C1E"),
-        Color.FromArgb("#8E8E93"),
-        Color.FromArgb("#E8E8ED"),
-        Color.FromArgb("#F2F2F2"),
-        Color.FromArgb("#FFFFFF"),
-        Color.FromArgb("#2B7DE9"),
-        Color.FromArgb("#2B7DE9"),
-        Color.FromArgb("#FFFFFF"),
-        Color.FromArgb("#34C759"),
-        Color.FromArgb("#C7C7CC"),
-        Color.FromArgb("#D94C4C"));
-
-    private static readonly ThemePalette ColdBlue = new(
-        "theme.cold",
-        true,
-        Color.FromArgb("#00B0FF"),
-        Color.FromArgb("#0091EA"),
-        Color.FromArgb("#0B1220"),
-        Color.FromArgb("#151C2C"),
-        Color.FromArgb("#1C2740"),
-        Color.FromArgb("#F2F7FF"),
-        Color.FromArgb("#8AA0B8"),
-        Color.FromArgb("#243044"),
-        Color.FromArgb("#1C2740"),
-        Color.FromArgb("#00B0FF"),
-        Color.FromArgb("#0B1220"),
-        Color.FromArgb("#7FDBFF"),
-        Color.FromArgb("#0B1220"),
-        Color.FromArgb("#34C759"),
-        Color.FromArgb("#5B6B7A"),
-        Color.FromArgb("#FF6B6B"));
-
-    private static readonly ThemePalette Forest = new(
-        "theme.forest",
-        true,
-        Color.FromArgb("#00C853"),
-        Color.FromArgb("#00A844"),
-        Color.FromArgb("#0E1510"),
-        Color.FromArgb("#18231B"),
-        Color.FromArgb("#223328"),
-        Color.FromArgb("#F3FFF6"),
-        Color.FromArgb("#8AA894"),
-        Color.FromArgb("#2A3A30"),
-        Color.FromArgb("#223328"),
-        Color.FromArgb("#00C853"),
-        Color.FromArgb("#0E1510"),
-        Color.FromArgb("#69F0AE"),
-        Color.FromArgb("#0E1510"),
-        Color.FromArgb("#69F0AE"),
-        Color.FromArgb("#5B6B60"),
-        Color.FromArgb("#FF5252"));
-
-    private static readonly ThemePalette Mono = new(
-        "theme.mono",
-        true,
-        Color.FromArgb("#E6E6E6"),
-        Color.FromArgb("#C8C8C8"),
-        Color.FromArgb("#111111"),
-        Color.FromArgb("#1A1A1A"),
-        Color.FromArgb("#2A2A2A"),
-        Color.FromArgb("#F5F5F5"),
-        Color.FromArgb("#9A9A9A"),
-        Color.FromArgb("#2E2E2E"),
-        Color.FromArgb("#2A2A2A"),
-        Color.FromArgb("#3A3A3A"),
-        Color.FromArgb("#F5F5F5"),
-        Color.FromArgb("#F5F5F5"),
         Color.FromArgb("#111111"),
         Color.FromArgb("#34C759"),
-        Color.FromArgb("#666666"),
-        Color.FromArgb("#FF5252"));
-
-    // High-contrast monochrome: pure black/white surfaces and text, with gray only for
-    // secondary states. Unlike Mono, every semantic/accent color stays on the gray axis.
-    private static readonly ThemePalette BlackWhite = new(
-        "theme.black_white",
-        true,
-        Color.FromArgb("#FFFFFF"),
-        Color.FromArgb("#CCCCCC"),
-        Color.FromArgb("#000000"),
-        Color.FromArgb("#111111"),
-        Color.FromArgb("#1A1A1A"),
-        Color.FromArgb("#FFFFFF"),
-        Color.FromArgb("#B3B3B3"),
-        Color.FromArgb("#3D3D3D"),
-        Color.FromArgb("#1F1F1F"),
-        Color.FromArgb("#FFFFFF"),
-        Color.FromArgb("#000000"),
-        Color.FromArgb("#000000"),
-        Color.FromArgb("#000000"),
-        Color.FromArgb("#FFFFFF"),
-        Color.FromArgb("#8C8C8C"),
-        Color.FromArgb("#D9D9D9"))
+        Color.FromArgb("#9A9AA2"),
+        Color.FromArgb("#FF5A4E"))
     {
-        IsMonochrome = true,
-        Warning = Color.FromArgb("#D9D9D9")
+        Warning = Color.FromArgb("#FFB340")
+    };
+
+    // High-contrast light: pure white surfaces, pure black text/borders, deep orange accent.
+    private static readonly ThemePalette ContrastLight = new(
+        "theme.contrast_light",
+        false,
+        Color.FromArgb("#8A2E00"),
+        Color.FromArgb("#6B2300"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#000000"),
+        Color.FromArgb("#2B2B2B"),
+        Color.FromArgb("#000000"),
+        Color.FromArgb("#E8E8E8"),
+        Color.FromArgb("#8A2E00"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#0000CC"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#006400"),
+        Color.FromArgb("#333333"),
+        Color.FromArgb("#B00000"))
+    {
+        IsHighContrast = true,
+        Warning = Color.FromArgb("#7A3F00")
+    };
+
+    // High-contrast dark: pure black surfaces, pure white text/borders, brighter orange accent
+    // with black text on it (~9:1).
+    private static readonly ThemePalette ContrastDark = new(
+        "theme.contrast_dark",
+        true,
+        Color.FromArgb("#FF8A3D"),
+        Color.FromArgb("#E06A1F"),
+        Color.FromArgb("#000000"),
+        Color.FromArgb("#000000"),
+        Color.FromArgb("#0A0A0A"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#E0E0E0"),
+        Color.FromArgb("#FFFFFF"),
+        Color.FromArgb("#1A1A1A"),
+        Color.FromArgb("#FF8A3D"),
+        Color.FromArgb("#000000"),
+        Color.FromArgb("#66D9FF"),
+        Color.FromArgb("#000000"),
+        Color.FromArgb("#4ADE80"),
+        Color.FromArgb("#C8C8D0"),
+        Color.FromArgb("#FF6B6B"))
+    {
+        IsHighContrast = true,
+        Warning = Color.FromArgb("#FFC04D")
     };
 }

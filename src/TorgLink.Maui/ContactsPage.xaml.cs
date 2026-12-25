@@ -435,9 +435,7 @@ public partial class ContactsPage : ContentPage
         var botHighlight = Application.Current?.Resources.TryGetValue("BotHighlight", out var value) == true &&
                            value is Color color
             ? color
-            : TorgLinkTheme.Current.IsMonochrome
-                ? Color.FromArgb("#E6E6E6")
-                : Color.FromArgb("#F6E27A");
+            : Color.FromArgb("#F6E27A");
         var rest = rowRoot.BindingContext is ContactRow { IsBot: true }
             ? botHighlight
             : Colors.Transparent;

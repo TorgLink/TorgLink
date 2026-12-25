@@ -2168,9 +2168,9 @@ public partial class ChatDetailPage : ContentPage
             return;
 
         var online = _p2p.LocalScan.IsPeerSeenRecentlyOnLan(_peerNetworkIdShort);
+        // The dot carries the presence state color; the label keeps the theme text color.
         PeerPresenceDot.Fill = online ? TorgLinkTheme.Online : TorgLinkTheme.Danger;
         PeerStatusLabel.Text = online ? LocalizationUtils.GetStringByKey("online") : LocalizationUtils.GetStringByKey("offline");
-        PeerStatusLabel.TextColor = online ? TorgLinkTheme.Online : TorgLinkTheme.Muted;
     }
 
     private void ShowDeliveryIssue(string message)

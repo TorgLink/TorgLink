@@ -1,7 +1,7 @@
 import { get, post } from "./api.js";
 import { connectHub } from "./hub.js";
 import { setLang, getLang, t } from "./i18n.js";
-import { applyTheme } from "./theme.js";
+import { applyTheme, normalizeThemeId } from "./theme.js";
 import {
   ensureNotificationPermission,
   notifyIncomingMessage,
@@ -12,7 +12,7 @@ export const session = {
   ready: false,
   languageChosen: false,
   lang: "Russian",
-  theme: "DarkFlame",
+  theme: "Dark",
   user: null,
   tick: 0
 };
@@ -35,7 +35,7 @@ export async function refresh() {
   setLang(b.language);
   applyTheme(b.theme);
   session.lang = b.language;
-  session.theme = b.theme;
+  session.theme = normalizeThemeId(b.theme);
   session.languageChosen = b.languageChosen;
   const prevUserId = session.user?.id ?? null;
   session.user = b.user;
@@ -80,7 +80,7 @@ export async function setLanguage(next) {
 export async function setThemeId(next) {
   await post("/api/prefs/theme", { theme: next });
   applyTheme(next);
-  session.theme = next;
+  session.theme = normalizeThemeId(next);
   bump();
 }
 

@@ -4,16 +4,30 @@ internal static class ThemeService
 {
     private const string PrefKey = "torglink_theme";
 
-    public static ThemeKind CurrentKind { get; private set; } = ThemeKind.DarkFlame;
+    public static ThemeKind CurrentKind { get; private set; } = ThemeKind.Dark;
 
     public static event EventHandler? Changed;
 
     public static void LoadAndApply()
     {
-        var raw = Preferences.Default.Get(PrefKey, nameof(ThemeKind.DarkFlame));
-        if (!Enum.TryParse(raw, out ThemeKind kind) || !ThemeCatalog.All.Contains(kind))
-            kind = ThemeKind.DarkFlame;
-        Apply(kind, save: false, syncOsTheme: false);
+        var raw = Preferences.Default.Get(PrefKey, nameof(ThemeKind.Dark));
+        Apply(ParseKind(raw), save: false, syncOsTheme: false);
+    }
+
+    // The catalog used to have seven themes. Keep the saved choice when the app is
+    // updated: old dark schemes collapse to Dark, the old light scheme to Light and
+    // the old monochrome schemes to the closest high-contrast theme.
+    private static ThemeKind ParseKind(string raw)
+    {
+        if (Enum.TryParse<ThemeKind>(raw, out var kind) && ThemeCatalog.All.Contains(kind))
+            return kind;
+
+        return raw switch
+        {
+            "LightFlame" => ThemeKind.Light,
+            "Mono" or "BlackWhite" => ThemeKind.ContrastDark,
+            _ => ThemeKind.Dark
+        };
     }
 
     public static void Apply(ThemeKind kind, bool save = true, bool syncOsTheme = true)
@@ -47,8 +61,8 @@ internal static class ThemeService
         Set(app, "PrimaryDark", p.AccentDark);
         Set(app, "PageBackground", p.PageBackground);
         Set(app, "Surface", p.Surface);
-        Set(app, "ChatSidebarBackground", p.IsMonochrome
-            ? Color.FromArgb("#0D0D0D")
+        Set(app, "ChatSidebarBackground", p.IsHighContrast
+            ? (p.IsDark ? Color.FromArgb("#000000") : Color.FromArgb("#FFFFFF"))
             : p.IsDark ? Color.FromArgb("#2F4F4F") : p.Surface);
         Set(app, "FieldBackground", p.FieldBackground);
         Set(app, "TextPrimary", p.TextPrimary);
@@ -67,14 +81,14 @@ internal static class ThemeService
         Set(app, "Magenta", p.Accent);
         Set(app, "OffBlack", p.PageBackground);
         // Hover/press for chat & contact list rows: gray on dark themes, light-gray on light.
-        Set(app, "ListRowHover", p.IsMonochrome
-            ? Color.FromArgb("#2E2E2E")
+        Set(app, "ListRowHover", p.IsHighContrast
+            ? (p.IsDark ? Color.FromArgb("#3A3A3A") : Color.FromArgb("#D9D9D9"))
             : p.IsDark ? Color.FromArgb("#3A3A3C") : Color.FromArgb("#E5E5EA"));
-        // Ring around the online dot: white works on colored avatars, black on monochrome ones.
-        Set(app, "AvatarRing", p.IsMonochrome ? Color.FromArgb("#000000") : Colors.White);
-        // Bot rows/badges keep their warm highlight in color themes and use gray in mono.
-        Set(app, "BotHighlight", p.IsMonochrome ? Color.FromArgb("#E6E6E6") : Color.FromArgb("#F6E27A"));
-        Set(app, "BotHighlightBorder", p.IsMonochrome ? Color.FromArgb("#808080") : Color.FromArgb("#C9A227"));
+        // Ring around the online dot: white works on the colored avatars in every theme.
+        Set(app, "AvatarRing", Colors.White);
+        // Bot rows keep their warm highlight in every theme.
+        Set(app, "BotHighlight", Color.FromArgb("#F6E27A"));
+        Set(app, "BotHighlightBorder", Color.FromArgb("#C9A227"));
 
         app.Resources["PrimaryBrush"] = new SolidColorBrush(p.Accent);
         app.Resources["SecondaryBrush"] = new SolidColorBrush(p.Surface);

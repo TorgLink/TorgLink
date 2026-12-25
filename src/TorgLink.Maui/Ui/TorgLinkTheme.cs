@@ -2,7 +2,7 @@ namespace TorgLink.Maui;
 
 internal static class TorgLinkTheme
 {
-    public static ThemePalette Current { get; private set; } = ThemeCatalog.Get(ThemeKind.DarkFlame);
+    public static ThemePalette Current { get; private set; } = ThemeCatalog.Get(ThemeKind.Dark);
 
     public static Color Accent => Current.Accent;
     public static Color Online => Current.Online;
@@ -17,13 +17,13 @@ internal static class TorgLinkTheme
     public static Color Warning => Current.Warning;
 
     // Status glyphs sit on the page background in the chat list and on the outgoing bubble
-    // in chat details. The inverted white bubble of BlackWhite needs different contrast.
-    public static Color ListCheck => Current.IsMonochrome ? Current.TextPrimary : Current.Check;
-    public static Color Pending => Current.IsMonochrome ? Current.Muted : Color.FromArgb("#B8860B");
-    public static Color ServerWaiting => Current.IsMonochrome ? Current.Muted : Color.FromArgb("#E6B422");
-    // Pending/failed glyphs inside the outgoing bubble need dark contrast on BlackWhite's white bubble.
-    public static Color BubblePending => Current.IsMonochrome ? Color.FromArgb("#595959") : Color.FromArgb("#B8860B");
-    public static Color BubbleDanger => Current.IsMonochrome ? Current.SentText : Current.Danger;
+    // in chat details.
+    public static Color ListCheck => Current.Check;
+    public static Color Pending => Color.FromArgb("#B8860B");
+    public static Color ServerWaiting => Current.Warning;
+    // Pending/failed glyphs inside the outgoing bubble.
+    public static Color BubblePending => Color.FromArgb("#B8860B");
+    public static Color BubbleDanger => Current.Danger;
 
     internal static void Set(ThemePalette palette)
     {
@@ -42,22 +42,9 @@ internal static class TorgLinkTheme
         Color.FromArgb("#5856D6")
     ];
 
-    // Dark grays keep the white initials readable while removing avatar color in monochrome.
-    private static readonly Color[] MonochromeAvatarColors =
-    [
-        Color.FromArgb("#3D3D3D"),
-        Color.FromArgb("#4A4A4A"),
-        Color.FromArgb("#555555"),
-        Color.FromArgb("#606060"),
-        Color.FromArgb("#6B6B6B"),
-        Color.FromArgb("#404040"),
-        Color.FromArgb("#5A5A5A"),
-        Color.FromArgb("#505050")
-    ];
-
     public static Color AvatarColor(string key)
     {
-        var colors = Current.IsMonochrome ? MonochromeAvatarColors : AvatarColors;
+        var colors = AvatarColors;
         if (string.IsNullOrEmpty(key))
             return colors[0];
         var hash = 0;
