@@ -82,7 +82,8 @@ Other findings:
 
 1. Primary flows fit 800×600 (no horizontal clipping, no controls past the
    right/bottom edge, no need to scroll the window itself horizontally).
-2. Secondary actions are moved out of the primary surface into compact menus.
+2. Secondary actions are compacted into menus or icon buttons; the main toolbar
+   stays one row of 7 icon buttons with tooltips.
 3. Typography and control metrics are uniform and compact (9 pt base).
 4. No emoji or font-dependent glyphs; icons are optional and system-safe.
 5. UI reads correctly with 256 colors and Windows High Contrast, without
@@ -98,6 +99,8 @@ Other findings:
 - [ ] At 800×600 no form starts larger than the working area; all dialogs are
       resizable or scrollable when their content exceeds the screen.
 - [ ] No button/label text is cut off in any of the 6 UI languages at 800×600.
+- [ ] Main toolbar shows all 7 actions in one row at 800 px as icon buttons with
+      localized tooltips; each button has an accessible name.
 - [ ] No `Segoe UI Emoji` glyph is required; nothing renders as a missing-glyph
       box on a clean Windows 7 SP1 install.
 - [ ] All informative text meets ≥ 4.5:1 contrast on its background at
@@ -128,15 +131,16 @@ Other findings:
 - 1 CPU core → no extra background threads where avoidable, no busy timers.
 - 256-colour palette → avoid gradients, alpha/transparency, colour-dependent
   information; prefer `SystemColors` and `TextRenderer` (GDI).
-- 800×600 → compact metrics, flexible layout, menus instead of wide button rows.
+- 800×600 → compact metrics, flexible layout; icon buttons with tooltips and
+  menus instead of wide text-button rows.
 - Localization: shared `TorgLink.Localization` (6 languages, RU/EN/ES/DE/FR/ZH).
 
 ### Solution variants
 
 | Option | Summary | Pros | Cons |
 |--------|---------|------|------|
-| A. Cosmetic compacting | Shrink font 12→9 pt, reduce paddings/row heights, hide secondary toolbar buttons under a menu. Keep windows & sidebar. | Small diff, low risk, fast. | 800×600 still cramped; duplicated sidebar in ChatForm; 1011×702 window still too big unless shrunk. |
-| B. Single-window navigation + menu (recommended) | MainForm becomes a two-page shell: chat list ↔ conversation page ("Назад"). Secondary actions in a compact menu. Drop the ChatForm sidebar. Composer reduced to text + Send + Attach menu + More menu. | Fits 800×600; one chat list; less memory and repaint; predictable. | Bigger refactor of `MainForm`/`ChatForm`; navigation state changes; needs QA of chat switching. |
+| A. Cosmetic compacting | Shrink font 12→9 pt, reduce paddings/row heights, convert the toolbar to icon buttons with tooltips. Keep windows & sidebar. | Small diff, low risk, fast. | 800×600 still cramped; duplicated sidebar in ChatForm; 1011×702 window still too big unless shrunk. |
+| B. Single-window navigation + icon toolbar (recommended) | MainForm becomes a two-page shell: chat list ↔ conversation page ("Назад"). Main toolbar keeps all 7 actions as one row of icon buttons with tooltips. Drop the ChatForm sidebar. Composer reduced to text + Send + Attach menu + More menu. | Fits 800×600; one chat list; less memory and repaint; predictable. | Bigger refactor of `MainForm`/`ChatForm`; navigation state changes; needs QA of chat switching. |
 | C. Separate chat window without sidebar | Keep two windows, drop ChatForm sidebar, default 760×560, compact layout. | Medium effort; keeps current window model. | Two taskbar windows; still needs a chat picker for switching; less space for the conversation. |
 
 ### Chosen solution (confirmed)
@@ -147,15 +151,17 @@ Option **B**, delivered in phases:
   `ChatListView` ↔ `ConversationView`. The existing `ChatForm` window can be
   kept temporarily as the conversation implementation, then embedded/rewritten
   as a `UserControl` (avoid two lists in memory at once).
-- **B2**: Secondary actions move to a classic `MenuStrip` / small "Ещё ▾"
-  button menu — better than a wide toolbar for 800 px.
+- **B2**: the main toolbar keeps all **7 buttons in one row** — Новый чат,
+  Группы, Контакты, Серверы, Мой QR, Настройки, Выйти — as compact icon-only
+  buttons (16–20 px pictograms, ~36–40 px square) with localized tooltips;
+  no text captions in the row and no "more" menu.
 - **B3**: Chat list rows show nickname + short id; unread by bold only;
   the status line loses the developer "черновик …" suffix.
 - Keep `LanScanForm`, `AddChatForm`, `SettingsForm`, group dialogs but make them
   resizable, scrollable, compact.
 
 All existing features remain reachable (full feature set); nothing is dropped
-from the app, only the entry points are compacted into menus/pages.
+from the app, only the entry points are compacted into icon buttons/menus/pages.
 
 ### Technical approach
 
@@ -175,8 +181,13 @@ from the app, only the entry points are compacted into menus/pages.
 
 #### 3.2 Main window
 
-- Toolbar → primary buttons only: **Новый чат**, **Контакты**, **Настройки**;
-  the rest (Группы, Серверы, Мой QR, Выйти) in **Ещё ▾** / `MenuStrip`.
+- Toolbar: all 7 actions stay in **one row** — Новый чат, Группы, Контакты,
+  Серверы, Мой QR, Настройки, Выйти — as icon-only buttons with tooltips:
+  16–20 px pictograms, ~36–40 px square buttons, localized tooltip text and
+  `AccessibleName`. The row must fit 800 px (7 × ~40 px).
+- Icons: small embedded monochrome icon set (16/20 px, palette-safe, no alpha);
+  no emoji. If the OS is in High Contrast, fall back to captions (or add a
+  visible border) so the meaning is not lost.
 - Chat list: row height ~32–36, no separate 56 px status block;
   status line becomes a single 9 pt line `nick · id · чатов: N`
   (no "черновик net472, UDP LAN…").
