@@ -51,6 +51,7 @@ partial class SettingsForm
 
     private System.Windows.Forms.FlowLayoutPanel _buttons;
     private System.Windows.Forms.Button _save;
+    private System.Windows.Forms.Button _moreSettings;
     private System.Windows.Forms.Button _keys;
     private System.Windows.Forms.Button _exportProfile;
     private System.Windows.Forms.Button _shareProfile;
@@ -123,6 +124,7 @@ partial class SettingsForm
         this._link = new System.Windows.Forms.ComboBox();
         this._buttons = new System.Windows.Forms.FlowLayoutPanel();
         this._save = new System.Windows.Forms.Button();
+        this._moreSettings = new System.Windows.Forms.Button();
         this._keys = new System.Windows.Forms.Button();
         this._exportProfile = new System.Windows.Forms.Button();
         this._shareProfile = new System.Windows.Forms.Button();
@@ -631,6 +633,7 @@ partial class SettingsForm
         // 
         this._buttons.AutoSize = true;
         this._buttons.Controls.Add(this._save);
+        this._buttons.Controls.Add(this._moreSettings);
         this._buttons.Controls.Add(this._keys);
         this._buttons.Controls.Add(this._exportProfile);
         this._buttons.Controls.Add(this._shareProfile);
@@ -645,12 +648,21 @@ partial class SettingsForm
         // 
         // _save
         // 
-        this._save.AutoSize = true;
+        this._save.AutoSize = false;
         this._save.Location = new System.Drawing.Point(3, 3);
         this._save.Name = "_save";
-        this._save.Size = new System.Drawing.Size(110, 35);
+        this._save.Size = new System.Drawing.Size(110, 32);
         this._save.TabIndex = 0;
         this._save.Text = "Сохранить";
+        // 
+        // _moreSettings
+        // 
+        this._moreSettings.AutoSize = false;
+        this._moreSettings.Location = new System.Drawing.Point(119, 3);
+        this._moreSettings.Name = "_moreSettings";
+        this._moreSettings.Size = new System.Drawing.Size(110, 32);
+        this._moreSettings.TabIndex = 1;
+        this._moreSettings.Text = "Ещё";
         // 
         // _keys
         // 
@@ -660,6 +672,7 @@ partial class SettingsForm
         this._keys.Size = new System.Drawing.Size(170, 35);
         this._keys.TabIndex = 1;
         this._keys.Text = "Копировать ключи";
+        this._keys.Visible = false;
         // 
         // _exportProfile
         // 
@@ -669,6 +682,7 @@ partial class SettingsForm
         this._exportProfile.Size = new System.Drawing.Size(193, 35);
         this._exportProfile.TabIndex = 2;
         this._exportProfile.Text = "Экспорт профиля (.tlp)…";
+        this._exportProfile.Visible = false;
         // 
         // _shareProfile
         // 
@@ -678,6 +692,7 @@ partial class SettingsForm
         this._shareProfile.Size = new System.Drawing.Size(194, 35);
         this._shareProfile.TabIndex = 3;
         this._shareProfile.Text = "Поделиться профилем…";
+        this._shareProfile.Visible = false;
         // 
         // _about
         // 
@@ -687,14 +702,15 @@ partial class SettingsForm
         this._about.Size = new System.Drawing.Size(130, 35);
         this._about.TabIndex = 4;
         this._about.Text = "О программе";
+        this._about.Visible = false;
         // 
         // _close
         // 
-        this._close.AutoSize = true;
+        this._close.AutoSize = false;
         this._close.DialogResult = System.Windows.Forms.DialogResult.OK;
         this._close.Location = new System.Drawing.Point(139, 44);
         this._close.Name = "_close";
-        this._close.Size = new System.Drawing.Size(100, 35);
+        this._close.Size = new System.Drawing.Size(110, 32);
         this._close.TabIndex = 5;
         this._close.Text = "Закрыть";
         // 

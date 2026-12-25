@@ -39,7 +39,6 @@ public sealed partial class SettingsForm : AppForm
     private LanguageTilesPanel? _languageTiles;
     private Label? _languageWarning;
     private Label? _languageSection;
-    private Button? _moreSettings;
 
     public SettingsForm()
     {
@@ -110,7 +109,7 @@ public sealed partial class SettingsForm : AppForm
     /// </summary>
     private void BuildOverflowMenu()
     {
-        _moreSettings = new Button { AutoSize = true, Margin = _save.Margin };
+        // _moreSettings is declared in the designer so the design-time preview matches the runtime layout.
         _moreSettings.Click += (_, _) =>
         {
             var menu = new ContextMenuStrip();
@@ -129,12 +128,33 @@ public sealed partial class SettingsForm : AppForm
             };
             menu.Show(_moreSettings, new System.Drawing.Point(0, _moreSettings.Height));
         };
-        _buttons.Controls.Add(_moreSettings);
-        _buttons.Controls.SetChildIndex(_moreSettings, 1);
         _keys.Visible = false;
         _exportProfile.Visible = false;
         _shareProfile.Visible = false;
         _about.Visible = false;
+    }
+
+    /// <summary>Equal width/height for the visible footer buttons (Сохранить / Ещё / Закрыть).</summary>
+    private void AlignFooterButtons()
+    {
+        if (_moreSettings == null)
+            return;
+        var buttons = new[] { _save, _moreSettings, _close };
+        var width = 0;
+        var height = 0;
+        foreach (var b in buttons)
+        {
+            b.AutoSize = true;
+            var preferred = b.PreferredSize;
+            width = Math.Max(width, preferred.Width);
+            height = Math.Max(height, preferred.Height);
+        }
+        foreach (var b in buttons)
+        {
+            b.AutoSize = false;
+            b.MinimumSize = new System.Drawing.Size(width, height);
+            b.Size = new System.Drawing.Size(width, height);
+        }
     }
 
     private Task ExportProfileAsync() =>
@@ -301,6 +321,7 @@ public sealed partial class SettingsForm : AppForm
         _close.Text = LocalizationUtils.GetStringByKey("close");
         if (_moreSettings != null)
             _moreSettings.Text = LocalizationUtils.GetStringByKey("chat.more");
+        AlignFooterButtons();
 
         RefreshEconomyLabels();
         UpdateEconomyHint();

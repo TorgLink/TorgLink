@@ -76,6 +76,7 @@ partial class ChatForm
         // 
         this._split.Panel2.Controls.Add(this._right);
         this._split.Panel2MinSize = 0;
+        this._split.Panel1Collapsed = true;
         this._split.Size = new System.Drawing.Size(1011, 702);
         this._split.SplitterDistance = 380;
         this._split.TabIndex = 0;
