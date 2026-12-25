@@ -76,21 +76,23 @@ def servers():
 
 
 def my_qr():
+    # Black-and-white only, as the QR code itself.
     img = canvas()
     d = ImageDraw.Draw(img)
+    black = (0, 0, 0, 255)
     for x, y in ((10, 10), (52, 10), (10, 52)):
-        d.rectangle((x, y, x + 32, y + 32), fill=NAVY)
+        d.rectangle((x, y, x + 32, y + 32), fill=black)
         d.rectangle((x + 7, y + 7, x + 25, y + 25), fill=WHITE)
-        d.rectangle((x + 12, y + 12, x + 20, y + 20), fill=NAVY)
-    # accent QR modules
-    d.rectangle((52, 52, 62, 62), fill=ORANGE)
-    d.rectangle((68, 52, 78, 62), fill=NAVY)
-    d.rectangle((82, 52, 86, 62), fill=NAVY)
-    d.rectangle((52, 68, 62, 78), fill=NAVY)
-    d.rectangle((68, 68, 78, 78), fill=ORANGE)
-    d.rectangle((82, 68, 86, 78), fill=NAVY)
-    d.rectangle((52, 82, 62, 86), fill=NAVY)
-    d.rectangle((68, 82, 78, 86), fill=NAVY)
+        d.rectangle((x + 12, y + 12, x + 20, y + 20), fill=black)
+    # QR modules
+    d.rectangle((52, 52, 62, 62), fill=black)
+    d.rectangle((68, 52, 78, 62), fill=black)
+    d.rectangle((82, 52, 86, 62), fill=black)
+    d.rectangle((52, 68, 62, 78), fill=black)
+    d.rectangle((68, 68, 78, 78), fill=black)
+    d.rectangle((82, 68, 86, 78), fill=black)
+    d.rectangle((52, 82, 62, 86), fill=black)
+    d.rectangle((68, 82, 78, 86), fill=black)
     save(img, "tb_myqr.png")
 
 
