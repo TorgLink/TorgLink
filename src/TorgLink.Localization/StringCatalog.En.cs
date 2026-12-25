@@ -529,6 +529,8 @@ public static partial class StringCatalog
         ["addcode.read"] = "Read code",
         ["addcode.advanced"] = "Advanced",
         ["chat.more"] = "More",
+        ["chat.attach"] = "Attach",
+        ["chat.show_earlier"] = "Show earlier",
         ["settings.search"] = "Search settings",
         ["settings.section.profile"] = "Profile",
         ["settings.section.appearance"] = "Appearance",

@@ -21,6 +21,8 @@ public sealed partial class AddChatForm : AppForm
     public AddChatForm()
     {
         InitializeComponent();
+        FormBorderStyle = FormBorderStyle.Sizable;
+        UiMetrics.FitToScreen(this, 500, 380, 400, 300);
     }
 
     public AddChatForm(

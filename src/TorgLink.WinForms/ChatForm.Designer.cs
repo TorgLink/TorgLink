@@ -16,6 +16,10 @@ partial class ChatForm
     private System.Windows.Forms.Button _deliveryPath;
     private System.Windows.Forms.Button _blockPeer;
     private System.Windows.Forms.Button _send;
+    private System.Windows.Forms.Button _attach;
+    private System.Windows.Forms.Button _more;
+    private System.Windows.Forms.Button _back;
+    private System.Windows.Forms.Button _loadEarlier;
 
     protected override void Dispose(bool disposing)
     {
@@ -43,6 +47,10 @@ partial class ChatForm
         this._deliveryPath = new System.Windows.Forms.Button();
         this._blockPeer = new System.Windows.Forms.Button();
         this._send = new System.Windows.Forms.Button();
+        this._attach = new System.Windows.Forms.Button();
+        this._more = new System.Windows.Forms.Button();
+        this._back = new System.Windows.Forms.Button();
+        this._loadEarlier = new System.Windows.Forms.Button();
         this._input = new System.Windows.Forms.TextBox();
         ((System.ComponentModel.ISupportInitialize)(this._split)).BeginInit();
         this._split.Panel1.SuspendLayout();
@@ -86,6 +94,8 @@ partial class ChatForm
         // 
         this._right.Controls.Add(this._messages);
         this._right.Controls.Add(this._bottom);
+        this._right.Controls.Add(this._loadEarlier);
+        this._right.Controls.Add(this._back);
         this._right.Dock = System.Windows.Forms.DockStyle.Fill;
         this._right.Location = new System.Drawing.Point(0, 0);
         this._right.Name = "_right";
@@ -120,7 +130,7 @@ partial class ChatForm
         this._bottom.Controls.Add(this._input, 0, 0);
         this._bottom.Dock = System.Windows.Forms.DockStyle.Bottom;
         this._bottom.Location = new System.Drawing.Point(0, 462);
-        this._bottom.MinimumSize = new System.Drawing.Size(636, 240);
+        this._bottom.MinimumSize = new System.Drawing.Size(0, 0);
         this._bottom.Name = "_bottom";
         this._bottom.RowCount = 1;
         this._bottom.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
@@ -132,21 +142,14 @@ partial class ChatForm
         // 
         // tableLayoutPanel1
         // 
-        this.tableLayoutPanel1.ColumnCount = 7;
-        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 14.28F));
-        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 14.28F));
-        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 14.28F));
-        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 14.28F));
-        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 14.28F));
-        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 14.28F));
-        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 14.32F));
-        this.tableLayoutPanel1.Controls.Add(this._attachVoice, 0, 0);
-        this.tableLayoutPanel1.Controls.Add(this._attachImage, 1, 0);
-        this.tableLayoutPanel1.Controls.Add(this._attachDocument, 2, 0);
-        this.tableLayoutPanel1.Controls.Add(this._botCommands, 3, 0);
-        this.tableLayoutPanel1.Controls.Add(this._deliveryPath, 4, 0);
-        this.tableLayoutPanel1.Controls.Add(this._blockPeer, 5, 0);
-        this.tableLayoutPanel1.Controls.Add(this._send, 6, 0);
+        this.tableLayoutPanel1.ColumnCount = 4;
+        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+        this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+        this.tableLayoutPanel1.Controls.Add(this._attach, 0, 0);
+        this.tableLayoutPanel1.Controls.Add(this._more, 1, 0);
+        this.tableLayoutPanel1.Controls.Add(this._send, 3, 0);
         this.tableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Bottom;
         this.tableLayoutPanel1.Location = new System.Drawing.Point(0, 177);
         this.tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(0);
@@ -161,32 +164,32 @@ partial class ChatForm
         // _attachVoice
         // 
         this._attachVoice.Dock = System.Windows.Forms.DockStyle.Fill;
-        this._attachVoice.Font = new System.Drawing.Font("Segoe UI Emoji", 11F);
+        this._attachVoice.Font = new System.Drawing.Font("Segoe UI", 9F);
         this._attachVoice.Location = new System.Drawing.Point(9, 9);
         this._attachVoice.Name = "_attachVoice";
         this._attachVoice.Size = new System.Drawing.Size(118, 45);
         this._attachVoice.TabIndex = 2;
-        this._attachVoice.Text = "🎤";
+        this._attachVoice.Text = "Голос";
         // 
         // _attachDocument
         // 
         this._attachDocument.Dock = System.Windows.Forms.DockStyle.Fill;
-        this._attachDocument.Font = new System.Drawing.Font("Segoe UI Emoji", 11F);
+        this._attachDocument.Font = new System.Drawing.Font("Segoe UI", 9F);
         this._attachDocument.Location = new System.Drawing.Point(257, 9);
         this._attachDocument.Name = "_attachDocument";
         this._attachDocument.Size = new System.Drawing.Size(118, 45);
         this._attachDocument.TabIndex = 4;
-        this._attachDocument.Text = "📄";
+        this._attachDocument.Text = "Файл";
         // 
         // _attachImage
         // 
         this._attachImage.Dock = System.Windows.Forms.DockStyle.Fill;
-        this._attachImage.Font = new System.Drawing.Font("Segoe UI Emoji", 11F);
+        this._attachImage.Font = new System.Drawing.Font("Segoe UI", 9F);
         this._attachImage.Location = new System.Drawing.Point(133, 9);
         this._attachImage.Name = "_attachImage";
         this._attachImage.Size = new System.Drawing.Size(118, 45);
         this._attachImage.TabIndex = 3;
-        this._attachImage.Text = "🖼";
+        this._attachImage.Text = "Фото";
         // 
         // _botCommands
         // 
@@ -212,12 +215,12 @@ partial class ChatForm
         // _blockPeer
         // 
         this._blockPeer.Dock = System.Windows.Forms.DockStyle.Fill;
-        this._blockPeer.Font = new System.Drawing.Font("Segoe UI Emoji", 11F);
+        this._blockPeer.Font = new System.Drawing.Font("Segoe UI", 9F);
         this._blockPeer.Location = new System.Drawing.Point(508, 9);
         this._blockPeer.Name = "_blockPeer";
         this._blockPeer.Size = new System.Drawing.Size(80, 45);
         this._blockPeer.TabIndex = 7;
-        this._blockPeer.Text = "🚫";
+        this._blockPeer.Text = "Блок";
         // 
         // _send
         // 
@@ -229,6 +232,45 @@ partial class ChatForm
         this._send.Size = new System.Drawing.Size(80, 45);
         this._send.TabIndex = 8;
         this._send.Text = "Отправить";
+        // 
+        // _attach
+        // 
+        this._attach.AutoSize = true;
+        this._attach.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+        this._attach.Margin = new System.Windows.Forms.Padding(3);
+        this._attach.MinimumSize = new System.Drawing.Size(0, 30);
+        this._attach.Name = "_attach";
+        this._attach.TabIndex = 9;
+        this._attach.Text = "Вложение";
+        // 
+        // _more
+        // 
+        this._more.AutoSize = true;
+        this._more.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+        this._more.Margin = new System.Windows.Forms.Padding(3);
+        this._more.MinimumSize = new System.Drawing.Size(0, 30);
+        this._more.Name = "_more";
+        this._more.TabIndex = 10;
+        this._more.Text = "Ещё";
+        // 
+        // _loadEarlier
+        // 
+        this._loadEarlier.Dock = System.Windows.Forms.DockStyle.Top;
+        this._loadEarlier.Name = "_loadEarlier";
+        this._loadEarlier.Size = new System.Drawing.Size(600, 28);
+        this._loadEarlier.TabIndex = 11;
+        this._loadEarlier.Text = "Показать ещё";
+        this._loadEarlier.Visible = false;
+        // 
+        // _back
+        // 
+        this._back.Dock = System.Windows.Forms.DockStyle.Top;
+        this._back.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+        this._back.Name = "_back";
+        this._back.Size = new System.Drawing.Size(600, 30);
+        this._back.TabIndex = 0;
+        this._back.Text = "← Назад";
+        this._back.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
         // 
         // _input
         // 
@@ -245,7 +287,7 @@ partial class ChatForm
         // ChatForm
         // 
         this.BackColor = System.Drawing.SystemColors.Control;
-        this.ClientSize = new System.Drawing.Size(1011, 702);
+        this.ClientSize = new System.Drawing.Size(760, 560);
         this.Controls.Add(this._split);
         this.Location = new System.Drawing.Point(15, 15);
         this.Name = "ChatForm";

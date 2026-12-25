@@ -24,8 +24,6 @@ public sealed partial class ChatForm : AppForm
     private readonly P2pRoutingSettings _routing = null!;
     private ChatEntity _chat = null!;
     private readonly ILogger _logger = null!;
-    private static readonly Color PeerMessageColor = Color.FromArgb(0x00, 0x99, 0x99);
-    private static readonly Color PreviewColor = Color.FromArgb(0x66, 0x66, 0x66);
     private readonly ConcurrentDictionary<int, byte> _binaryDownloadsInFlight = new();
     private readonly ToolTip _buttonTooltips = new() { ShowAlways = true };
 
@@ -39,6 +37,11 @@ public sealed partial class ChatForm : AppForm
     private int _messagesLayoutWidth;
     private bool _messagesLayoutReady;
     private bool _relayoutingMessages;
+    private Font? _boldFont;
+    private System.Windows.Forms.Timer? _resizeTimer;
+    private int _messagesShown;
+    private bool _hasMoreMessages;
+    private const int MessagePageSize = 50;
     private const int SidebarMinWidth = 140;
     private const int MessagesMinWidth = 240;
     private const int MessageTextPadX = 2;
@@ -60,7 +63,10 @@ public sealed partial class ChatForm : AppForm
     public ChatForm()
     {
         InitializeComponent();
+        // Single-window navigation: the chat list is the only list; the sidebar is gone.
+        _split.Panel1Collapsed = true;
         ApplyListRowMetrics();
+        UiMetrics.FitToScreen(this, 760, 500, 480, 320);
     }
 
     public ChatForm(
@@ -94,14 +100,28 @@ public sealed partial class ChatForm : AppForm
         _attachDocument.Click += async (_, _) => await OnAttachDocumentAsync().ConfigureAwait(true);
         _messages.DrawItem += OnMessagesDrawItem;
         _messages.MeasureItem += OnMessagesMeasureItem;
-        _messages.Resize += (_, _) => RelayoutMessageHeights();
         _messages.MouseClick += OnMessagesMouseClick;
+        _resizeTimer = new System.Windows.Forms.Timer { Interval = 150 };
+        _resizeTimer.Tick += (_, _) =>
+        {
+            _resizeTimer!.Stop();
+            RelayoutMessageHeights();
+        };
+        _messages.Resize += (_, _) =>
+        {
+            _resizeTimer!.Stop();
+            _resizeTimer.Start();
+        };
 
         ApplyLocalizedUi();
         RefreshBotCommandsButton();
         _deliveryPath.Click += (_, _) => ShowDeliveryPathMenu();
         _botCommands.Click += async (_, _) => await ShowBotCommandsAsync().ConfigureAwait(true);
         _blockPeer.Click += async (_, _) => await BlockPeerAsync().ConfigureAwait(true);
+        _attach.Click += (_, _) => ShowAttachMenu();
+        _more.Click += (_, _) => ShowMoreMenu();
+        _loadEarlier.Click += async (_, _) => await LoadEarlierAsync().ConfigureAwait(true);
+        _back.Click += (_, _) => Close();
 
         _sidebar.DrawItem += OnSidebarDrawItem;
         _sidebar.SelectedIndexChanged += OnSidebarSelectedIndexChanged;
@@ -133,6 +153,9 @@ public sealed partial class ChatForm : AppForm
             _chats.ChatMessageAppended -= OnRepoMessagesChanged;
             _chats.ChatMessageDeliveryChanged -= OnRepoMessagesChanged;
             _chats.ChatListChanged -= OnChatListChanged;
+            _resizeTimer?.Stop();
+            _resizeTimer?.Dispose();
+            _boldFont?.Dispose();
             _buttonTooltips.Dispose();
         };
     }
@@ -149,9 +172,11 @@ public sealed partial class ChatForm : AppForm
         var nickWidth = TextRenderer.MeasureText("Ragnarnar", bold).Width;
         _sidebarPreferredWidth = Math.Max(180, nickWidth + 28);
 
-        // 3 visible lines + single-line TextBox chrome (PreferredHeight is always 1-line).
+        // 2 visible lines + single-line TextBox chrome + the compact button row.
         var chrome = Math.Max(8, _input.PreferredHeight - _input.Font.Height);
-        _bottom.Height = _input.Font.Height * 3 + chrome + _bottom.Padding.Vertical;
+        tableLayoutPanel1.Height = 42;
+        _bottom.Height = _input.Font.Height * 2 + chrome
+            + tableLayoutPanel1.Height + _bottom.Padding.Vertical;
     }
 
     /// <summary>Switch the open conversation in this window (reload DB messages + rebind session cache).</summary>
@@ -180,6 +205,8 @@ public sealed partial class ChatForm : AppForm
             Text = FormatTitle(chat);
             RefreshBotCommandsButton();
             SelectSidebarChat(chat.Id);
+            _messagesShown = 0;
+            _hasMoreMessages = false;
 
             var user = _auth.CurrentUser;
             if (user != null)
@@ -214,6 +241,8 @@ public sealed partial class ChatForm : AppForm
     private void ApplySplitterLayout()
     {
         if (_split.IsDisposed || !_split.IsHandleCreated)
+            return;
+        if (_split.Panel1Collapsed)
             return;
 
         var width = _split.ClientSize.Width;
@@ -311,6 +340,10 @@ public sealed partial class ChatForm : AppForm
     protected override void ApplyLocalizedUi()
     {
         _send.Text = LocalizationUtils.GetStringByKey("chat.send");
+        _attach.Text = LocalizationUtils.GetStringByKey("chat.attach");
+        _more.Text = LocalizationUtils.GetStringByKey("chat.more");
+        _loadEarlier.Text = LocalizationUtils.GetStringByKey("chat.show_earlier");
+        _back.Text = "← " + LocalizationUtils.GetStringByKey("common.back");
         _buttonTooltips.SetToolTip(_attachVoice, LocalizationUtils.GetStringByKey("chat.voice"));
         _buttonTooltips.SetToolTip(_attachImage, LocalizationUtils.GetStringByKey("chat.image_picker"));
         _buttonTooltips.SetToolTip(_attachDocument, LocalizationUtils.GetStringByKey("chat.doc_picker"));
@@ -319,9 +352,48 @@ public sealed partial class ChatForm : AppForm
         _buttonTooltips.SetToolTip(_blockPeer, LocalizationUtils.GetStringByKey("blacklist.add_hint"));
         _botCommands.Text = LocalizationUtils.GetStringByKey("chat.commands");
         _buttonTooltips.SetToolTip(_botCommands, LocalizationUtils.GetStringByKey("chat.commands"));
+        _buttonTooltips.SetToolTip(_attach, LocalizationUtils.GetStringByKey("chat.attach"));
+        _buttonTooltips.SetToolTip(_more, LocalizationUtils.GetStringByKey("chat.more"));
+        _buttonTooltips.SetToolTip(_loadEarlier, LocalizationUtils.GetStringByKey("chat.show_earlier"));
+        _buttonTooltips.SetToolTip(_back, LocalizationUtils.GetStringByKey("common.back"));
         RefreshBotCommandsButton();
         RefreshDeliveryPathButton();
         Text = FormatTitle(_chat);
+    }
+
+    private void ShowAttachMenu()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(LocalizationUtils.GetStringByKey("chat.voice"), null, (_, _) => OnAttachVoice());
+        menu.Items.Add(LocalizationUtils.GetStringByKey("chat.image_picker"), null,
+            async (_, _) => await OnAttachImageAsync().ConfigureAwait(true));
+        menu.Items.Add(LocalizationUtils.GetStringByKey("chat.doc_picker"), null,
+            async (_, _) => await OnAttachDocumentAsync().ConfigureAwait(true));
+        ShowDropDown(menu, _attach);
+    }
+
+    private void ShowMoreMenu()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(LocalizationUtils.GetStringByKey("chat.path_title"), null, (_, _) => ShowDeliveryPathMenu());
+        menu.Items.Add(LocalizationUtils.GetStringByKey("blacklist.add_hint"), null,
+            async (_, _) => await BlockPeerAsync().ConfigureAwait(true));
+        if (_chat.IsBot)
+            menu.Items.Add(LocalizationUtils.GetStringByKey("chat.commands"), null,
+                async (_, _) => await ShowBotCommandsAsync().ConfigureAwait(true));
+        ShowDropDown(menu, _more);
+    }
+
+    private void ShowDropDown(ContextMenuStrip menu, Control anchor)
+    {
+        menu.Closed += (_, _) =>
+        {
+            if (IsHandleCreated)
+                BeginInvoke(new Action(menu.Dispose));
+            else
+                menu.Dispose();
+        };
+        menu.Show(anchor, new Point(0, anchor.Height));
     }
 
     private async Task BlockPeerAsync()
@@ -454,7 +526,7 @@ public sealed partial class ChatForm : AppForm
             else
                 Finish();
         };
-        menu.Show(_deliveryPath, new Point(0, _deliveryPath.Height));
+        menu.Show(_more, new Point(0, _more.Height));
     }
 
     private async Task ApplyDeliveryPathAsync(ChatDeliveryPath path)
@@ -504,7 +576,7 @@ public sealed partial class ChatForm : AppForm
 
     private void MarkSidebarUnread(int chatId)
     {
-        if (IsDisposed)
+        if (IsDisposed || _split.Panel1Collapsed)
             return;
         void Mark()
         {
@@ -528,6 +600,8 @@ public sealed partial class ChatForm : AppForm
 
     private void ScheduleSidebarRefresh()
     {
+        if (_split.Panel1Collapsed)
+            return;
         if (IsHandleCreated)
             BeginInvoke(new Action(() => _ = RefreshSidebarAsync()));
     }
@@ -557,6 +631,8 @@ public sealed partial class ChatForm : AppForm
 
     private async Task RefreshSidebarAsync()
     {
+        if (_split.Panel1Collapsed)
+            return;
         var user = _auth.CurrentUser;
         if (user == null)
             return;
@@ -631,7 +707,7 @@ public sealed partial class ChatForm : AppForm
 
     private async void OnSidebarSelectedIndexChanged(object? sender, EventArgs e)
     {
-        if (_sidebarSelectSuppressed || _switchBusy)
+        if (_sidebarSelectSuppressed || _switchBusy || _split.Panel1Collapsed)
             return;
         var i = _sidebar.SelectedIndex;
         if (i < 0 || i >= _sidebarItems.Count)
@@ -665,21 +741,98 @@ public sealed partial class ChatForm : AppForm
 
     private async Task ReloadAsync()
     {
-        var rows = await _chats.ListMessagesAsync(_chat.Id).ConfigureAwait(false);
+        // Load only the tail of the history (paged); "Показать ещё" loads earlier messages.
+        var wanted = Math.Max(MessagePageSize, _messagesShown);
+        var page = await _chats.ListMessagesPageDescAsync(_chat.Id, 0, wanted + 1, includePayloadBlob: false)
+            .ConfigureAwait(false);
+        var count = Math.Min(page.Count, wanted);
+        var rows = new List<ChatMessageEntity>(count);
+        for (var i = count - 1; i >= 0; i--)
+            rows.Add(page[i]);
+
+        _hasMoreMessages = page.Count > wanted;
+        _messagesShown = rows.Count;
+
         void Bind()
         {
-            _messages.Items.Clear();
-            foreach (var m in rows)
-                _messages.Items.Add(FormatMessageLine(m));
+            if (IsDisposed)
+                return;
+            _messages.BeginUpdate();
+            try
+            {
+                _messages.Items.Clear();
+                foreach (var m in rows)
+                    _messages.Items.Add(FormatMessageLine(m));
 
-            if (_messages.Items.Count > 0)
-                _messages.SelectedIndex = _messages.Items.Count - 1;
+                if (_messages.Items.Count > 0)
+                    _messages.SelectedIndex = _messages.Items.Count - 1;
+            }
+            finally
+            {
+                _messages.EndUpdate();
+            }
+            _loadEarlier.Visible = _hasMoreMessages;
         }
 
         if (IsHandleCreated && InvokeRequired)
             BeginInvoke(new Action(Bind));
         else
             Bind();
+    }
+
+    private async Task LoadEarlierAsync()
+    {
+        if (!_hasMoreMessages)
+            return;
+        _loadEarlier.Enabled = false;
+        try
+        {
+            var page = await _chats
+                .ListMessagesPageDescAsync(_chat.Id, _messagesShown, MessagePageSize + 1, includePayloadBlob: false)
+                .ConfigureAwait(false);
+            var count = Math.Min(page.Count, MessagePageSize);
+            if (count == 0)
+            {
+                _hasMoreMessages = false;
+                _loadEarlier.Visible = false;
+                return;
+            }
+
+            var rows = new List<ChatMessageEntity>(count);
+            for (var i = count - 1; i >= 0; i--)
+                rows.Add(page[i]);
+
+            void Bind()
+            {
+                if (IsDisposed)
+                    return;
+                var top = _messages.TopIndex;
+                _messages.BeginUpdate();
+                try
+                {
+                    for (var i = rows.Count - 1; i >= 0; i--)
+                        _messages.Items.Insert(0, FormatMessageLine(rows[i]));
+                    _messagesShown += rows.Count;
+                    _hasMoreMessages = page.Count > MessagePageSize;
+                    _messages.TopIndex = Math.Min(_messages.Items.Count - 1, top + rows.Count);
+                }
+                finally
+                {
+                    _messages.EndUpdate();
+                }
+                _loadEarlier.Visible = _hasMoreMessages;
+            }
+
+            if (IsHandleCreated && InvokeRequired)
+                BeginInvoke(new Action(Bind));
+            else
+                Bind();
+        }
+        finally
+        {
+            if (!IsDisposed)
+                _loadEarlier.Enabled = true;
+        }
     }
 
     private ChatLine FormatMessageLine(ChatMessageEntity m)
@@ -814,7 +967,7 @@ public sealed partial class ChatForm : AppForm
                 e.Bounds.Y + 2 + nameFont.Height,
                 e.Bounds.Width - 10,
                 baseFont.Height);
-            TextRenderer.DrawText(e.Graphics, row.Preview, baseFont, previewBounds, PreviewColor,
+            TextRenderer.DrawText(e.Graphics, row.Preview, baseFont, previewBounds, SystemColors.GrayText,
                 TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
 
@@ -829,7 +982,7 @@ public sealed partial class ChatForm : AppForm
 
         var line = _messages.Items[e.Index] as ChatLine;
         var text = line?.Text ?? _messages.Items[e.Index]?.ToString() ?? "";
-        var color = line is { Outgoing: false } ? PeerMessageColor : e.ForeColor;
+        var color = e.ForeColor;
         var font = e.Font ?? _messages.Font;
         var bounds = new Rectangle(
             e.Bounds.X + MessageTextPadX,

@@ -304,3 +304,42 @@ chat list, time to open chat, memory after 20 min.
    (for comparison MAUI uses phone-sized fonts)?
 4. **Supported locales:** still all 6 including Chinese on Windows 7 fonts?
 5. **Targets:** confirm the proposed CPU/RAM budgets and the reference VM spec.
+
+## 7. Implementation status (TRL-106, in progress)
+
+Implemented in the first pass:
+
+- `AppForm`: 9 pt Segoe UI base font, `AutoScaleMode.Font`; `UiMetrics.FitToScreen`
+  clamps forms to the working area and maximizes when the preferred size does not
+  fit (used by MainForm, ChatForm, AddChatForm, QrPreviewForm, LanScanForm).
+- Main toolbar: all 7 buttons in one row as painted monochrome pictograms
+  (`ToolbarIcons`) with localized tooltips / accessible names; High Contrast
+  falls back to text captions. Chat list rows 32 px, status line shortened.
+- Single-window navigation: MainForm hides while the chat window is shown in the
+  same screen rectangle; closing the chat (or the new "← Back" button) returns to
+  the list. ChatForm's sidebar is collapsed; sidebar queries are skipped.
+- Composer: `Вложение ▾` (voice / photo / file) + `Ещё ▾` (delivery path / block /
+  bot commands) + `Отправить`; emoji buttons are gone; hidden legacy buttons keep
+  the existing handlers.
+- Messages: page size 50 via `ListMessagesPageDescAsync`, "Показать ещё" loads
+  earlier messages; refresh reloads the loaded extent only.
+- Performance: MainForm refresh timer 10 s, stopped while hidden/minimized;
+  resize re-measure debounced (150 ms); bold list font cached.
+- 256 colors / Win7: language flags replaced by names and group avatar by a
+  monochrome glyph when `UiMetrics.IsLowColor`; message/preview custom colours
+  replaced with `SystemColors`.
+- Settings: compact 640×480 dialog; footer is Сохранить / Ещё / Закрыть; export
+  keys/profile, share profile and About moved into the "Ещё" menu.
+- New localization keys `chat.attach`, `chat.show_earlier` in all 6 languages.
+
+Build unblock (pre-existing breakage): Fx48 project now links the two messenger
+cache entities, uses net472-compatible null checks / Math.Min-Max; the MAUI-only
+`GroupInviteIngressHost` is no longer linked into WinForms.
+
+Not done yet (next pass):
+
+- merge Settings tabs into 2 (currently Profile / Network / Routing / Language);
+- avatar photo → initials fallback on low-color displays;
+- QR preview: nearest-neighbour scaling;
+- remaining secondary dialogs: AutoScroll/resize audit;
+- QA matrix on the Win7 SP1 VM (800×600, 256 colors, 1 CPU / 1 GB).

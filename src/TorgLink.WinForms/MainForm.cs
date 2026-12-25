@@ -21,7 +21,10 @@ public sealed partial class MainForm : AppForm
     private readonly ChatRepository _chats = null!;
     private readonly IServiceProvider _services = null!;
     private readonly ILogger<MainForm> _logger = null!;
-    private readonly System.Windows.Forms.Timer _refreshTimer = new() { Interval = 4000 };
+    private readonly System.Windows.Forms.Timer _refreshTimer = new() { Interval = 10000 };
+    private readonly ToolTip _toolbarTips = new() { ShowAlways = true };
+    private Font? _boldListFont;
+    private bool _closing;
     private List<ChatEntity> _allItems = [];
     private List<ChatEntity> _items = [];
     private string _searchQuery = "";
@@ -56,6 +59,7 @@ public sealed partial class MainForm : AppForm
         _btnGroups = new Button { AutoSize = true, Margin = new Padding(3) };
         _toolbar.Controls.Add(_btnGroups);
         _toolbar.Controls.SetChildIndex(_btnGroups, 1);
+        SetupToolbar();
         _btnGroups.Click += (_, _) =>
         {
             using var f = _services.GetRequiredService<GroupsHubForm>();
@@ -106,47 +110,71 @@ public sealed partial class MainForm : AppForm
         Shown += (_, _) => UpdateStatusWrapWidth();
         Activated += (_, _) => ScheduleReload();
         FormClosed += OnFormClosed;
-        Resize += (_, _) => UpdateStatusWrapWidth();
+        Resize += (_, _) =>
+        {
+            UpdateStatusWrapWidth();
+            UpdateRefreshTimer();
+        };
+        VisibleChanged += (_, _) => UpdateRefreshTimer();
         _refreshTimer.Tick += (_, _) => ScheduleReload();
     }
 
     protected override void ApplyLocalizedUi()
     {
         Text = "TorgLink";
-        _btnAdd.Text = LocalizationUtils.GetStringByKey("network.add_chat");
+        SetToolbarCaption(_btnAdd, LocalizationUtils.GetStringByKey("network.add_chat"));
         if (_btnGroups != null)
-            _btnGroups.Text = LocalizationUtils.GetStringByKey("groups.hub.title");
-        _btnLan.Text = LocalizationUtils.GetStringByKey("tab.contacts");
-        _btnServers.Text = LocalizationUtils.GetStringByKey("network.servers");
-        _btnMyQr.Text = LocalizationUtils.GetStringByKey("network.my_qr");
-        _btnSettings.Text = LocalizationUtils.GetStringByKey("tab.settings");
-        _btnLogout.Text = LocalizationUtils.GetStringByKey("settings.logout");
+            SetToolbarCaption(_btnGroups, LocalizationUtils.GetStringByKey("groups.hub.title"));
+        SetToolbarCaption(_btnLan, LocalizationUtils.GetStringByKey("tab.contacts"));
+        SetToolbarCaption(_btnServers, LocalizationUtils.GetStringByKey("network.servers"));
+        SetToolbarCaption(_btnMyQr, LocalizationUtils.GetStringByKey("network.my_qr"));
+        SetToolbarCaption(_btnSettings, LocalizationUtils.GetStringByKey("tab.settings"));
+        SetToolbarCaption(_btnLogout, LocalizationUtils.GetStringByKey("settings.logout"));
+    }
+
+    /// <summary>
+    /// Main toolbar keeps all 7 actions in one row: compact monochrome pictograms with
+    /// localized tooltips. High Contrast falls back to text captions.
+    /// </summary>
+    private void SetupToolbar()
+    {
+        ConfigureToolbarButton(_btnAdd, ToolbarGlyph.AddChat);
+        ConfigureToolbarButton(_btnGroups, ToolbarGlyph.Groups);
+        ConfigureToolbarButton(_btnLan, ToolbarGlyph.Contacts);
+        ConfigureToolbarButton(_btnServers, ToolbarGlyph.Servers);
+        ConfigureToolbarButton(_btnMyQr, ToolbarGlyph.MyQr);
+        ConfigureToolbarButton(_btnSettings, ToolbarGlyph.Settings);
+        ConfigureToolbarButton(_btnLogout, ToolbarGlyph.Logout);
+    }
+
+    private static void ConfigureToolbarButton(Button button, ToolbarGlyph glyph)
+    {
+        button.AutoSize = false;
+        button.Size = new Size(UiMetrics.ToolbarButtonSize, UiMetrics.ToolbarButtonHeight);
+        button.Margin = new Padding(2);
+        button.UseMnemonic = false;
+        ToolbarIcons.Attach(button, glyph);
+    }
+
+    private void SetToolbarCaption(Button button, string caption)
+    {
+        _toolbarTips.SetToolTip(button, caption);
+        button.AccessibleName = caption;
+        button.AccessibleDescription = caption;
+        // Text captions are the High Contrast fallback; in normal mode the glyph is painted.
+        button.Text = SystemInformation.HighContrast ? caption : string.Empty;
     }
 
     private void ApplyListRowHeight()
     {
         using var bold = new Font(_list.Font, FontStyle.Bold);
-        _list.ItemHeight = Math.Max(bold.Height + 8, 44);
+        _list.ItemHeight = Math.Max(bold.Height + 8, 32);
     }
 
-    /// <summary>
-    /// Width fits a typical one-line status at the form 12pt font.
-    /// Longer text wraps; the AutoSize table row grows so the footer stays fully visible.
-    /// </summary>
+    /// <summary>Clamp the list window to the working area of the current screen.</summary>
     private void SizeFormToStatusLine()
     {
-        const string typical =
-            "Nickname  id=WWWWWWWWWWWWWWW  чатов: 99  (черновик net472, UDP LAN, без BLE/камеры)";
-        var textSize = TextRenderer.MeasureText(
-            typical,
-            Font,
-            new Size(int.MaxValue, int.MaxValue),
-            TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-        var chrome = Width - ClientSize.Width;
-        var pad = _root.Padding.Horizontal + _status.Padding.Horizontal + 16;
-        var neededWidth = textSize.Width + pad + chrome;
-        if (Width < neededWidth)
-            Width = neededWidth;
+        UiMetrics.FitToScreen(this, 640, 460, 480, 320);
     }
 
     private void UpdateStatusWrapWidth()
@@ -177,14 +205,27 @@ public sealed partial class MainForm : AppForm
         var groups = _services.GetRequiredService<IGroupService>();
         groups.GroupsChanged -= OnGroupsChanged;
         groups.GroupsChanged += OnGroupsChanged;
-        _refreshTimer.Start();
+        UpdateRefreshTimer();
         ScheduleReload();
+    }
+
+    private void UpdateRefreshTimer()
+    {
+        if (_closing || IsDisposed || Disposing)
+            return;
+        if (WindowState == FormWindowState.Minimized || !Visible)
+            _refreshTimer.Stop();
+        else if (!_refreshTimer.Enabled)
+            _refreshTimer.Start();
     }
 
     private void OnFormClosed(object? sender, FormClosedEventArgs e)
     {
+        _closing = true;
         _refreshTimer.Stop();
         _refreshTimer.Dispose();
+        _toolbarTips.Dispose();
+        _boldListFont?.Dispose();
         _chats.ChatListChanged -= OnChatListChanged;
         _chats.ChatCreated -= OnChatCreated;
         _chats.IncomingChatInvite -= OnIncomingChatInvite;
@@ -372,7 +413,7 @@ public sealed partial class MainForm : AppForm
 
                     var about = string.IsNullOrWhiteSpace(user.AboutMe) ? "" : $" · {TrimAbout(user.AboutMe, 40)}";
                     _status.Text =
-                        $"{user.Nickname}  id={user.NetworkIdShort}{about}  чатов: {_allItems.Count}  (черновик net472, UDP LAN, без BLE/камеры)";
+                        $"{user.Nickname}  id={user.NetworkIdShort}{about}  чатов: {_allItems.Count}";
                     UpdateStatusWrapWidth();
                 }
 
@@ -556,16 +597,16 @@ public sealed partial class MainForm : AppForm
 
         if (_openChats.TryGetValue(chat.Id, out var existing) && existing is { IsDisposed: false })
         {
-            existing.BringToFront();
-            existing.Activate();
+            ShowChatWindow(existing);
             return;
         }
 
-        // Prefer switching an already-open ChatForm (MAUI-style left list) instead of a second window.
+        // Single-window navigation: one chat at a time, the list is hidden while it is open.
         var anyOpen = _openChats.Values.FirstOrDefault(f => f is { IsDisposed: false });
         if (anyOpen != null)
         {
             _ = SwitchOpenChatAsync(anyOpen, chat);
+            ShowChatWindow(anyOpen);
             return;
         }
 
@@ -581,7 +622,46 @@ public sealed partial class MainForm : AppForm
             chat,
             _logger);
         WireChatForm(form, chat.Id);
-        form.Show(this);
+        ShowChatWindow(form);
+        ScheduleReload();
+    }
+
+    /// <summary>
+    /// Single-window navigation: show the chat window in the same screen rectangle as
+    /// the list and hide the list. Closing the chat brings the list back.
+    /// </summary>
+    private void ShowChatWindow(Form form)
+    {
+        if (form.IsDisposed)
+            return;
+        if (!form.Visible)
+        {
+            form.StartPosition = FormStartPosition.Manual;
+            if (WindowState == FormWindowState.Maximized)
+            {
+                form.Bounds = RestoreBounds;
+                form.WindowState = FormWindowState.Maximized;
+            }
+            else if (WindowState == FormWindowState.Normal)
+            {
+                form.Bounds = Bounds;
+                form.WindowState = FormWindowState.Normal;
+            }
+        }
+        if (Visible)
+            Hide();
+        if (!form.Visible)
+            form.Show();
+        form.Activate();
+    }
+
+    private void ReturnToList()
+    {
+        if (_closing || IsDisposed)
+            return;
+        if (!Visible)
+            Show();
+        Activate();
         ScheduleReload();
     }
 
@@ -596,6 +676,7 @@ public sealed partial class MainForm : AppForm
             form.ChatSwitchRequested -= OnChatFormSwitchRequested;
             foreach (var key in _openChats.Where(kv => ReferenceEquals(kv.Value, form)).Select(kv => kv.Key).ToList())
                 _openChats.Remove(key);
+            ReturnToList();
         };
     }
 
@@ -657,8 +738,9 @@ public sealed partial class MainForm : AppForm
             : $"{chat.PeerNickname}  ({chat.PeerNetworkIdShort})";
         var emphasize = _unreadChatIds.Contains(chat.Id);
         var baseFont = e.Font ?? _list.Font;
-        using var drawFont = emphasize ? new Font(baseFont, FontStyle.Bold) : null;
-        var font = drawFont ?? baseFont;
+        var font = emphasize
+            ? _boldListFont ??= new Font(baseFont, FontStyle.Bold)
+            : baseFont;
         var textBounds = e.Bounds;
         if (GroupChatListUi.IsGroupPeerKey(chat.PeerNetworkIdShort))
         {

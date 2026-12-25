@@ -53,7 +53,6 @@
     <Compile Include="..\Shared\Groups\IGroupInviteWireSender.cs" Link="Groups\IGroupInviteWireSender.cs" />
     <Compile Include="..\Shared\Groups\GroupInviteWireSender.cs" Link="Groups\GroupInviteWireSender.cs" />
     <Compile Include="..\Shared\Groups\GroupInviteIngress.cs" Link="Groups\GroupInviteIngress.cs" />
-    <Compile Include="..\Shared\Groups\GroupInviteIngressHost.cs" Link="Groups\GroupInviteIngressHost.cs" />
     <Compile Include="..\Shared\Groups\GroupQuorumClient.cs" Link="Groups\GroupQuorumClient.cs" />
     <Compile Include="..\Shared\Groups\BanMemberRequest.cs" Link="Groups\BanMemberRequest.cs" />
     <Compile Include="..\Shared\Groups\UnbanMemberRequest.cs" Link="Groups\UnbanMemberRequest.cs" />

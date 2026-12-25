@@ -156,10 +156,10 @@ partial class MainForm
         this._status.AutoSize = true;
         this._status.Dock = System.Windows.Forms.DockStyle.Top;
         this._status.Location = new System.Drawing.Point(3, 427);
-        this._status.MinimumSize = new System.Drawing.Size(0, 56);
+        this._status.MinimumSize = new System.Drawing.Size(0, 30);
         this._status.Name = "_status";
-        this._status.Padding = new System.Windows.Forms.Padding(10, 12, 10, 12);
-        this._status.Size = new System.Drawing.Size(634, 56);
+        this._status.Padding = new System.Windows.Forms.Padding(8, 5, 8, 5);
+        this._status.Size = new System.Drawing.Size(634, 30);
         this._status.TabIndex = 3;
         this._status.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
         // 

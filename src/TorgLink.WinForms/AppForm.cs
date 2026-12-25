@@ -2,12 +2,16 @@ using TorgLink.Localization;
 
 namespace TorgLink.WinForms;
 
-/// <summary>Base for all TorgLink WinForms windows: default UI font 12 pt + live language refresh.</summary>
+/// <summary>Base for all TorgLink WinForms windows: compact 9 pt UI font + live language refresh.</summary>
 public class AppForm : Form
 {
     protected AppForm()
     {
-        Font = new Font("Segoe UI", 12f, FontStyle.Regular, GraphicsUnit.Point);
+        // Compact base metrics for 800×600 screens; controls with an explicit designer
+        // font keep their own size.
+        Font = UiMetrics.CreateBaseFont();
+        AutoScaleMode = AutoScaleMode.Font;
+        AutoScaleDimensions = new SizeF(96F, 96F);
         Branding.ApplyFormIcon(this);
         LanguageService.Changed += OnLanguageChanged;
         HandleDestroyed += (_, _) => LanguageService.Changed -= OnLanguageChanged;

@@ -39,6 +39,7 @@ public sealed partial class SettingsForm : AppForm
     private LanguageTilesPanel? _languageTiles;
     private Label? _languageWarning;
     private Label? _languageSection;
+    private Button? _moreSettings;
 
     public SettingsForm()
     {
@@ -90,14 +91,10 @@ public sealed partial class SettingsForm : AppForm
 
         _save.Click += async (_, _) => await SaveAsync().ConfigureAwait(true);
         _keys.Click += (_, _) => CopyKeys();
-        _exportProfile.Click += async (_, _) =>
-            await ProfileFileShare.ExportProfileAsync(this, _auth, _backup, _logger).ConfigureAwait(true);
-        _shareProfile.Click += async (_, _) =>
-            await ProfileFileShare.ShareProfileAsync(this, _auth, _backup, _logger).ConfigureAwait(true);
-        _about.Click += (_, _) => MessageBox.Show(this,
-            LocalizationUtils.GetStringByKey("settings.about_body") +
-            "\nTorgLink.WinForms 0.3.0 (.NET Framework 4.7.2)\nWindows 7 SP1+",
-            "TorgLink", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        _exportProfile.Click += async (_, _) => await ExportProfileAsync().ConfigureAwait(true);
+        _shareProfile.Click += async (_, _) => await ShareProfileAsync().ConfigureAwait(true);
+        _about.Click += (_, _) => ShowAbout();
+        BuildOverflowMenu();
 
         // Defer full ApplyLocalizedUi until Load (TabControl handle exists). Setting TabPage.Text
         // before the native handle is ready throws ArgumentOutOfRangeException (index -1).
@@ -107,6 +104,49 @@ public sealed partial class SettingsForm : AppForm
             await LoadAsync().ConfigureAwait(true);
         };
     }
+
+    /// <summary>
+    /// Footer keeps Сохранить / Ещё / Закрыть; the secondary actions live in the "Ещё" menu.
+    /// </summary>
+    private void BuildOverflowMenu()
+    {
+        _moreSettings = new Button { AutoSize = true, Margin = _save.Margin };
+        _moreSettings.Click += (_, _) =>
+        {
+            var menu = new ContextMenuStrip();
+            menu.Items.Add(LocalizationUtils.GetStringByKey("settings.export_keys"), null, (_, _) => CopyKeys());
+            menu.Items.Add(LocalizationUtils.GetStringByKey("settings.export_profile"), null,
+                async (_, _) => await ExportProfileAsync().ConfigureAwait(true));
+            menu.Items.Add(LocalizationUtils.GetStringByKey("settings.share_profile"), null,
+                async (_, _) => await ShareProfileAsync().ConfigureAwait(true));
+            menu.Items.Add(LocalizationUtils.GetStringByKey("settings.about"), null, (_, _) => ShowAbout());
+            menu.Closed += (_, _) =>
+            {
+                if (IsHandleCreated)
+                    BeginInvoke(new Action(menu.Dispose));
+                else
+                    menu.Dispose();
+            };
+            menu.Show(_moreSettings, new System.Drawing.Point(0, _moreSettings.Height));
+        };
+        _buttons.Controls.Add(_moreSettings);
+        _buttons.Controls.SetChildIndex(_moreSettings, 1);
+        _keys.Visible = false;
+        _exportProfile.Visible = false;
+        _shareProfile.Visible = false;
+        _about.Visible = false;
+    }
+
+    private Task ExportProfileAsync() =>
+        ProfileFileShare.ExportProfileAsync(this, _auth, _backup, _logger);
+
+    private Task ShareProfileAsync() =>
+        ProfileFileShare.ShareProfileAsync(this, _auth, _backup, _logger);
+
+    private void ShowAbout() => MessageBox.Show(this,
+        LocalizationUtils.GetStringByKey("settings.about_body") +
+        "\nTorgLink.WinForms 0.3.0 (.NET Framework 4.7.2)\nWindows 7 SP1+",
+        "TorgLink", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
     private void BuildLanguageTab()
     {
@@ -259,6 +299,8 @@ public sealed partial class SettingsForm : AppForm
         _shareProfile.Text = LocalizationUtils.GetStringByKey("settings.share_profile");
         _about.Text = LocalizationUtils.GetStringByKey("settings.about");
         _close.Text = LocalizationUtils.GetStringByKey("close");
+        if (_moreSettings != null)
+            _moreSettings.Text = LocalizationUtils.GetStringByKey("chat.more");
 
         RefreshEconomyLabels();
         UpdateEconomyHint();

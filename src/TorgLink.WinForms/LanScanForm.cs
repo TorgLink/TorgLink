@@ -49,6 +49,7 @@ public sealed partial class LanScanForm : AppForm
     public LanScanForm()
     {
         InitializeComponent();
+        UiMetrics.FitToScreen(this, 720, 420, 560, 340);
     }
 
     public LanScanForm(

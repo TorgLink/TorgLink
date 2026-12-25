@@ -60,21 +60,24 @@ internal sealed class LanguageTilesPanel : Panel
             Tag = language
         };
 
-        var flag = new PictureBox
-        {
-            Width = 54,
-            Height = 36,
-            SizeMode = PictureBoxSizeMode.Zoom,
-            Location = new Point(33, 10),
-            Image = FlagImages.Load(language)
-        };
+        // 256-color / High Contrast: language names only, no flag bitmaps.
+        PictureBox? flag = UiMetrics.IsLowColor
+            ? null
+            : new PictureBox
+            {
+                Width = 54,
+                Height = 36,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Location = new Point(33, 10),
+                Image = FlagImages.Load(language)
+            };
         var label = new Label
         {
             Text = LanguageService.NativeName(language),
             AutoSize = false,
             Width = 110,
             Height = 28,
-            Location = new Point(5, 52),
+            Location = new Point(5, flag == null ? 26 : 52),
             TextAlign = ContentAlignment.TopCenter
         };
 
@@ -86,9 +89,11 @@ internal sealed class LanguageTilesPanel : Panel
         }
 
         panel.Click += ClickHandler;
-        flag.Click += ClickHandler;
+        if (flag != null)
+            flag.Click += ClickHandler;
         label.Click += ClickHandler;
-        panel.Controls.Add(flag);
+        if (flag != null)
+            panel.Controls.Add(flag);
         panel.Controls.Add(label);
         return panel;
     }

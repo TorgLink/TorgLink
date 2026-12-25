@@ -9,6 +9,7 @@ public sealed partial class QrPreviewForm : AppForm
     public QrPreviewForm()
     {
         InitializeComponent();
+        UiMetrics.FitToScreen(this, 440, 500, 360, 400);
     }
 
     public QrPreviewForm(string title, byte[] png, string caption, string? titleKey = null)

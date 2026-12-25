@@ -32,6 +32,11 @@ internal static class GroupAvatarAssets
 
     public static void DrawDefault(Graphics graphics, Rectangle bounds)
     {
+        if (UiMetrics.IsLowColor)
+        {
+            DrawMonochrome(graphics, bounds);
+            return;
+        }
         var state = graphics.Save();
         try
         {
@@ -40,6 +45,30 @@ internal static class GroupAvatarAssets
             graphics.SmoothingMode = SmoothingMode.HighQuality;
             graphics.CompositingQuality = CompositingQuality.HighQuality;
             graphics.DrawImage(Source.Value, bounds);
+        }
+        finally
+        {
+            graphics.Restore(state);
+        }
+    }
+
+    /// <summary>256-color / High Contrast fallback: a simple two-head group glyph, no bitmap.</summary>
+    private static void DrawMonochrome(Graphics graphics, Rectangle bounds)
+    {
+        var state = graphics.Save();
+        try
+        {
+            graphics.SmoothingMode = SmoothingMode.None;
+            var w = Math.Max(8, bounds.Width);
+            var h = Math.Max(8, bounds.Height);
+            var cx = bounds.X + w / 2;
+            var cy = bounds.Y + h / 2;
+            var r = Math.Max(1, w / 8);
+            using var pen = new Pen(SystemColors.ControlText, Math.Max(1, w / 24f));
+            graphics.DrawEllipse(pen, cx - r * 2, cy - r * 2, r * 2, r * 2);
+            graphics.DrawEllipse(pen, cx, cy - r * 2, r * 2, r * 2);
+            graphics.DrawLine(pen, cx - r * 3, cy + r * 2, cx - r, cy + r * 2);
+            graphics.DrawLine(pen, cx + r, cy + r * 2, cx + r * 3, cy + r * 2);
         }
         finally
         {

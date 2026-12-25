@@ -701,10 +701,10 @@ partial class SettingsForm
         // SettingsForm
         // 
         this.AcceptButton = this._close;
-        this.ClientSize = new System.Drawing.Size(780, 520);
+        this.ClientSize = new System.Drawing.Size(640, 480);
         this.Controls.Add(this._root);
         this.MinimizeBox = false;
-        this.MinimumSize = new System.Drawing.Size(640, 460);
+        this.MinimumSize = new System.Drawing.Size(560, 420);
         this.Name = "SettingsForm";
         this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
         this.Text = "Настройки";

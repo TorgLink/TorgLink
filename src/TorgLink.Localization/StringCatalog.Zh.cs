@@ -507,6 +507,8 @@ public static partial class StringCatalog
         ["addcode.read"] = "Read code",
         ["addcode.advanced"] = "Advanced",
         ["chat.more"] = "More",
+        ["chat.attach"] = "附加",
+        ["chat.show_earlier"] = "显示更早",
         ["settings.search"] = "Search settings",
         ["settings.section.profile"] = "Profile",
         ["settings.section.appearance"] = "Appearance",
