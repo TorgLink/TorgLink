@@ -6,6 +6,7 @@ partial class MainForm
     private TableLayoutPanel _root;
     private System.Windows.Forms.FlowLayoutPanel _toolbar;
     private System.Windows.Forms.Button _btnAdd;
+    private System.Windows.Forms.Button _btnGroups;
     private Button _btnLan;
     private Button _btnServers;
     private Button _btnMyQr;
@@ -31,6 +32,7 @@ partial class MainForm
         this._root = new System.Windows.Forms.TableLayoutPanel();
         this._toolbar = new System.Windows.Forms.FlowLayoutPanel();
         this._btnAdd = new System.Windows.Forms.Button();
+        this._btnGroups = new System.Windows.Forms.Button();
         this._btnLan = new System.Windows.Forms.Button();
         this._btnServers = new System.Windows.Forms.Button();
         this._btnMyQr = new System.Windows.Forms.Button();
@@ -66,6 +68,7 @@ partial class MainForm
         // 
         this._toolbar.AutoSize = true;
         this._toolbar.Controls.Add(this._btnAdd);
+        this._toolbar.Controls.Add(this._btnGroups);
         this._toolbar.Controls.Add(this._btnLan);
         this._toolbar.Controls.Add(this._btnServers);
         this._toolbar.Controls.Add(this._btnMyQr);
@@ -74,63 +77,79 @@ partial class MainForm
         this._toolbar.Dock = System.Windows.Forms.DockStyle.Fill;
         this._toolbar.Location = new System.Drawing.Point(3, 3);
         this._toolbar.Name = "_toolbar";
-        this._toolbar.Padding = new System.Windows.Forms.Padding(8);
-        this._toolbar.Size = new System.Drawing.Size(634, 53);
+        this._toolbar.Padding = new System.Windows.Forms.Padding(4);
+        this._toolbar.Size = new System.Drawing.Size(634, 43);
         this._toolbar.TabIndex = 0;
         // 
         // _btnAdd
         // 
-        this._btnAdd.AutoSize = true;
-        this._btnAdd.Location = new System.Drawing.Point(11, 11);
+        this._btnAdd.Image = ToolbarIcons.Get(ToolbarGlyph.AddChat);
+        this._btnAdd.Location = new System.Drawing.Point(7, 7);
+        this._btnAdd.Margin = new System.Windows.Forms.Padding(2);
         this._btnAdd.Name = "_btnAdd";
-        this._btnAdd.Size = new System.Drawing.Size(117, 31);
+        this._btnAdd.Size = new System.Drawing.Size(38, 32);
         this._btnAdd.TabIndex = 0;
-        this._btnAdd.Text = "Добавить чат";
+        this._btnAdd.UseMnemonic = false;
+        // 
+        // _btnGroups
+        // 
+        this._btnGroups.Image = ToolbarIcons.Get(ToolbarGlyph.Groups);
+        this._btnGroups.Location = new System.Drawing.Point(49, 7);
+        this._btnGroups.Margin = new System.Windows.Forms.Padding(2);
+        this._btnGroups.Name = "_btnGroups";
+        this._btnGroups.Size = new System.Drawing.Size(38, 32);
+        this._btnGroups.TabIndex = 1;
+        this._btnGroups.UseMnemonic = false;
         // 
         // _btnLan
         // 
-        this._btnLan.AutoSize = true;
-        this._btnLan.Location = new System.Drawing.Point(134, 11);
+        this._btnLan.Image = ToolbarIcons.Get(ToolbarGlyph.Contacts);
+        this._btnLan.Location = new System.Drawing.Point(91, 7);
+        this._btnLan.Margin = new System.Windows.Forms.Padding(2);
         this._btnLan.Name = "_btnLan";
-        this._btnLan.Size = new System.Drawing.Size(88, 31);
-        this._btnLan.TabIndex = 1;
-        this._btnLan.Text = "Контакты";
+        this._btnLan.Size = new System.Drawing.Size(38, 32);
+        this._btnLan.TabIndex = 2;
+        this._btnLan.UseMnemonic = false;
         // 
         // _btnServers
         // 
-        this._btnServers.AutoSize = true;
-        this._btnServers.Location = new System.Drawing.Point(228, 11);
+        this._btnServers.Image = ToolbarIcons.Get(ToolbarGlyph.Servers);
+        this._btnServers.Location = new System.Drawing.Point(133, 7);
+        this._btnServers.Margin = new System.Windows.Forms.Padding(2);
         this._btnServers.Name = "_btnServers";
-        this._btnServers.Size = new System.Drawing.Size(83, 31);
-        this._btnServers.TabIndex = 2;
-        this._btnServers.Text = "Серверы";
+        this._btnServers.Size = new System.Drawing.Size(38, 32);
+        this._btnServers.TabIndex = 3;
+        this._btnServers.UseMnemonic = false;
         // 
         // _btnMyQr
         // 
-        this._btnMyQr.AutoSize = true;
-        this._btnMyQr.Location = new System.Drawing.Point(317, 11);
+        this._btnMyQr.Image = ToolbarIcons.Get(ToolbarGlyph.MyQr);
+        this._btnMyQr.Location = new System.Drawing.Point(175, 7);
+        this._btnMyQr.Margin = new System.Windows.Forms.Padding(2);
         this._btnMyQr.Name = "_btnMyQr";
-        this._btnMyQr.Size = new System.Drawing.Size(78, 31);
-        this._btnMyQr.TabIndex = 3;
-        this._btnMyQr.Text = "Мой QR";
+        this._btnMyQr.Size = new System.Drawing.Size(38, 32);
+        this._btnMyQr.TabIndex = 4;
+        this._btnMyQr.UseMnemonic = false;
         // 
         // _btnSettings
         // 
-        this._btnSettings.AutoSize = true;
-        this._btnSettings.Location = new System.Drawing.Point(401, 11);
+        this._btnSettings.Image = ToolbarIcons.Get(ToolbarGlyph.Settings);
+        this._btnSettings.Location = new System.Drawing.Point(217, 7);
+        this._btnSettings.Margin = new System.Windows.Forms.Padding(2);
         this._btnSettings.Name = "_btnSettings";
-        this._btnSettings.Size = new System.Drawing.Size(97, 31);
-        this._btnSettings.TabIndex = 4;
-        this._btnSettings.Text = "Настройки";
+        this._btnSettings.Size = new System.Drawing.Size(38, 32);
+        this._btnSettings.TabIndex = 5;
+        this._btnSettings.UseMnemonic = false;
         // 
         // _btnLogout
         // 
-        this._btnLogout.AutoSize = true;
-        this._btnLogout.Location = new System.Drawing.Point(504, 11);
+        this._btnLogout.Image = ToolbarIcons.Get(ToolbarGlyph.Logout);
+        this._btnLogout.Location = new System.Drawing.Point(259, 7);
+        this._btnLogout.Margin = new System.Windows.Forms.Padding(2);
         this._btnLogout.Name = "_btnLogout";
-        this._btnLogout.Size = new System.Drawing.Size(75, 31);
+        this._btnLogout.Size = new System.Drawing.Size(38, 32);
         this._btnLogout.TabIndex = 6;
-        this._btnLogout.Text = "Разлогиниться";
+        this._btnLogout.UseMnemonic = false;
         // 
         // _search
         // 

@@ -173,10 +173,11 @@ public sealed partial class ChatForm : AppForm
         _sidebarPreferredWidth = Math.Max(180, nickWidth + 28);
 
         // 2 visible lines + single-line TextBox chrome + the compact button row.
+        // Respect the input's designer MinimumSize so localized text never clips.
         var chrome = Math.Max(8, _input.PreferredHeight - _input.Font.Height);
         tableLayoutPanel1.Height = 42;
-        _bottom.Height = _input.Font.Height * 2 + chrome
-            + tableLayoutPanel1.Height + _bottom.Padding.Vertical;
+        var inputHeight = Math.Max(_input.MinimumSize.Height, _input.Font.Height * 2 + chrome);
+        _bottom.Height = inputHeight + tableLayoutPanel1.Height + _bottom.Padding.Vertical;
     }
 
     /// <summary>Switch the open conversation in this window (reload DB messages + rebind session cache).</summary>

@@ -38,6 +38,18 @@ internal static class Program
         var logsDir = Path.Combine(appRoot, "logs");
         Directory.CreateDirectory(logsDir);
         ConfigureNLog();
+        // Leave a stack in the NLog file before the process dies on an unhandled exception.
+        Application.ThreadException += (_, e) =>
+        {
+            LogManager.GetLogger("TorgLink.WinForms").Fatal(e.Exception, "Unhandled UI exception");
+            LogManager.Flush();
+            Environment.Exit(1);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            LogManager.GetLogger("TorgLink.WinForms").Fatal(e.ExceptionObject as Exception, "Unhandled exception");
+            LogManager.Flush();
+        };
         WinFormsLanguageBootstrap.Initialize(appRoot);
 
         var services = new ServiceCollection();
@@ -194,10 +206,14 @@ internal static class Program
                 try
                 {
                     using var main = provider.GetRequiredService<MainForm>();
-                    var result = main.ShowDialog();
+                    // Application.Run (not ShowDialog): a modal ShowDialog loop ends when the
+                    // form is hidden, and single-window navigation hides MainForm while a chat
+                    // is open. Application.Run keeps running until the form is closed.
+                    Application.Run(main);
+                    var retry = main.RetryLoginRequested;
                     sync.StopAsync().GetAwaiter().GetResult();
                     scanner.StopAsync().GetAwaiter().GetResult();
-                    if (result != DialogResult.Retry)
+                    if (!retry)
                         return;
                 }
                 catch

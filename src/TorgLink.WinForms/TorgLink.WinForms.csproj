@@ -91,6 +91,13 @@
     <EmbeddedResource Include="Resources\logo_64.png" />
     <EmbeddedResource Include="Resources\logo_256.png" />
     <EmbeddedResource Include="Resources\default_group_avatar.png" />
+    <EmbeddedResource Include="Resources\tb_addchat.png" />
+    <EmbeddedResource Include="Resources\tb_groups.png" />
+    <EmbeddedResource Include="Resources\tb_contacts.png" />
+    <EmbeddedResource Include="Resources\tb_servers.png" />
+    <EmbeddedResource Include="Resources\tb_myqr.png" />
+    <EmbeddedResource Include="Resources\tb_settings.png" />
+    <EmbeddedResource Include="Resources\tb_logout.png" />
     <EmbeddedResource Include="Resources\flag_ru.png" />
     <EmbeddedResource Include="Resources\flag_gb.png" />
     <EmbeddedResource Include="Resources\flag_es.png" />

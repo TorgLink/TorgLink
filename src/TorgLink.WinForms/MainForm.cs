@@ -17,6 +17,9 @@ namespace TorgLink.WinForms;
 
 public sealed partial class MainForm : AppForm
 {
+    /// <summary>True when logout requested returning to the login screen.</summary>
+    public bool RetryLoginRequested { get; private set; }
+
     private readonly AuthService _auth = null!;
     private readonly ChatRepository _chats = null!;
     private readonly IServiceProvider _services = null!;
@@ -34,7 +37,6 @@ public sealed partial class MainForm : AppForm
 
     private readonly Dictionary<int, ChatForm> _openChats = new();
     private int? _pendingOpenChatId;
-    private Button _btnGroups = null!;
 
     public MainForm()
     {
@@ -56,10 +58,6 @@ public sealed partial class MainForm : AppForm
         _services = services;
         _logger = logger;
 
-        _btnGroups = new Button { AutoSize = true, Margin = new Padding(3) };
-        _toolbar.Controls.Add(_btnGroups);
-        _toolbar.Controls.SetChildIndex(_btnGroups, 1);
-        SetupToolbar();
         _btnGroups.Click += (_, _) =>
         {
             using var f = _services.GetRequiredService<GroupsHubForm>();
@@ -83,8 +81,8 @@ public sealed partial class MainForm : AppForm
         };
         _btnLogout.Click += (_, _) =>
         {
-            // Stay on the click stack. An await here lets ShowDialog ignore DialogResult,
-            // so the main window stays open and the button looks dead.
+            // Stay on the click stack: no await before closing, otherwise another window
+            // activation can interrupt the logout.
             try
             {
                 _auth.LogoutAsync().GetAwaiter().GetResult();
@@ -94,7 +92,8 @@ public sealed partial class MainForm : AppForm
                 _logger.LogWarning(ex, "Logout failed");
             }
 
-            DialogResult = DialogResult.Retry;
+            RetryLoginRequested = true;
+            Close();
         };
 
         _list.DoubleClick += (_, _) => OpenSelected();
@@ -132,37 +131,23 @@ public sealed partial class MainForm : AppForm
         SetToolbarCaption(_btnLogout, LocalizationUtils.GetStringByKey("settings.logout"));
     }
 
-    /// <summary>
-    /// Main toolbar keeps all 7 actions in one row: compact monochrome pictograms with
-    /// localized tooltips. High Contrast falls back to text captions.
-    /// </summary>
-    private void SetupToolbar()
-    {
-        ConfigureToolbarButton(_btnAdd, ToolbarGlyph.AddChat);
-        ConfigureToolbarButton(_btnGroups, ToolbarGlyph.Groups);
-        ConfigureToolbarButton(_btnLan, ToolbarGlyph.Contacts);
-        ConfigureToolbarButton(_btnServers, ToolbarGlyph.Servers);
-        ConfigureToolbarButton(_btnMyQr, ToolbarGlyph.MyQr);
-        ConfigureToolbarButton(_btnSettings, ToolbarGlyph.Settings);
-        ConfigureToolbarButton(_btnLogout, ToolbarGlyph.Logout);
-    }
-
-    private static void ConfigureToolbarButton(Button button, ToolbarGlyph glyph)
-    {
-        button.AutoSize = false;
-        button.Size = new Size(UiMetrics.ToolbarButtonSize, UiMetrics.ToolbarButtonHeight);
-        button.Margin = new Padding(2);
-        button.UseMnemonic = false;
-        ToolbarIcons.Attach(button, glyph);
-    }
-
     private void SetToolbarCaption(Button button, string caption)
     {
         _toolbarTips.SetToolTip(button, caption);
         button.AccessibleName = caption;
         button.AccessibleDescription = caption;
-        // Text captions are the High Contrast fallback; in normal mode the glyph is painted.
-        button.Text = SystemInformation.HighContrast ? caption : string.Empty;
+        // Low-color / High Contrast fallback: text captions instead of colored pictograms.
+        // In normal mode the colored PNG comes from the designer (button.Image).
+        if (UiMetrics.IsLowColor)
+        {
+            button.Image = null;
+            button.Text = caption;
+            button.AutoSize = true;
+        }
+        else
+        {
+            button.Text = string.Empty;
+        }
     }
 
     private void ApplyListRowHeight()
