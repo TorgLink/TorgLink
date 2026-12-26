@@ -1,3 +1,5 @@
+using TorgLink.WinForms.Localization;
+
 namespace TorgLink.WinForms;
 
 partial class SettingsForm
@@ -48,6 +50,12 @@ partial class SettingsForm
     private System.Windows.Forms.NumericUpDown _timeoutMs;
     private System.Windows.Forms.Label _lblLink;
     private System.Windows.Forms.ComboBox _link;
+
+    private System.Windows.Forms.TabPage _tabLanguage;
+    private System.Windows.Forms.TableLayoutPanel _pageLanguage;
+    private System.Windows.Forms.Label _languageSection;
+    private LanguageTilesPanel _languageTiles;
+    private System.Windows.Forms.Label _languageWarning;
 
     private System.Windows.Forms.FlowLayoutPanel _buttons;
     private System.Windows.Forms.Button _save;
@@ -122,6 +130,11 @@ partial class SettingsForm
         this._timeoutMs = new System.Windows.Forms.NumericUpDown();
         this._lblLink = new System.Windows.Forms.Label();
         this._link = new System.Windows.Forms.ComboBox();
+        this._tabLanguage = new System.Windows.Forms.TabPage();
+        this._pageLanguage = new System.Windows.Forms.TableLayoutPanel();
+        this._languageSection = new System.Windows.Forms.Label();
+        this._languageTiles = new LanguageTilesPanel();
+        this._languageWarning = new System.Windows.Forms.Label();
         this._buttons = new System.Windows.Forms.FlowLayoutPanel();
         this._save = new System.Windows.Forms.Button();
         this._moreSettings = new System.Windows.Forms.Button();
@@ -149,6 +162,8 @@ partial class SettingsForm
         ((System.ComponentModel.ISupportInitialize)(this._delayMs)).BeginInit();
         this._rowTimeout.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)(this._timeoutMs)).BeginInit();
+        this._tabLanguage.SuspendLayout();
+        this._pageLanguage.SuspendLayout();
         this._buttons.SuspendLayout();
         this.SuspendLayout();
         // 
@@ -173,12 +188,78 @@ partial class SettingsForm
         this._tabs.Controls.Add(this._tabProfile);
         this._tabs.Controls.Add(this._tabNetwork);
         this._tabs.Controls.Add(this._tabRouting);
+        this._tabs.Controls.Add(this._tabLanguage);
         this._tabs.Dock = System.Windows.Forms.DockStyle.Fill;
         this._tabs.Location = new System.Drawing.Point(15, 15);
         this._tabs.Name = "_tabs";
         this._tabs.SelectedIndex = 0;
         this._tabs.Size = new System.Drawing.Size(750, 396);
         this._tabs.TabIndex = 0;
+        // 
+        // _tabLanguage
+        // 
+        this._tabLanguage.Controls.Add(this._pageLanguage);
+        this._tabLanguage.Location = new System.Drawing.Point(4, 30);
+        this._tabLanguage.Name = "_tabLanguage";
+        this._tabLanguage.Padding = new System.Windows.Forms.Padding(12);
+        this._tabLanguage.Size = new System.Drawing.Size(742, 362);
+        this._tabLanguage.TabIndex = 3;
+        this._tabLanguage.Text = "Язык";
+        this._tabLanguage.UseVisualStyleBackColor = true;
+        // 
+        // _pageLanguage
+        // 
+        this._pageLanguage.AutoScroll = true;
+        this._pageLanguage.ColumnCount = 1;
+        this._pageLanguage.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+        this._pageLanguage.Controls.Add(this._languageSection, 0, 0);
+        this._pageLanguage.Controls.Add(this._languageTiles, 0, 1);
+        this._pageLanguage.Controls.Add(this._languageWarning, 0, 2);
+        this._pageLanguage.Dock = System.Windows.Forms.DockStyle.Fill;
+        this._pageLanguage.Location = new System.Drawing.Point(12, 12);
+        this._pageLanguage.Name = "_pageLanguage";
+        this._pageLanguage.Padding = new System.Windows.Forms.Padding(24, 16, 24, 16);
+        this._pageLanguage.RowCount = 3;
+        this._pageLanguage.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this._pageLanguage.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this._pageLanguage.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this._pageLanguage.Size = new System.Drawing.Size(718, 338);
+        this._pageLanguage.TabIndex = 0;
+        // 
+        // _languageSection
+        // 
+        this._languageSection.Anchor = System.Windows.Forms.AnchorStyles.None;
+        this._languageSection.AutoSize = true;
+        this._languageSection.Font = new System.Drawing.Font("Segoe UI", 12F, System.Drawing.FontStyle.Bold);
+        this._languageSection.Location = new System.Drawing.Point(271, 24);
+        this._languageSection.Margin = new System.Windows.Forms.Padding(0, 8, 0, 12);
+        this._languageSection.Name = "_languageSection";
+        this._languageSection.TabIndex = 0;
+        this._languageSection.Text = "Выберите язык";
+        // 
+        // _languageTiles
+        // 
+        this._languageTiles.Anchor = System.Windows.Forms.AnchorStyles.None;
+        this._languageTiles.Location = new System.Drawing.Point(167, 67);
+        this._languageTiles.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
+        this._languageTiles.MaximumSize = new System.Drawing.Size(384, 188);
+        this._languageTiles.MinimumSize = new System.Drawing.Size(384, 188);
+        this._languageTiles.Name = "_languageTiles";
+        this._languageTiles.Size = new System.Drawing.Size(384, 188);
+        this._languageTiles.TabIndex = 1;
+        // 
+        // _languageWarning
+        // 
+        this._languageWarning.Anchor = System.Windows.Forms.AnchorStyles.None;
+        this._languageWarning.AutoSize = true;
+        this._languageWarning.ForeColor = System.Drawing.Color.DarkOrange;
+        this._languageWarning.Location = new System.Drawing.Point(167, 275);
+        this._languageWarning.Margin = new System.Windows.Forms.Padding(0, 12, 0, 0);
+        this._languageWarning.MaximumSize = new System.Drawing.Size(396, 0);
+        this._languageWarning.Name = "_languageWarning";
+        this._languageWarning.TabIndex = 2;
+        this._languageWarning.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+        this._languageWarning.Visible = false;
         // 
         // _tabProfile
         // 
@@ -753,6 +834,9 @@ partial class SettingsForm
         this._rowTimeout.ResumeLayout(false);
         this._rowTimeout.PerformLayout();
         ((System.ComponentModel.ISupportInitialize)(this._timeoutMs)).EndInit();
+        this._tabLanguage.ResumeLayout(false);
+        this._pageLanguage.ResumeLayout(false);
+        this._pageLanguage.PerformLayout();
         this._buttons.ResumeLayout(false);
         this._buttons.PerformLayout();
         this.ResumeLayout(false);

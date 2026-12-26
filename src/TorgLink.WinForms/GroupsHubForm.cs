@@ -6,24 +6,19 @@ using TorgLink.Localization;
 namespace TorgLink.WinForms;
 
 /// <summary>TRL-92…96: WinForms groups hub (stub facade).</summary>
-public sealed class GroupsHubForm : Form
+public sealed partial class GroupsHubForm : AppForm
 {
     private readonly IGroupService _groups;
     private readonly IGroupAttachmentCompressOffer _compressOffer;
     private readonly AuthService _auth;
     private readonly ChatRepository _chats;
-    private readonly ListBox _list = new()
-    {
-        Dock = DockStyle.Fill,
-        IntegralHeight = false,
-        DrawMode = DrawMode.OwnerDrawFixed,
-        ItemHeight = 52
-    };
-    private readonly Button _create = new() { AutoSize = true };
-    private readonly Button _join = new() { AutoSize = true };
-    private readonly Button _open = new() { AutoSize = true };
-    private readonly Label _deliveryNote = new() { AutoSize = true };
     private List<GroupSummary> _items = new();
+
+    /// <summary>Parameterless constructor for the WinForms designer.</summary>
+    public GroupsHubForm()
+        : this(null!, null!, null!, null!)
+    {
+    }
 
     public GroupsHubForm(
         IGroupService groups,
@@ -35,19 +30,7 @@ public sealed class GroupsHubForm : Form
         _compressOffer = compressOffer;
         _auth = auth;
         _chats = chats;
-        Width = 480;
-        Height = 420;
-        StartPosition = FormStartPosition.CenterParent;
-
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
-        top.Controls.Add(_create);
-        top.Controls.Add(_join);
-        top.Controls.Add(_open);
-        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 36, Padding = new Padding(8) };
-        bottom.Controls.Add(_deliveryNote);
-        Controls.Add(_list);
-        Controls.Add(bottom);
-        Controls.Add(top);
+        InitializeComponent();
 
         _create.Click += (_, _) =>
         {

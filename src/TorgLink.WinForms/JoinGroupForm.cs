@@ -5,39 +5,27 @@ using TorgLink.Localization;
 
 namespace TorgLink.WinForms;
 
-public sealed class JoinGroupForm : Form
+public sealed partial class JoinGroupForm : AppForm
 {
     private readonly IGroupService _groups;
     private readonly ShortP2P.Auth.AuthService _auth;
-    private readonly TextBox _id = new() { Dock = DockStyle.Top };
-    private readonly Button _ok = new() { AutoSize = true };
-    private readonly Button _cancel = new() { DialogResult = DialogResult.Cancel, AutoSize = true };
 
     public GroupSummary? Joined { get; private set; }
+
+    /// <summary>Parameterless constructor for the WinForms designer.</summary>
+    public JoinGroupForm()
+        : this(null!, null!)
+    {
+    }
 
     public JoinGroupForm(IGroupService groups, ShortP2P.Auth.AuthService auth)
     {
         _groups = groups;
         _auth = auth;
-        Width = 420;
-        Height = 160;
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-
-        var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Padding = new Padding(8) };
-        bottom.Controls.Add(_cancel);
-        bottom.Controls.Add(_ok);
-        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
-        var label = new Label { Dock = DockStyle.Top, AutoSize = true };
-        panel.Controls.Add(_id);
-        panel.Controls.Add(label);
-        Controls.Add(panel);
-        Controls.Add(bottom);
+        InitializeComponent();
 
         Text = LocalizationUtils.GetStringByKey("groups.join.title");
-        label.Text = LocalizationUtils.GetStringByKey("groups.join.id");
+        _label.Text = LocalizationUtils.GetStringByKey("groups.join.id");
         _ok.Text = LocalizationUtils.GetStringByKey("groups.join.action");
         _cancel.Text = LocalizationUtils.GetStringByKey("cancel");
         _ok.Click += OnOk;

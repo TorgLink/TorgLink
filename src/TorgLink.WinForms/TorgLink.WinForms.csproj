@@ -98,6 +98,14 @@
     <EmbeddedResource Include="Resources\tb_myqr.png" />
     <EmbeddedResource Include="Resources\tb_settings.png" />
     <EmbeddedResource Include="Resources\tb_logout.png" />
+    <EmbeddedResource Include="Resources\tb_attach.png" />
+    <EmbeddedResource Include="Resources\tb_more.png" />
+    <EmbeddedResource Include="Resources\tb_send.png" />
+    <EmbeddedResource Include="Resources\tb_info.png" />
+    <EmbeddedResource Include="Resources\tb_invite.png" />
+    <EmbeddedResource Include="Resources\tb_voice.png" />
+    <EmbeddedResource Include="Resources\tb_photo.png" />
+    <EmbeddedResource Include="Resources\tb_video.png" />
     <EmbeddedResource Include="Resources\flag_ru.png" />
     <EmbeddedResource Include="Resources\flag_gb.png" />
     <EmbeddedResource Include="Resources\flag_es.png" />

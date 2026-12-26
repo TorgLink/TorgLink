@@ -340,21 +340,21 @@ public sealed partial class ChatForm : AppForm
 
     protected override void ApplyLocalizedUi()
     {
-        _send.Text = LocalizationUtils.GetStringByKey("chat.send");
-        _attach.Text = LocalizationUtils.GetStringByKey("chat.attach");
-        _more.Text = LocalizationUtils.GetStringByKey("chat.more");
+        ToolbarIcons.ApplyButton(_send, ToolbarGlyph.Send,
+            LocalizationUtils.GetStringByKey("chat.send"), _buttonTooltips);
+        ToolbarIcons.ApplyButton(_attach, ToolbarGlyph.Attach,
+            LocalizationUtils.GetStringByKey("chat.attach"), _buttonTooltips);
+        ToolbarIcons.ApplyButton(_more, ToolbarGlyph.More,
+            LocalizationUtils.GetStringByKey("chat.more"), _buttonTooltips);
         _loadEarlier.Text = LocalizationUtils.GetStringByKey("chat.show_earlier");
         _back.Text = "← " + LocalizationUtils.GetStringByKey("common.back");
         _buttonTooltips.SetToolTip(_attachVoice, LocalizationUtils.GetStringByKey("chat.voice"));
         _buttonTooltips.SetToolTip(_attachImage, LocalizationUtils.GetStringByKey("chat.image_picker"));
         _buttonTooltips.SetToolTip(_attachDocument, LocalizationUtils.GetStringByKey("chat.doc_picker"));
         _buttonTooltips.SetToolTip(_deliveryPath, LocalizationUtils.GetStringByKey("chat.path_hint"));
-        _buttonTooltips.SetToolTip(_send, LocalizationUtils.GetStringByKey("chat.send"));
         _buttonTooltips.SetToolTip(_blockPeer, LocalizationUtils.GetStringByKey("blacklist.add_hint"));
         _botCommands.Text = LocalizationUtils.GetStringByKey("chat.commands");
         _buttonTooltips.SetToolTip(_botCommands, LocalizationUtils.GetStringByKey("chat.commands"));
-        _buttonTooltips.SetToolTip(_attach, LocalizationUtils.GetStringByKey("chat.attach"));
-        _buttonTooltips.SetToolTip(_more, LocalizationUtils.GetStringByKey("chat.more"));
         _buttonTooltips.SetToolTip(_loadEarlier, LocalizationUtils.GetStringByKey("chat.show_earlier"));
         _buttonTooltips.SetToolTip(_back, LocalizationUtils.GetStringByKey("common.back"));
         RefreshBotCommandsButton();

@@ -111,7 +111,7 @@ partial class ChatForm
         this._messages.Location = new System.Drawing.Point(0, 58);
         this._messages.Margin = new System.Windows.Forms.Padding(0);
         this._messages.Name = "_messages";
-        this._messages.Size = new System.Drawing.Size(760, 262);
+        this._messages.Size = new System.Drawing.Size(760, 414);
         this._messages.TabIndex = 0;
         // 
         // _bottom
@@ -130,14 +130,14 @@ partial class ChatForm
         this._bottom.Controls.Add(this.tableLayoutPanel1, 0, 0);
         this._bottom.Controls.Add(this._input, 0, 0);
         this._bottom.Dock = System.Windows.Forms.DockStyle.Bottom;
-        this._bottom.Location = new System.Drawing.Point(0, 320);
+        this._bottom.Location = new System.Drawing.Point(0, 472);
         this._bottom.Name = "_bottom";
         this._bottom.RowCount = 1;
         this._bottom.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
         this._bottom.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 69F));
         this._bottom.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
         this._bottom.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 69F));
-        this._bottom.Size = new System.Drawing.Size(760, 240);
+        this._bottom.Size = new System.Drawing.Size(760, 88);
         this._bottom.TabIndex = 1;
         // 
         // tableLayoutPanel1
@@ -151,48 +151,48 @@ partial class ChatForm
         this.tableLayoutPanel1.Controls.Add(this._more, 1, 0);
         this.tableLayoutPanel1.Controls.Add(this._send, 3, 0);
         this.tableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Bottom;
-        this.tableLayoutPanel1.Location = new System.Drawing.Point(0, 177);
+        this.tableLayoutPanel1.Location = new System.Drawing.Point(0, 38);
         this.tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(0);
         this.tableLayoutPanel1.Name = "tableLayoutPanel1";
-        this.tableLayoutPanel1.Padding = new System.Windows.Forms.Padding(6);
+        this.tableLayoutPanel1.Padding = new System.Windows.Forms.Padding(2);
         this.tableLayoutPanel1.RowCount = 1;
         this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
         this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-        this.tableLayoutPanel1.Size = new System.Drawing.Size(760, 63);
+        this.tableLayoutPanel1.Size = new System.Drawing.Size(760, 42);
         this.tableLayoutPanel1.TabIndex = 2;
         // 
         // _attach
         // 
-        this._attach.AutoSize = true;
-        this._attach.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-        this._attach.Location = new System.Drawing.Point(9, 9);
-        this._attach.MinimumSize = new System.Drawing.Size(0, 30);
+        this._attach.Anchor = System.Windows.Forms.AnchorStyles.None;
+        this._attach.Image = ToolbarIcons.Get(ToolbarGlyph.Attach);
+        this._attach.Location = new System.Drawing.Point(4, 4);
+        this._attach.Margin = new System.Windows.Forms.Padding(2);
         this._attach.Name = "_attach";
-        this._attach.Size = new System.Drawing.Size(73, 30);
+        this._attach.Size = new System.Drawing.Size(38, 32);
         this._attach.TabIndex = 9;
-        this._attach.Text = "Вложение";
+        this._attach.UseMnemonic = false;
         // 
         // _more
         // 
-        this._more.AutoSize = true;
-        this._more.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-        this._more.Location = new System.Drawing.Point(88, 9);
-        this._more.MinimumSize = new System.Drawing.Size(0, 30);
+        this._more.Anchor = System.Windows.Forms.AnchorStyles.None;
+        this._more.Image = ToolbarIcons.Get(ToolbarGlyph.More);
+        this._more.Location = new System.Drawing.Point(46, 4);
+        this._more.Margin = new System.Windows.Forms.Padding(2);
         this._more.Name = "_more";
-        this._more.Size = new System.Drawing.Size(40, 30);
+        this._more.Size = new System.Drawing.Size(38, 32);
         this._more.TabIndex = 10;
-        this._more.Text = "Ещё";
+        this._more.UseMnemonic = false;
         // 
         // _send
         // 
-        this._send.AutoSize = true;
-        this._send.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-        this._send.Dock = System.Windows.Forms.DockStyle.Fill;
-        this._send.Location = new System.Drawing.Point(676, 9);
+        this._send.Anchor = System.Windows.Forms.AnchorStyles.None;
+        this._send.Image = ToolbarIcons.Get(ToolbarGlyph.Send);
+        this._send.Location = new System.Drawing.Point(716, 4);
+        this._send.Margin = new System.Windows.Forms.Padding(2);
         this._send.Name = "_send";
-        this._send.Size = new System.Drawing.Size(75, 45);
+        this._send.Size = new System.Drawing.Size(38, 32);
         this._send.TabIndex = 8;
-        this._send.Text = "Отправить";
+        this._send.UseMnemonic = false;
         // 
         // _input
         // 
@@ -204,7 +204,7 @@ partial class ChatForm
         this._input.Multiline = true;
         this._input.Name = "_input";
         this._input.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
-        this._input.Size = new System.Drawing.Size(760, 171);
+        this._input.Size = new System.Drawing.Size(760, 38);
         this._input.TabIndex = 0;
         // 
         // _loadEarlier

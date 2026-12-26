@@ -35,10 +35,6 @@ public sealed partial class SettingsForm : AppForm
     private readonly ILogger<SettingsForm> _logger = null!;
 
     private byte[]? _avatarBytes;
-    private TabPage? _tabLanguage;
-    private LanguageTilesPanel? _languageTiles;
-    private Label? _languageWarning;
-    private Label? _languageSection;
 
     public SettingsForm()
     {
@@ -65,7 +61,7 @@ public sealed partial class SettingsForm : AppForm
         _store = store;
         _logger = logger;
 
-        BuildLanguageTab();
+        InitializeLanguageTab();
 
         foreach (var mode in new[]
                  {
@@ -168,57 +164,9 @@ public sealed partial class SettingsForm : AppForm
         "\nTorgLink.WinForms 0.3.0 (.NET Framework 4.7.2)\nWindows 7 SP1+",
         "TorgLink", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-    private void BuildLanguageTab()
+    private void InitializeLanguageTab()
     {
-        // Set Text while Parent is null — avoids TabControl.UpdateTab(index: -1).
-        _tabLanguage = new TabPage
-        {
-            Name = "_tabLanguage",
-            Text = LocalizationUtils.GetStringByKey("lang.title"),
-            UseVisualStyleBackColor = true,
-            Padding = new Padding(12)
-        };
-        var page = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
-            AutoScroll = true,
-            Padding = new Padding(24, 16, 24, 16)
-        };
-        page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-
-        _languageSection = new Label
-        {
-            AutoSize = true,
-            Anchor = AnchorStyles.None,
-            Font = new Font(Font.FontFamily, 12f, FontStyle.Bold),
-            Margin = new Padding(0, 8, 0, 12),
-            Text = LocalizationUtils.GetStringByKey("lang.choose")
-        };
-        _languageTiles = new LanguageTilesPanel(LanguageService.Current, OnLanguageTileSelected)
-        {
-            Margin = new Padding(0, 4, 0, 4)
-        };
-        _languageWarning = new Label
-        {
-            AutoSize = true,
-            Anchor = AnchorStyles.None,
-            ForeColor = System.Drawing.Color.DarkOrange,
-            MaximumSize = new System.Drawing.Size(396, 0),
-            Margin = new Padding(0, 12, 0, 0),
-            TextAlign = ContentAlignment.MiddleCenter
-        };
-        page.Controls.Add(_languageSection, 0, 0);
-        page.Controls.Add(_languageTiles, 0, 1);
-        page.Controls.Add(_languageWarning, 0, 2);
-        _tabLanguage.Controls.Add(page);
-        // Insert before the native handle exists is a no-op in the tab list
-        // (the page is parented but never shown). Add registers it either way.
-        _tabs.TabPages.Add(_tabLanguage);
+        _languageTiles.Initialize(LanguageService.Current, OnLanguageTileSelected);
     }
 
     /// <summary>

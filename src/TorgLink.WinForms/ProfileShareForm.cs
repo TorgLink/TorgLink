@@ -5,88 +5,29 @@ namespace TorgLink.WinForms;
 /// <summary>
 /// TRL-24 (Win7 / WinForms): share a prepared <c>.tlp</c> via email or by copying the file path.
 /// </summary>
-internal sealed class ProfileShareForm : AppForm
+internal sealed partial class ProfileShareForm : AppForm
 {
     private readonly string _filePath;
+
+    /// <summary>Parameterless constructor for the WinForms designer.</summary>
+    public ProfileShareForm()
+        : this("profile.tlp")
+    {
+    }
 
     public ProfileShareForm(string filePath)
     {
         _filePath = Path.GetFullPath(filePath);
+        InitializeComponent();
 
         Text = LocalizationUtils.GetStringByKey("profilex.share_title");
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        ShowInTaskbar = false;
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        Padding = new Padding(16);
-
-        var layout = new TableLayoutPanel
-        {
-            ColumnCount = 1,
-            AutoSize = true,
-            Dock = DockStyle.Fill
-        };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-
-        var warn = new Label
-        {
-            AutoSize = true,
-            MaximumSize = new Size(420, 0),
-            ForeColor = Color.Firebrick,
-            Font = new Font(Font, FontStyle.Bold),
-            Margin = new Padding(0, 0, 0, 10),
-            Text = LocalizationUtils.GetStringByKey("profilex.share_channel_warn")
-        };
-        layout.Controls.Add(warn);
-
-        var fileLabel = new Label
-        {
-            AutoSize = true,
-            MaximumSize = new Size(420, 0),
-            Margin = new Padding(0, 0, 0, 12),
-            Text = LocalizationUtils.GetStringByKeyWithFormat("profilex.share_file", _filePath)
-        };
-        layout.Controls.Add(fileLabel);
-
-        var email = new Button
-        {
-            AutoSize = true,
-            Text = LocalizationUtils.GetStringByKey("profilex.share_email")
-        };
-        email.Click += (_, _) => OnEmail();
-
-        var copy = new Button
-        {
-            AutoSize = true,
-            Text = LocalizationUtils.GetStringByKey("profilex.share_copy_path")
-        };
-        copy.Click += (_, _) => OnCopyPath();
-
-        var close = new Button
-        {
-            AutoSize = true,
-            Text = LocalizationUtils.GetStringByKey("close"),
-            DialogResult = DialogResult.OK
-        };
-
-        var buttons = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Margin = new Padding(0, 4, 0, 0)
-        };
-        buttons.Controls.Add(email);
-        buttons.Controls.Add(copy);
-        buttons.Controls.Add(close);
-        layout.Controls.Add(buttons);
-
-        Controls.Add(layout);
-        AcceptButton = close;
-        CancelButton = close;
+        _warn.Text = LocalizationUtils.GetStringByKey("profilex.share_channel_warn");
+        _fileLabel.Text = LocalizationUtils.GetStringByKeyWithFormat("profilex.share_file", _filePath);
+        _email.Text = LocalizationUtils.GetStringByKey("profilex.share_email");
+        _copy.Text = LocalizationUtils.GetStringByKey("profilex.share_copy_path");
+        _close.Text = LocalizationUtils.GetStringByKey("close");
+        _email.Click += (_, _) => OnEmail();
+        _copy.Click += (_, _) => OnCopyPath();
     }
 
     private void OnEmail()

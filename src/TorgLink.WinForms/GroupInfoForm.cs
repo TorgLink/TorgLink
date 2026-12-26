@@ -6,39 +6,20 @@ using TorgLink.Localization;
 namespace TorgLink.WinForms;
 
 /// <summary>TRL-93/94/95: members, DM, ban/unban, policy.</summary>
-public sealed class GroupInfoForm : Form
+public sealed partial class GroupInfoForm : AppForm
 {
     private readonly IGroupService _groups;
     private readonly AuthService _auth;
     private readonly ChatRepository _chats;
     private readonly Guid _groupId;
-    private readonly ListView _list = new()
-    {
-        Dock = DockStyle.Fill,
-        View = View.Details,
-        FullRowSelect = true,
-        MultiSelect = false
-    };
-    private readonly Button _dm = new() { AutoSize = true };
-    private readonly Button _ban = new() { AutoSize = true };
-    private readonly Button _policy = new() { AutoSize = true };
-    private readonly Button _invite = new() { AutoSize = true };
-    private readonly PictureBox _groupAvatar = GroupAvatarAssets.CreateDefaultPicture(64);
-    private readonly Label _groupName = new()
-    {
-        AutoSize = true,
-        Font = new Font("Segoe UI", 14f, FontStyle.Bold),
-        Anchor = AnchorStyles.Left
-    };
-    private readonly Label _attachmentPolicy = new()
-    {
-        AutoSize = false,
-        Dock = DockStyle.Fill,
-        Padding = new Padding(8, 4, 8, 4)
-    };
-    private readonly Label _hint = new() { AutoSize = true };
     private List<GroupMemberView> _members = new();
     private GroupSummary? _summary;
+
+    /// <summary>Parameterless constructor for the WinForms designer.</summary>
+    public GroupInfoForm()
+        : this(null!, null!, null!, Guid.Empty)
+    {
+    }
 
     public GroupInfoForm(IGroupService groups, AuthService auth, ChatRepository chats, Guid groupId)
     {
@@ -46,41 +27,7 @@ public sealed class GroupInfoForm : Form
         _auth = auth;
         _chats = chats;
         _groupId = groupId;
-        Width = 640;
-        Height = 420;
-        StartPosition = FormStartPosition.CenterParent;
-
-        _list.Columns.Add("Name", 180);
-        _list.Columns.Add("Role", 80);
-        _list.Columns.Add("Status", 80);
-        _list.Columns.Add("NetworkId", 200);
-
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
-        top.Controls.Add(_dm);
-        top.Controls.Add(_ban);
-        top.Controls.Add(_policy);
-        top.Controls.Add(_invite);
-        var header = new TableLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            ColumnCount = 2,
-            RowCount = 1,
-            Padding = new Padding(8, 4, 8, 0)
-        };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header.Controls.Add(_groupAvatar, 0, 0);
-        header.Controls.Add(_groupName, 1, 0);
-        var policyPanel = new Panel { Dock = DockStyle.Top, Height = 96, Padding = new Padding(0) };
-        policyPanel.Controls.Add(_attachmentPolicy);
-        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 28, Padding = new Padding(8, 4, 8, 4) };
-        bottom.Controls.Add(_hint);
-        Controls.Add(_list);
-        Controls.Add(bottom);
-        Controls.Add(policyPanel);
-        Controls.Add(top);
-        Controls.Add(header);
+        InitializeComponent();
 
         _dm.Click += (_, _) => OnDm();
         _ban.Click += (_, _) => OnBan();

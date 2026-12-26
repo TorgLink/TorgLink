@@ -10,11 +10,24 @@ namespace TorgLink.WinForms;
 /// <summary>
 /// Combined compression dialog: size header + YouTube-style quality radios + Confirm/Send/Cancel.
 /// </summary>
-internal sealed class GroupCompressModeDialog : Form
+internal sealed partial class GroupCompressModeDialog : AppForm
 {
     private readonly GroupMediaCompressMode[] _modes;
-    private readonly RadioButton[] _radios;
+    private RadioButton[] _radios = Array.Empty<RadioButton>();
     private GroupMediaCompressMode? _result;
+
+    /// <summary>Parameterless constructor for the WinForms designer.</summary>
+    public GroupCompressModeDialog()
+        : this(new GroupMediaCompressPickerRequest
+        {
+            Kind = GroupAttachmentKind.Photo,
+            SourceBytes = 0,
+            MaxBytes = 0,
+            SizeSummary = string.Empty,
+            Modes = Array.Empty<GroupMediaCompressMode>()
+        })
+    {
+    }
 
     private GroupCompressModeDialog(GroupMediaCompressPickerRequest request)
     {
@@ -22,32 +35,11 @@ internal sealed class GroupCompressModeDialog : Form
         for (var i = 0; i < request.Modes.Count; i++)
             _modes[i] = request.Modes[i];
 
+        InitializeComponent();
         Text = LocalizationUtils.GetStringByKey("chat.compress");
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        StartPosition = FormStartPosition.CenterParent;
-        MinimizeBox = false;
-        MaximizeBox = false;
-        ShowInTaskbar = false;
-        AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(480, 360);
-
-        var header = new Label
-        {
-            AutoSize = false,
-            Dock = DockStyle.Top,
-            Height = 48,
-            Padding = new Padding(12, 8, 12, 4),
-            Text = LocalizationUtils.GetStringByKeyWithFormat(
-                "groups.attach.compress_offer",
-                request.SizeSummary)
-        };
-
-        var listPanel = new Panel
-        {
-            Dock = DockStyle.Fill,
-            AutoScroll = true,
-            Padding = new Padding(12, 4, 12, 4)
-        };
+        _header.Text = LocalizationUtils.GetStringByKeyWithFormat(
+            "groups.attach.compress_offer",
+            request.SizeSummary);
 
         _radios = new RadioButton[_modes.Length];
         var y = 4;
@@ -84,57 +76,24 @@ internal sealed class GroupCompressModeDialog : Form
             {
                 AutoSize = false,
                 Location = new Point(8, y),
-                Size = new Size(listPanel.ClientSize.Width - 24, 28),
+                Size = new Size(_listPanel.ClientSize.Width - 24, 28),
                 Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right,
                 Text = left + "    " + right,
                 Tag = mode
             };
             _radios[i] = radio;
-            listPanel.Controls.Add(radio);
+            _listPanel.Controls.Add(radio);
             y += 32;
         }
 
         if (_radios.Length > 0)
             _radios[0].Checked = true;
 
-        var buttons = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 48,
-            FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(8),
-            WrapContents = false
-        };
-
-        var cancel = new Button
-        {
-            Text = LocalizationUtils.GetStringByKey("cancel"),
-            DialogResult = DialogResult.Cancel,
-            AutoSize = true
-        };
-        var send = new Button
-        {
-            Text = LocalizationUtils.GetStringByKey("chat.send"),
-            AutoSize = true
-        };
-        send.Click += (_, _) => AcceptSelected();
-        var confirm = new Button
-        {
-            Text = LocalizationUtils.GetStringByKey("groups.attach.compress_confirm"),
-            AutoSize = true
-        };
-        confirm.Click += (_, _) => AcceptSelected();
-
-        buttons.Controls.Add(cancel);
-        buttons.Controls.Add(send);
-        buttons.Controls.Add(confirm);
-
-        CancelButton = cancel;
-        AcceptButton = send;
-
-        Controls.Add(listPanel);
-        Controls.Add(buttons);
-        Controls.Add(header);
+        _cancel.Text = LocalizationUtils.GetStringByKey("cancel");
+        _send.Text = LocalizationUtils.GetStringByKey("chat.send");
+        _confirm.Text = LocalizationUtils.GetStringByKey("groups.attach.compress_confirm");
+        _send.Click += (_, _) => AcceptSelected();
+        _confirm.Click += (_, _) => AcceptSelected();
     }
 
     public static Task<GroupMediaCompressMode?> ShowAsync(

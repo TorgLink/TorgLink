@@ -6,20 +6,19 @@ using TorgLink.Localization;
 namespace TorgLink.WinForms;
 
 /// <summary>Pick known contacts to invite into a group (TRL-100).</summary>
-public sealed class InviteMembersForm : Form
+public sealed partial class InviteMembersForm : AppForm
 {
     private readonly IGroupService _groups;
     private readonly AuthService _auth;
     private readonly ChatRepository _chats;
     private readonly Guid _groupId;
-    private readonly CheckedListBox _list = new()
-    {
-        Dock = DockStyle.Fill,
-        CheckOnClick = true
-    };
-    private readonly Button _send = new() { AutoSize = true, DialogResult = DialogResult.None };
-    private readonly Label _hint = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(8) };
     private readonly List<(string NetworkId, string Title)> _contacts = [];
+
+    /// <summary>Parameterless constructor for the WinForms designer.</summary>
+    public InviteMembersForm()
+        : this(null!, null!, null!, Guid.Empty)
+    {
+    }
 
     public InviteMembersForm(IGroupService groups, AuthService auth, ChatRepository chats, Guid groupId)
     {
@@ -27,21 +26,7 @@ public sealed class InviteMembersForm : Form
         _auth = auth;
         _chats = chats;
         _groupId = groupId;
-        Width = 420;
-        Height = 480;
-        StartPosition = FormStartPosition.CenterParent;
-
-        var bottom = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Bottom,
-            AutoSize = true,
-            FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(8)
-        };
-        bottom.Controls.Add(_send);
-        Controls.Add(_list);
-        Controls.Add(bottom);
-        Controls.Add(_hint);
+        InitializeComponent();
         _send.Click += (_, _) => OnSend();
     }
 

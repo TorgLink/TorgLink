@@ -11,31 +11,21 @@ namespace TorgLink.WinForms;
 /// Active-member group chat stub (owner/approved): local text + voice/image/video
 /// gated by attachment policy. Pending/Rejected must not open.
 /// </summary>
-public sealed partial class GroupChatForm : Form
+public sealed partial class GroupChatForm : AppForm
 {
     private readonly IGroupService _groups;
     private readonly IGroupAttachmentCompressOffer _compressOffer;
     private readonly AuthService _auth;
     private readonly ChatRepository _chats;
     private readonly Guid _groupId;
-    private readonly ListBox _list = new() { Dock = DockStyle.Fill, IntegralHeight = false };
-    private readonly TextBox _composer = new() { Dock = DockStyle.Fill };
-    private readonly Button _send = new() { AutoSize = true };
-    private readonly Button _info = new() { AutoSize = true };
-    private readonly Button _invite = new() { AutoSize = true, Visible = false, Text = "+" };
-    private readonly Button _voice = new() { AutoSize = true };
-    private readonly Button _image = new() { AutoSize = true };
-    private readonly Button _video = new() { AutoSize = true };
-    private readonly PictureBox _groupAvatar = GroupAvatarAssets.CreateDefaultPicture(40);
-    private readonly Label _groupName = new()
-    {
-        AutoSize = true,
-        Font = new Font("Segoe UI", 12f, FontStyle.Bold),
-        Margin = new Padding(4, 10, 8, 0)
-    };
-    private readonly Label _syncStatus = new() { AutoSize = true };
-    private readonly ToolTip _toolTips = new();
+    private readonly ToolTip _toolTips = new() { ShowAlways = true };
     private readonly List<GroupLocalMessage> _messages = new();
+
+    /// <summary>Parameterless constructor for the WinForms designer.</summary>
+    public GroupChatForm()
+        : this(null!, null!, null!, null!, Guid.Empty)
+    {
+    }
 
     public GroupChatForm(
         IGroupService groups,
@@ -49,43 +39,7 @@ public sealed partial class GroupChatForm : Form
         _auth = auth;
         _chats = chats;
         _groupId = groupId;
-        Width = 560;
-        Height = 520;
-        StartPosition = FormStartPosition.CenterParent;
-
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
-        top.Controls.Add(_groupAvatar);
-        top.Controls.Add(_groupName);
-        top.Controls.Add(_syncStatus);
-
-        var media = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            Padding = new Padding(8, 0, 8, 0)
-        };
-        media.Controls.Add(_voice);
-        media.Controls.Add(_image);
-        media.Controls.Add(_video);
-        media.Controls.Add(_info);
-        media.Controls.Add(_invite);
-
-        var bottom = new TableLayoutPanel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 40,
-            ColumnCount = 2,
-            Padding = new Padding(8)
-        };
-        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        bottom.Controls.Add(_composer, 0, 0);
-        bottom.Controls.Add(_send, 1, 0);
-
-        Controls.Add(_list);
-        Controls.Add(bottom);
-        Controls.Add(media);
-        Controls.Add(top);
+        InitializeComponent();
 
         _send.Click += (_, _) => OnSend();
         _voice.Click += (_, _) => OnAttachVoice();
@@ -108,10 +62,16 @@ public sealed partial class GroupChatForm : Form
     private void OnLoadForm()
     {
         Text = LocalizationUtils.GetStringByKey("groups.chat.title");
-        _send.Text = LocalizationUtils.GetStringByKey("chat.send");
-        _voice.Text = LocalizationUtils.GetStringByKey("groups.policy.voice");
-        _image.Text = LocalizationUtils.GetStringByKey("groups.policy.photo");
-        _video.Text = LocalizationUtils.GetStringByKey("groups.policy.video");
+        ToolbarIcons.ApplyButton(_send, ToolbarGlyph.Send,
+            LocalizationUtils.GetStringByKey("chat.send"), _toolTips);
+        ToolbarIcons.ApplyButton(_voice, ToolbarGlyph.Voice,
+            LocalizationUtils.GetStringByKey("groups.policy.voice"), _toolTips);
+        ToolbarIcons.ApplyButton(_image, ToolbarGlyph.Photo,
+            LocalizationUtils.GetStringByKey("groups.policy.photo"), _toolTips);
+        ToolbarIcons.ApplyButton(_video, ToolbarGlyph.Video,
+            LocalizationUtils.GetStringByKey("groups.policy.video"), _toolTips);
+        ToolbarIcons.ApplyButton(_invite, ToolbarGlyph.Invite,
+            LocalizationUtils.GetStringByKey("groups.invite.members"), _toolTips);
 
         if (_auth.CurrentUser != null)
             _groups.SetLocalIdentity(_auth.CurrentUser.NetworkIdShort, _auth.CurrentUser.Nickname);
@@ -133,16 +93,14 @@ public sealed partial class GroupChatForm : Form
 
         Text = summary.Name;
         _groupName.Text = summary.Name;
-        // U+2699 GEAR / U+2139 INFORMATION SOURCE (text-style, same role split as MAUI icons).
-        _info.Text = summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin
-            ? "\u2699"
-            : "\u2139";
-        _info.Font = new Font("Segoe UI Symbol", 12f);
-        _invite.Text = "+";
-        _invite.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
+        // Owners/admins manage the group (gear); members open read-only group info.
+        ToolbarIcons.ApplyButton(_info,
+            summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin
+                ? ToolbarGlyph.Settings
+                : ToolbarGlyph.Info,
+            LocalizationUtils.GetStringByKey("groups.info.title"), _toolTips);
         _invite.Visible = summary.MyStatus == GroupMemberStatus.Active &&
                           summary.MyRole is GroupMemberRole.Owner or GroupMemberRole.Admin;
-        _toolTips.SetToolTip(_invite, LocalizationUtils.GetStringByKey("groups.invite.members"));
         _groups.LocalMessagesChanged -= OnLocalMessagesChanged;
         _groups.LocalMessagesChanged += OnLocalMessagesChanged;
         _groups.SyncStatusChanged -= OnSyncStatusChanged;
@@ -151,6 +109,7 @@ public sealed partial class GroupChatForm : Form
         {
             _groups.LocalMessagesChanged -= OnLocalMessagesChanged;
             _groups.SyncStatusChanged -= OnSyncStatusChanged;
+            _toolTips.Dispose();
         };
         ReloadMessages();
         RefreshSyncStatus();

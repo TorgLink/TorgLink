@@ -4,27 +4,25 @@ using TorgLink.Localization;
 namespace TorgLink.WinForms;
 
 /// <summary>TRL-94: mandatory BanReasonCode 1–15 + optional ≤30 comment.</summary>
-public sealed class GroupBanForm : Form
+public sealed partial class GroupBanForm : AppForm
 {
     private readonly IGroupService _groups;
     private readonly Guid _groupId;
     private readonly GroupMemberView _target;
-    private readonly ComboBox _reason = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
-    private readonly TextBox _comment = new() { Dock = DockStyle.Top, MaxLength = BanReasonCatalog.CommentMaxChars };
-    private readonly Label _counter = new() { Dock = DockStyle.Top, AutoSize = true };
     private readonly BanReasonCode[] _codes = BanReasonCatalog.SelectableCodes;
+
+    /// <summary>Parameterless constructor for the WinForms designer.</summary>
+    public GroupBanForm()
+        : this(null!, Guid.Empty, null!)
+    {
+    }
 
     public GroupBanForm(IGroupService groups, Guid groupId, GroupMemberView target)
     {
         _groups = groups;
         _groupId = groupId;
         _target = target;
-        Width = 440;
-        Height = 260;
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
+        InitializeComponent();
         Text = LocalizationUtils.GetStringByKey("groups.ban.title");
 
         foreach (var c in _codes)
@@ -32,42 +30,12 @@ public sealed class GroupBanForm : Form
         _reason.SelectedIndex = 0;
         _comment.TextChanged += (_, _) => UpdateCounter();
 
-        var ok = new Button { Text = LocalizationUtils.GetStringByKey("groups.ban.confirm"), AutoSize = true };
-        var cancel = new Button { Text = LocalizationUtils.GetStringByKey("cancel"), DialogResult = DialogResult.Cancel, AutoSize = true };
-        ok.Click += OnOk;
-        var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Padding = new Padding(8) };
-        bottom.Controls.Add(cancel);
-        bottom.Controls.Add(ok);
-
-        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
-        var targetLabel = new Label
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            Text = LocalizationUtils.GetStringByKeyWithFormat("groups.ban.target", target.DisplayName)
-        };
-        var reasonLabel = new Label
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            Text = LocalizationUtils.GetStringByKey("groups.ban.reason_required")
-        };
-        var commentLabel = new Label
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            Text = LocalizationUtils.GetStringByKey("groups.ban.comment")
-        };
-        // Add in reverse dock order for Top stacking.
-        panel.Controls.Add(_counter);
-        panel.Controls.Add(_comment);
-        panel.Controls.Add(commentLabel);
-        panel.Controls.Add(_reason);
-        panel.Controls.Add(reasonLabel);
-        panel.Controls.Add(targetLabel);
-
-        Controls.Add(panel);
-        Controls.Add(bottom);
+        _ok.Text = LocalizationUtils.GetStringByKey("groups.ban.confirm");
+        _cancel.Text = LocalizationUtils.GetStringByKey("cancel");
+        _reasonLabel.Text = LocalizationUtils.GetStringByKey("groups.ban.reason_required");
+        _commentLabel.Text = LocalizationUtils.GetStringByKey("groups.ban.comment");
+        if (target != null)
+            _targetLabel.Text = LocalizationUtils.GetStringByKeyWithFormat("groups.ban.target", target.DisplayName);
         UpdateCounter();
     }
 

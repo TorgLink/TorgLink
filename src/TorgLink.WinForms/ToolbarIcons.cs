@@ -8,7 +8,15 @@ internal enum ToolbarGlyph
     Servers,
     MyQr,
     Settings,
-    Logout
+    Logout,
+    Attach,
+    More,
+    Send,
+    Info,
+    Invite,
+    Voice,
+    Photo,
+    Video
 }
 
 /// <summary>
@@ -25,7 +33,15 @@ internal static class ToolbarIcons
         (ToolbarGlyph.Servers, "tb_servers.png"),
         (ToolbarGlyph.MyQr, "tb_myqr.png"),
         (ToolbarGlyph.Settings, "tb_settings.png"),
-        (ToolbarGlyph.Logout, "tb_logout.png")
+        (ToolbarGlyph.Logout, "tb_logout.png"),
+        (ToolbarGlyph.Attach, "tb_attach.png"),
+        (ToolbarGlyph.More, "tb_more.png"),
+        (ToolbarGlyph.Send, "tb_send.png"),
+        (ToolbarGlyph.Info, "tb_info.png"),
+        (ToolbarGlyph.Invite, "tb_invite.png"),
+        (ToolbarGlyph.Voice, "tb_voice.png"),
+        (ToolbarGlyph.Photo, "tb_photo.png"),
+        (ToolbarGlyph.Video, "tb_video.png")
     };
 
     private static Dictionary<ToolbarGlyph, Image>? _cache;
@@ -34,6 +50,32 @@ internal static class ToolbarIcons
     {
         _cache ??= LoadAll();
         return _cache.TryGetValue(glyph, out var image) ? image : null;
+    }
+
+    /// <summary>
+    /// Applies the same icon-button contract as the main toolbar: a coloured
+    /// pictogram plus a localized tooltip / accessible name in normal mode, and
+    /// the localized caption fallback on 256-colour / High Contrast displays.
+    /// </summary>
+    public static void ApplyButton(Button button, ToolbarGlyph glyph, string caption, ToolTip toolTip)
+    {
+        toolTip.SetToolTip(button, caption);
+        button.AccessibleName = caption;
+        button.AccessibleDescription = caption;
+        button.UseMnemonic = false;
+        if (UiMetrics.IsLowColor)
+        {
+            button.Image = null;
+            button.Text = caption;
+            button.AutoSize = true;
+            button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        }
+        else
+        {
+            button.Image = Get(glyph);
+            button.Text = string.Empty;
+            button.AutoSize = false;
+        }
     }
 
     private static Dictionary<ToolbarGlyph, Image> LoadAll()

@@ -3,43 +3,44 @@ using TorgLink.Localization;
 namespace TorgLink.WinForms.Localization;
 
 /// <summary>3×2 flag tiles for language selection / settings.</summary>
-internal sealed class LanguageTilesPanel : Panel
+internal sealed partial class LanguageTilesPanel : Panel
 {
-    private const int TileWidth = 120;
-    private const int TileHeight = 88;
-    private const int Gap = 12;
-    private const int Columns = 3;
-
     private AppLanguage _selected;
-    private readonly Action<AppLanguage>? _onSelected;
+    private Action<AppLanguage>? _onSelected;
     private readonly Dictionary<AppLanguage, Panel> _tiles = new();
 
+    public LanguageTilesPanel()
+    {
+        InitializeComponent();
+    }
+
     public LanguageTilesPanel(AppLanguage selected, Action<AppLanguage>? onSelected = null)
+        : this()
+    {
+        Initialize(selected, onSelected);
+    }
+
+    /// <summary>Bind the designer tiles to the current selection and callback.</summary>
+    public void Initialize(AppLanguage selected, Action<AppLanguage>? onSelected = null)
     {
         _selected = selected;
         _onSelected = onSelected;
+        _tiles.Clear();
+        _tiles[AppLanguage.Russian] = _tileRu;
+        _tiles[AppLanguage.English] = _tileEn;
+        _tiles[AppLanguage.Spanish] = _tileEs;
+        _tiles[AppLanguage.German] = _tileDe;
+        _tiles[AppLanguage.French] = _tileFr;
+        _tiles[AppLanguage.ChineseSimplified] = _tileZh;
 
-        var langs = LanguageService.AllLanguages;
-        var rows = Math.Max(1, (langs.Length + Columns - 1) / Columns);
-        var grid = new Size(
-            Columns * TileWidth + (Columns - 1) * Gap,
-            rows * TileHeight + (rows - 1) * Gap);
-        Size = grid;
-        MinimumSize = grid;
-        MaximumSize = grid;
-        Anchor = AnchorStyles.None;
-
-        for (var i = 0; i < langs.Length; i++)
-        {
-            var lang = langs[i];
-            var tile = CreateTile(lang);
-            tile.Location = new Point(
-                (i % Columns) * (TileWidth + Gap),
-                (i / Columns) * (TileHeight + Gap));
-            _tiles[lang] = tile;
-            Controls.Add(tile);
-        }
-
+        // 256-color / High Contrast: language names only, no flag bitmaps.
+        var showFlags = !UiMetrics.IsLowColor;
+        SetFlagVisible(_flagRu, _labelRu, showFlags);
+        SetFlagVisible(_flagEn, _labelEn, showFlags);
+        SetFlagVisible(_flagEs, _labelEs, showFlags);
+        SetFlagVisible(_flagDe, _labelDe, showFlags);
+        SetFlagVisible(_flagFr, _labelFr, showFlags);
+        SetFlagVisible(_flagZh, _labelZh, showFlags);
         HighlightSelected();
     }
 
@@ -49,53 +50,20 @@ internal sealed class LanguageTilesPanel : Panel
         HighlightSelected();
     }
 
-    private Panel CreateTile(AppLanguage language)
+    private static void SetFlagVisible(PictureBox? flag, Label label, bool visible)
     {
-        var panel = new Panel
-        {
-            Width = TileWidth,
-            Height = TileHeight,
-            Margin = Padding.Empty,
-            Cursor = Cursors.Hand,
-            Tag = language
-        };
+        flag?.Visible = visible;
+        if (label.Top != (visible ? 52 : 26))
+            label.Top = visible ? 52 : 26;
+    }
 
-        // 256-color / High Contrast: language names only, no flag bitmaps.
-        PictureBox? flag = UiMetrics.IsLowColor
-            ? null
-            : new PictureBox
-            {
-                Width = 54,
-                Height = 36,
-                SizeMode = PictureBoxSizeMode.Zoom,
-                Location = new Point(33, 10),
-                Image = FlagImages.Load(language)
-            };
-        var label = new Label
-        {
-            Text = LanguageService.NativeName(language),
-            AutoSize = false,
-            Width = 110,
-            Height = 28,
-            Location = new Point(5, flag == null ? 26 : 52),
-            TextAlign = ContentAlignment.TopCenter
-        };
-
-        void ClickHandler(object? s, EventArgs e)
-        {
-            _selected = language;
-            HighlightSelected();
-            _onSelected?.Invoke(language);
-        }
-
-        panel.Click += ClickHandler;
-        if (flag != null)
-            flag.Click += ClickHandler;
-        label.Click += ClickHandler;
-        if (flag != null)
-            panel.Controls.Add(flag);
-        panel.Controls.Add(label);
-        return panel;
+    private void OnTileClick(object? sender, EventArgs e)
+    {
+        if (sender is not Control control || control.Tag is not AppLanguage language)
+            return;
+        _selected = language;
+        HighlightSelected();
+        _onSelected?.Invoke(language);
     }
 
     private void HighlightSelected()
