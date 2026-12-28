@@ -284,25 +284,6 @@ public sealed class StubGroupService : IGroupService
         }
     }
 
-    public Task<GroupSummary> CastApproveVoteAsync(
-        Guid groupId,
-        Guid crId,
-        string targetNetworkId,
-        bool approve,
-        CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        _ = crId;
-        if (approve)
-            return ApproveJoinAsync(groupId, targetNetworkId, ct);
-        lock (_syncObj)
-        {
-            if (!_groups.TryGetValue(groupId, out var rec))
-                throw new InvalidOperationException("Group not found.");
-            return Task.FromResult(ToSummary(rec));
-        }
-    }
-
     public Task<GroupSummary?> GetGroupAsync(Guid groupId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -624,19 +605,6 @@ public sealed class StubGroupService : IGroupService
             LocalMessagesChanged?.Invoke(groupId);
             SyncStatusChanged?.Invoke(groupId);
         }
-        return Task.CompletedTask;
-    }
-
-    public Task CastDeleteMessageVoteAsync(
-        Guid groupId,
-        Guid crId,
-        bool approve,
-        CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        _ = groupId;
-        _ = crId;
-        _ = approve;
         return Task.CompletedTask;
     }
 

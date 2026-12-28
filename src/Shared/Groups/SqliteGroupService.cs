@@ -469,55 +469,6 @@ public sealed class SqliteGroupService : IGroupService
         return ToSummary(group, me);
     }
 
-    /// <summary>
-    /// Cast an encrypted ApproveMember vote and apply locally when server reports quorum met.
-    /// </summary>
-    public async Task<GroupSummary> CastApproveVoteAsync(
-        Guid groupId,
-        Guid crId,
-        string targetNetworkId,
-        bool approve,
-        CancellationToken ct = default)
-    {
-        var user = RequireUser();
-        var groupIdKey = GroupRepository.FormatGroupId(groupId);
-        var group = await _repo.GetGroupAsync(user.Id, groupIdKey, ct).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException("Group not found.");
-        var actor = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
-        if (actor == null || actor.Status != (int)GroupMemberStatus.Active || actor.IsBot)
-            throw new InvalidOperationException("Only Active human members may vote.");
-
-        var sealedVote = GroupCrPayloadCodec.EncodeVote(crId, groupId, user.NetworkIdShort, approve);
-        GroupQuorumStatusDto? status = null;
-        if (_quorum != null)
-        {
-            status = await _quorum.SubmitEncryptedVoteAsync(
-                    groupIdKey,
-                    crId.ToString("N"),
-                    user.NetworkIdShort,
-                    approve,
-                    sealedVote,
-                    ct)
-                .ConfigureAwait(false);
-        }
-
-        if (status is { QuorumMet: true, Expired: false } && approve)
-        {
-            var target = await _repo.GetMemberAsync(user.Id, groupIdKey, targetNetworkId.Trim(), ct)
-                .ConfigureAwait(false);
-            if (target != null)
-            {
-                target.Status = (int)GroupMemberStatus.Active;
-                target.Role = (int)GroupMemberRole.Member;
-                await _repo.UpsertMemberAsync(target, ct).ConfigureAwait(false);
-            }
-        }
-
-        RaiseGroupsChanged();
-        var me = await _repo.GetMemberAsync(user.Id, groupIdKey, user.NetworkIdShort, ct).ConfigureAwait(false);
-        return ToSummary(group, me);
-    }
-
     public async Task<GroupSummary?> GetGroupAsync(Guid groupId, CancellationToken ct = default)
     {
         var user = RequireUser();
@@ -864,31 +815,6 @@ public sealed class SqliteGroupService : IGroupService
         }
     }
 
-    public async Task CastDeleteMessageVoteAsync(
-        Guid groupId,
-        Guid crId,
-        bool approve,
-        CancellationToken ct = default)
-    {
-        var user = RequireUser();
-        var groupKey = GroupRepository.FormatGroupId(groupId);
-        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct).ConfigureAwait(false);
-        if (me == null || me.Status != (int)GroupMemberStatus.Active)
-            throw new InvalidOperationException("Only Active members may vote.");
-        if (_quorum == null)
-            throw new InvalidOperationException("Group quorum service is not available.");
-
-        var sealedVote = GroupCrPayloadCodec.EncodeVote(crId, groupId, user.NetworkIdShort, approve);
-        await _quorum.SubmitEncryptedVoteAsync(
-                groupKey,
-                crId.ToString("N"),
-                user.NetworkIdShort,
-                approve,
-                sealedVote,
-                ct)
-            .ConfigureAwait(false);
-    }
-
     /// <summary>
     /// Applies raw group payloads delivered by the messenger server inbox.
     /// Currently handles GLMSG Add and DeleteMessage CR operations.
@@ -1026,26 +952,27 @@ public sealed class SqliteGroupService : IGroupService
         var alreadyPending = pending.Any(p =>
             string.Equals(p.CrId, envelope.SubjectId.ToString("N"), StringComparison.Ordinal) &&
             string.Equals(p.GroupId, groupKey, StringComparison.Ordinal));
-        if (!alreadyPending)
+
+        if (alreadyPending)
+            return true;
+
+        var created = envelope.CreatedUtc.Kind == DateTimeKind.Utc
+            ? envelope.CreatedUtc
+            : DateTime.SpecifyKind(envelope.CreatedUtc, DateTimeKind.Utc);
+        await _repo.UpsertPendingActionAsync(new GroupPendingActionEntity
         {
-            var created = envelope.CreatedUtc.Kind == DateTimeKind.Utc
-                ? envelope.CreatedUtc
-                : DateTime.SpecifyKind(envelope.CreatedUtc, DateTimeKind.Utc);
-            await _repo.UpsertPendingActionAsync(new GroupPendingActionEntity
-            {
-                CrId = envelope.SubjectId.ToString("N"),
-                UserId = user.Id,
-                GroupId = groupKey,
-                ChangeType = changeType,
-                PayloadBlob = envelope.Body,
-                CreatedUtcTicks = created.Ticks
-            }, ct).ConfigureAwait(false);
-            await _repo.DeletePendingVoteAsync(user.Id, envelope.SubjectId.ToString("N"), ct)
-                .ConfigureAwait(false);
-            await QueuePendingVoteAsync(
-                user, envelope.GroupId, envelope.SubjectId, approve: true,
-                envelope.SenderNetworkId, ct).ConfigureAwait(false);
-        }
+            CrId = envelope.SubjectId.ToString("N"),
+            UserId = user.Id,
+            GroupId = groupKey,
+            ChangeType = changeType,
+            PayloadBlob = envelope.Body,
+            CreatedUtcTicks = created.Ticks
+        }, ct).ConfigureAwait(false);
+        await _repo.DeletePendingVoteAsync(user.Id, envelope.SubjectId.ToString("N"), ct)
+            .ConfigureAwait(false);
+        await QueuePendingVoteAsync(
+            user, envelope.GroupId, envelope.SubjectId, approve: true,
+            envelope.SenderNetworkId, ct).ConfigureAwait(false);
 
         return true;
     }
@@ -1084,11 +1011,13 @@ public sealed class SqliteGroupService : IGroupService
             var outboxes = await _repo
                 .ListOutboxesByChangeTypeAsync(user.Id, changeType, ct)
                 .ConfigureAwait(false);
+
             foreach (var outbox in outboxes)
             {
                 ct.ThrowIfCancellationRequested();
                 if (!pendingIds.Contains(outbox.CrId))
                     continue;
+
                 await ProcessOutgoingQuorumActionAsync(user, outbox, ct).ConfigureAwait(false);
             }
         }
@@ -1108,24 +1037,24 @@ public sealed class SqliteGroupService : IGroupService
         GroupCrOutboxEntity outbox,
         CancellationToken ct)
     {
+        var tryReadGatedAction = TryReadGatedAction(
+            outbox.PayloadBlob,
+            out var changeType, out var bodyCrId, out var bodyGroupId,
+            out var initiator, out var target, out _, out _);
+        var isGatedActionInitiatorAuthorizedAsync = await IsGatedActionInitiatorAuthorizedAsync(
+            user, outbox.GroupId, changeType, initiator, target, ct).ConfigureAwait(false);
+        var isQuorumActionExpired = IsQuorumActionExpired(outbox.CreatedUtcTicks);
+
         if (_quorum == null ||
             !Guid.TryParseExact(outbox.CrId, "N", out var crId) ||
-            !GroupRepository.TryParseGroupId(outbox.GroupId, out var groupGuid))
-        {
-            await _repo.DeletePendingActionAsync(user.Id, outbox.CrId, ct).ConfigureAwait(false);
-            return;
-        }
-        if (!TryReadGatedAction(
-                outbox.PayloadBlob,
-                out var changeType, out var bodyCrId, out var bodyGroupId,
-                out var initiator, out var target, out _, out _) ||
+            !GroupRepository.TryParseGroupId(outbox.GroupId, out var groupGuid) ||
+            !tryReadGatedAction ||
             !string.Equals(changeType, outbox.ChangeType, StringComparison.Ordinal) ||
             bodyCrId != crId ||
             bodyGroupId != groupGuid ||
             !string.Equals(initiator, user.NetworkIdShort, StringComparison.Ordinal) ||
-            IsQuorumActionExpired(outbox.CreatedUtcTicks) ||
-            !await IsGatedActionInitiatorAuthorizedAsync(
-                    user, outbox.GroupId, changeType, initiator, target, ct).ConfigureAwait(false))
+            isQuorumActionExpired ||
+            !isGatedActionInitiatorAuthorizedAsync)
         {
             await _repo.DeletePendingActionAsync(user.Id, outbox.CrId, ct).ConfigureAwait(false);
             return;

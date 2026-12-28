@@ -49,14 +49,6 @@ public interface IGroupService
     Task<GroupSummary> ApproveJoinAsync(Guid groupId, string? targetNetworkId = null,
         CancellationToken ct = default);
 
-    /// <summary>Cast encrypted ApproveMember vote; apply locally when quorum is met.</summary>
-    Task<GroupSummary> CastApproveVoteAsync(
-        Guid groupId,
-        Guid crId,
-        string targetNetworkId,
-        bool approve,
-        CancellationToken ct = default);
-
     /// <summary>Raised when group list membership / invite cards change.</summary>
     event Action? GroupsChanged;
 
@@ -121,16 +113,6 @@ public interface IGroupService
     Task RequestDeleteMessageAsync(
         Guid groupId,
         Guid messageId,
-        CancellationToken ct = default);
-
-    /// <summary>
-    /// Cast this Active member's encrypted vote for a DeleteMessage quorum.
-    /// The server tallies votes; the device applies the hard delete after QuorumMet.
-    /// </summary>
-    Task CastDeleteMessageVoteAsync(
-        Guid groupId,
-        Guid crId,
-        bool approve,
         CancellationToken ct = default);
 
     /// <summary>Reset a failed outgoing message to Pending and schedule an immediate retry.</summary>
