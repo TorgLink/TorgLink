@@ -243,9 +243,7 @@
                        TextColor="{DynamicResource MidnightBlue}" />
                 <Label x:Name="ChatInfoBody" FontSize="14" LineBreakMode="WordWrap"
                        TextColor="{DynamicResource MidnightBlue}" />
-                <Button x:Name="ChatInfoCloseButton" HorizontalOptions="End"
-                        Padding="16,8" Clicked="OnChatInfoDismiss"
-                        BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}" />
+                <Button x:Name="ChatInfoCloseButton" HorizontalOptions="End" Clicked="OnChatInfoDismiss" />
             </VerticalStackLayout>
         </Border>
     </Grid>

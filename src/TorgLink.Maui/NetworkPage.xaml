@@ -38,8 +38,7 @@
                 <Button x:Name="CopyKeyButton" IsVisible="False" Clicked="OnCopyKeysClicked"
                         Style="{StaticResource NetworkTile}" />
             </Grid>
-            <Button x:Name="ServersButton" Clicked="OnServersClicked" Margin="16,0"
-                    BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}" />
+            <Button x:Name="ServersButton" Clicked="OnServersClicked" Margin="16,0" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

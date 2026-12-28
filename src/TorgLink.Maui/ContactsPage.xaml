@@ -24,21 +24,10 @@
                                FontSize="15" TextChanged="OnSearchChanged" />
                     </Grid>
                 </Border>
-                <Button x:Name="ScanButton" FontSize="14" FontAttributes="Bold"
-                        CornerRadius="24" HeightRequest="48" Padding="16,0"
-                        BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}"
-                        Clicked="OnScanClicked" />
-                <Button x:Name="NearbyButton" FontSize="14"
-                        CornerRadius="24" HeightRequest="48" Padding="16,0"
-                        BackgroundColor="Transparent" TextColor="{DynamicResource MidnightBlue}"
-                        BorderColor="{DynamicResource Hairline}" BorderWidth="1"
-                        Clicked="OnNearbyClicked" />
-                <Button x:Name="AddByCodeButton" FontSize="14"
-                        BackgroundColor="Transparent" TextColor="{DynamicResource Accent}"
-                        Clicked="OnAddByCodeClicked" />
-                <Button x:Name="ConnectServerButton" FontSize="14"
-                        BackgroundColor="Transparent" TextColor="{DynamicResource Accent}"
-                        Clicked="OnConnectServerClicked" IsVisible="False" />
+                <Button x:Name="ScanButton" Clicked="OnScanClicked" />
+                <Button x:Name="NearbyButton" Clicked="OnNearbyClicked" />
+                <Button x:Name="AddByCodeButton" Clicked="OnAddByCodeClicked" />
+                <Button x:Name="ConnectServerButton" Clicked="OnConnectServerClicked" IsVisible="False" />
                 <HorizontalStackLayout x:Name="ScanStatusRow" IsVisible="False" Spacing="8">
                     <ActivityIndicator x:Name="ScanSpinner" WidthRequest="16" HeightRequest="16"
                                        Color="{DynamicResource Accent}" />

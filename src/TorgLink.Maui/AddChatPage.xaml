@@ -9,15 +9,10 @@
             <VerticalStackLayout Padding="20" Spacing="12">
                 <Label x:Name="HintLabel" FontSize="13" TextColor="{DynamicResource MutedText}"
                        LineBreakMode="WordWrap" />
-                <Button x:Name="ShowCodeButton" Clicked="OnShowCodeClicked"
-                        BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}" />
-                <Button x:Name="ScanCamButton" Clicked="OnScanQrCameraClicked"
-                        BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}" />
-                <Button x:Name="ScanImgButton" Clicked="OnScanQrClicked"
-                        BackgroundColor="Transparent" TextColor="{DynamicResource MidnightBlue}"
-                        BorderColor="{DynamicResource Hairline}" BorderWidth="1" />
-                <Button x:Name="AdvancedToggleButton" Clicked="OnAdvancedToggleClicked"
-                        BackgroundColor="Transparent" TextColor="{DynamicResource Accent}" />
+                <Button x:Name="ShowCodeButton" Clicked="OnShowCodeClicked" />
+                <Button x:Name="ScanCamButton" Clicked="OnScanQrCameraClicked" />
+                <Button x:Name="ScanImgButton" Clicked="OnScanQrClicked" />
+                <Button x:Name="AdvancedToggleButton" Clicked="OnAdvancedToggleClicked" />
                 <VerticalStackLayout x:Name="AdvancedPanel" Spacing="12" IsVisible="False">
                     <Label x:Name="NickLabel" />
                     <Entry x:Name="PeerNickEntry" />

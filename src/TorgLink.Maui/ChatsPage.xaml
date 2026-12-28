@@ -21,11 +21,7 @@
                            FontSize="15" TextChanged="OnSearchChanged" />
                 </Grid>
             </Border>
-            <Button x:Name="CreateGroupButton" Grid.Column="1"
-                    FontSize="13" CornerRadius="24"
-                    HeightRequest="48" Padding="12,0"
-                    BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}"
-                    Clicked="OnCreateGroupClicked" />
+            <Button x:Name="CreateGroupButton" Grid.Column="1" Clicked="OnCreateGroupClicked" />
             <Button Grid.Column="2" Text="+" FontSize="22" FontAttributes="Bold" CornerRadius="24"
                     WidthRequest="48" HeightRequest="48" Padding="0"
                     BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}" Clicked="OnAddChatClicked" />
@@ -36,8 +32,7 @@
                 <VerticalStackLayout Spacing="12" HorizontalOptions="Center" VerticalOptions="Center" Margin="24">
                     <Label x:Name="EmptyChatsLabel"
                            TextColor="{DynamicResource MutedText}" HorizontalTextAlignment="Center" />
-                    <Button x:Name="EmptyFindButton" Clicked="OnEmptyFindClicked"
-                            BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}" />
+                    <Button x:Name="EmptyFindButton" Clicked="OnEmptyFindClicked" />
                 </VerticalStackLayout>
             </CollectionView.EmptyView>
             <CollectionView.ItemTemplate>

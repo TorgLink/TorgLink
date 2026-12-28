@@ -40,8 +40,8 @@ public sealed class FirstFindPage : ContentPage
         hint.SetDynamicResource(Label.TextColorProperty, "MutedText");
 
         var connect = new Button();
-        var nearby = new Button { BackgroundColor = Colors.Transparent };
-        var later = new Button { BackgroundColor = Colors.Transparent };
+        var nearby = new Button();
+        var later = new Button();
 
         connect.Clicked += async (_, _) =>
         {
@@ -57,9 +57,6 @@ public sealed class FirstFindPage : ContentPage
                 shell.GoToTab(AppShell.TabKind.Contacts);
         };
         later.Clicked += async (_, _) => await OpenShellAsync().ConfigureAwait(true);
-
-        connect.BackgroundColor = TorgLinkTheme.Accent;
-        connect.TextColor = TorgLinkTheme.Current.ButtonText;
 
         Content = new ScrollView
         {
@@ -80,8 +77,6 @@ public sealed class FirstFindPage : ContentPage
             connect.Text = LocalizationUtils.GetStringByKey("first.connect_server");
             nearby.Text = LocalizationUtils.GetStringByKey("first.nearby");
             later.Text = LocalizationUtils.GetStringByKey("first.later");
-            nearby.TextColor = TorgLinkTheme.Current.TextPrimary;
-            later.TextColor = TorgLinkTheme.Current.Accent;
         };
     }
 

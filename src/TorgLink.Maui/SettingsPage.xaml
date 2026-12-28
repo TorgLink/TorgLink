@@ -49,12 +49,12 @@
                                        LineBreakMode="TailTruncation" />
                             </VerticalStackLayout>
                         </Grid>
-                        <Button x:Name="ExportProfileButton" Clicked="OnExportProfileClicked" BackgroundColor="Transparent"
-                                TextColor="{DynamicResource MidnightBlue}" HorizontalOptions="Fill" Padding="16,14" />
-                        <Button x:Name="ShareProfileButton" Clicked="OnShareProfileClicked" BackgroundColor="Transparent"
-                                TextColor="{DynamicResource MidnightBlue}" HorizontalOptions="Fill" Padding="16,14" />
-                        <Button x:Name="LogoutButton" Clicked="OnLogoutClicked" BackgroundColor="Transparent"
-                                TextColor="{DynamicResource Danger}" HorizontalOptions="Fill" Padding="16,14" />
+                        <Button x:Name="ExportProfileButton" Clicked="OnExportProfileClicked"
+                                HorizontalOptions="Fill" Margin="16,8,16,8" Padding="16,14" />
+                        <Button x:Name="ShareProfileButton" Clicked="OnShareProfileClicked"
+                                HorizontalOptions="Fill" Margin="16,8,16,8" Padding="16,14" />
+                        <Button x:Name="LogoutButton" Clicked="OnLogoutClicked"
+                                HorizontalOptions="Fill" Margin="16,8,16,8" Padding="16,14" />
                     </VerticalStackLayout>
 
                     <VerticalStackLayout x:Name="AppearanceSection" Spacing="0" IsVisible="False">
@@ -83,8 +83,8 @@
                     </VerticalStackLayout>
 
                     <VerticalStackLayout x:Name="ConnectionSection" Spacing="0" IsVisible="False">
-                        <Button x:Name="OpenServersButton" Clicked="OnOpenServersClicked" BackgroundColor="Transparent"
-                                TextColor="{DynamicResource MidnightBlue}" HorizontalOptions="Fill" Padding="16,14" />
+                        <Button x:Name="OpenServersButton" Clicked="OnOpenServersClicked"
+                                HorizontalOptions="Fill" Margin="16,8,16,8" Padding="16,14" />
                         <Grid Padding="16,12" ColumnDefinitions="*,Auto">
                             <Label x:Name="UdpLabel" FontSize="16" TextColor="{DynamicResource MidnightBlue}"
                                    VerticalOptions="Center" />
@@ -135,7 +135,7 @@
                                 TextColor="{DynamicResource MidnightBlue}" />
                         <Label x:Name="LoRaStatusLabel" FontSize="12" TextColor="{DynamicResource MutedText}" />
                         <Button x:Name="LoRaSaveButton" Clicked="OnLoRaSaveClicked"
-                                BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}" />
+                                HorizontalOptions="Fill" Margin="0,8,0,0" Padding="16,14" />
                     </VerticalStackLayout>
 
                     <VerticalStackLayout x:Name="PrivacySection" Spacing="0" IsVisible="False">
@@ -177,8 +177,8 @@
                             <Switch x:Name="RoutingSwitch" Grid.Column="1" OnColor="{DynamicResource Accent}"
                                     Toggled="OnRoutingToggled" />
                         </Grid>
-                        <Button x:Name="RoutingOpenButton" Clicked="OnOpenRoutingClicked" BackgroundColor="Transparent"
-                                TextColor="{DynamicResource MidnightBlue}" HorizontalOptions="Fill" Padding="16,14" />
+                        <Button x:Name="RoutingOpenButton" Clicked="OnOpenRoutingClicked"
+                                HorizontalOptions="Fill" Margin="16,8,16,8" Padding="16,14" />
                         <Grid Padding="16,12" ColumnDefinitions="*,Auto">
                             <VerticalStackLayout Spacing="2">
                                 <Label x:Name="DatabaseLabel" FontSize="16" TextColor="{DynamicResource MidnightBlue}" />
@@ -187,10 +187,10 @@
                             <Picker x:Name="DatabasePicker" Grid.Column="1" WidthRequest="150" SelectedIndexChanged="OnDatabaseProviderChanged"
                                     BackgroundColor="{DynamicResource PageBackground}" TextColor="{DynamicResource MidnightBlue}" />
                         </Grid>
-                        <Button x:Name="LogsButton" Clicked="OnLogsClicked" BackgroundColor="Transparent"
-                                TextColor="{DynamicResource MidnightBlue}" HorizontalOptions="Fill" Padding="16,14" />
-                        <Button x:Name="AboutButton" Clicked="OnAboutClicked" BackgroundColor="Transparent"
-                                TextColor="{DynamicResource MidnightBlue}" HorizontalOptions="Fill" Padding="16,14" />
+                        <Button x:Name="LogsButton" Clicked="OnLogsClicked"
+                                HorizontalOptions="Fill" Margin="16,8,16,8" Padding="16,14" />
+                        <Button x:Name="AboutButton" Clicked="OnAboutClicked"
+                                HorizontalOptions="Fill" Margin="16,8,16,8" Padding="16,14" />
                     </VerticalStackLayout>
                 </VerticalStackLayout>
             </ScrollView>
