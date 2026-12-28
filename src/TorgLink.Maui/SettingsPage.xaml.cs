@@ -28,6 +28,9 @@ public partial class SettingsPage : ContentPage
     private readonly ProfileBackupService _profileBackup;
     private readonly MeshtasticTransportHost _lora;
     private bool _suppressToggle;
+    private string _section = "profile";
+    private string _settingsQuery = "";
+    private bool _narrowSectionOpen;
 
     public SettingsPage(
         AuthService auth,
@@ -49,6 +52,7 @@ public partial class SettingsPage : ContentPage
         _profileBackup = profileBackup;
         _lora = lora;
         LanguageService.Changed += OnLanguageChanged;
+        ThemeService.Changed += OnThemeChanged;
         ProfileRow.GestureRecognizers.Add(new TapGestureRecognizer
         {
             Command = new Command(async () =>
@@ -57,10 +61,213 @@ public partial class SettingsPage : ContentPage
                     .ConfigureAwait(true);
             })
         });
+        SizeChanged += OnPageSizeChanged;
+    }
+
+    private void OnPageSizeChanged(object? sender, EventArgs e) => ApplySettingsLayout();
+
+    private bool IsNarrowSettings => Width > 0 && Width < 720;
+
+    private void ApplySettingsLayout()
+    {
+        var narrow = IsNarrowSettings;
+        if (narrow && !_narrowSectionOpen)
+        {
+            SettingsBody.ColumnDefinitions[0].Width = GridLength.Star;
+            SettingsBody.ColumnDefinitions[1].Width = new GridLength(0);
+            SectionNavScroll.IsVisible = true;
+            SectionHostScroll.IsVisible = false;
+            BackToMeButton.IsVisible = false;
+        }
+        else if (narrow)
+        {
+            SettingsBody.ColumnDefinitions[0].Width = new GridLength(0);
+            SettingsBody.ColumnDefinitions[1].Width = GridLength.Star;
+            SectionNavScroll.IsVisible = false;
+            SectionHostScroll.IsVisible = true;
+            BackToMeButton.IsVisible = true;
+        }
+        else
+        {
+            SettingsBody.ColumnDefinitions[0].Width = new GridLength(260);
+            SettingsBody.ColumnDefinitions[1].Width = GridLength.Star;
+            SectionNavScroll.IsVisible = true;
+            SectionHostScroll.IsVisible = true;
+            BackToMeButton.IsVisible = false;
+            _narrowSectionOpen = false;
+        }
+
+        ShowSection(_section);
+        RebuildSectionNav();
+    }
+
+    private void OnBackToMeClicked(object? sender, EventArgs e)
+    {
+        _narrowSectionOpen = false;
+        ApplySettingsLayout();
+    }
+
+    private void OnSettingsSearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        _settingsQuery = e.NewTextValue?.Trim() ?? "";
+        RebuildSectionNav();
+        var match = SectionKeys().FirstOrDefault(SectionMatches);
+        if (match != null)
+        {
+            _section = match;
+            if (IsNarrowSettings)
+                _narrowSectionOpen = true;
+            ApplySettingsLayout();
+        }
+    }
+
+    private static IEnumerable<string> SectionKeys() =>
+    [
+        "profile", "appearance", "people", "connection", "nearby", "lora", "privacy", "storage", "advanced"
+    ];
+
+    private static string SectionTitle(string key) => key switch
+    {
+        "appearance" => LocalizationUtils.GetStringByKey("settings.section.appearance"),
+        "people" => LocalizationUtils.GetStringByKey("settings.section.people"),
+        "connection" => LocalizationUtils.GetStringByKey("settings.section.connection"),
+        "nearby" => LocalizationUtils.GetStringByKey("settings.section.nearby"),
+        "lora" => LocalizationUtils.GetStringByKey("settings.section.lora"),
+        "privacy" => LocalizationUtils.GetStringByKey("settings.section.privacy"),
+        "storage" => LocalizationUtils.GetStringByKey("settings.section.storage"),
+        "advanced" => LocalizationUtils.GetStringByKey("settings.section.advanced"),
+        _ => LocalizationUtils.GetStringByKey("settings.section.profile")
+    };
+
+    private bool SectionMatches(string key)
+    {
+        if (_settingsQuery.Length == 0)
+            return true;
+        if (SectionTitle(key).Contains(_settingsQuery, StringComparison.OrdinalIgnoreCase))
+            return true;
+        return SectionKeywords(key).Any(word =>
+            word.Contains(_settingsQuery, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static IEnumerable<string> SectionKeywords(string key) => key switch
+    {
+        "profile" =>
+        [
+            LocalizationUtils.GetStringByKey("settings.export_profile"),
+            LocalizationUtils.GetStringByKey("settings.share_profile"),
+            LocalizationUtils.GetStringByKey("settings.logout")
+        ],
+        "appearance" =>
+        [
+            LocalizationUtils.GetStringByKey("lang.section"),
+            LocalizationUtils.GetStringByKey("settings.appearance")
+        ],
+        "people" => [LocalizationUtils.GetStringByKey("settings.visible_for_search")],
+        "connection" =>
+        [
+            LocalizationUtils.GetStringByKey("connection.open_servers"),
+            LocalizationUtils.GetStringByKey("settings.udp")
+        ],
+        "nearby" =>
+        [
+            LocalizationUtils.GetStringByKey("settings.bluetooth"),
+            LocalizationUtils.GetStringByKey("settings.lan")
+        ],
+        "lora" => ["LoRa", LocalizationUtils.GetStringByKey("settings.lora")],
+        "privacy" =>
+        [
+            LocalizationUtils.GetStringByKey("blacklist.title"),
+            LocalizationUtils.GetStringByKey("settings.mlkem")
+        ],
+        "storage" =>
+        [
+            LocalizationUtils.GetStringByKey("settings.storage"),
+            LocalizationUtils.GetStringByKey("settings.economy")
+        ],
+        _ =>
+        [
+            LocalizationUtils.GetStringByKey("settings.database"),
+            LocalizationUtils.GetStringByKey("settings.logs"),
+            LocalizationUtils.GetStringByKey("settings.routing")
+        ]
+    };
+
+    private void RebuildSectionNav()
+    {
+        SectionNav.Children.Clear();
+        foreach (var key in SectionKeys())
+        {
+            if (!SectionMatches(key))
+                continue;
+            var selected = key == _section && (!IsNarrowSettings || _narrowSectionOpen);
+            var item = new Border
+            {
+                HorizontalOptions = LayoutOptions.Fill,
+                MinimumHeightRequest = 44,
+                Padding = new Thickness(16, 12),
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = 8 },
+                BackgroundColor = selected ? TorgLinkTheme.Current.Surface : Colors.Transparent,
+                Content = new Label
+                {
+                    Text = SectionTitle(key),
+                    FontSize = 15,
+                    HorizontalTextAlignment = TextAlignment.Start,
+                    VerticalOptions = LayoutOptions.Center,
+                    TextColor = selected ? TorgLinkTheme.Accent : TorgLinkTheme.Text
+                }
+            };
+            var captured = key;
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += (_, _) =>
+            {
+                _section = captured;
+                _narrowSectionOpen = true;
+                ApplySettingsLayout();
+            };
+            item.GestureRecognizers.Add(tap);
+            SectionNav.Children.Add(item);
+        }
+    }
+
+    private void ShowSection(string key)
+    {
+        ProfileSection.IsVisible = key == "profile";
+        AppearanceSection.IsVisible = key == "appearance";
+        PeopleSection.IsVisible = key == "people";
+        ConnectionSection.IsVisible = key == "connection";
+        NearbySection.IsVisible = key == "nearby";
+        LoRaSection.IsVisible = key == "lora";
+        PrivacySection.IsVisible = key == "privacy";
+        StorageSection.IsVisible = key == "storage";
+        AdvancedSection.IsVisible = key == "advanced";
+        TitleLabel.Text = SectionTitle(key);
+        TitleLabel.IsVisible = !IsNarrowSettings || _narrowSectionOpen;
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e) =>
         MainThread.BeginInvokeOnMainThread(async () => await LoadAsync().ConfigureAwait(true));
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (MainThread.IsMainThread)
+            RefreshThemeDependentUi();
+        else
+            MainThread.BeginInvokeOnMainThread(RefreshThemeDependentUi);
+    }
+
+    private void RefreshThemeDependentUi()
+    {
+        // Recompute everything that caches palette colors instead of using DynamicResource.
+        var u = _auth.CurrentUser;
+        Header.Bind(u, _p2p);
+        if (u != null)
+            AvatarBadge.Apply(ProfileAvatar, ProfileInitials, ProfileAvatarImage, u.Nickname,
+                u.NetworkIdShort, u.Avatar);
+        RebuildLanguageTiles();
+        RebuildThemeChips();
+        RebuildEconomyChips();
+    }
 
     protected override async void OnAppearing()
     {
@@ -95,9 +302,7 @@ public partial class SettingsPage : ContentPage
         BluetoothHint.Text = BluetoothSwitch.IsToggled ? LocalizationUtils.GetStringByKey("on") : LocalizationUtils.GetStringByKey("off");
         LanHint.Text = LanSwitch.IsToggled ? LocalizationUtils.GetStringByKey("on") : LocalizationUtils.GetStringByKey("off");
         RoutingHint.Text = RoutingSwitch.IsToggled ? LocalizationUtils.GetStringByKey("on") : LocalizationUtils.GetStringByKey("off");
-        VisibleForSearchHint.Text = VisibleForSearchSwitch.IsToggled
-            ? LocalizationUtils.GetStringByKey("on")
-            : LocalizationUtils.GetStringByKey("off");
+        VisibleForSearchHint.Text = LocalizationUtils.GetStringByKey("settings.visible_hint");
         MlKemHint.Text = MlKemSwitch.IsToggled
             ? LocalizationUtils.GetStringByKey("on")
             : LocalizationUtils.GetStringByKey("off");
@@ -111,6 +316,7 @@ public partial class SettingsPage : ContentPage
         RebuildLanguageTiles();
         RebuildThemeChips();
         RebuildEconomyChips();
+        ApplySettingsLayout();
         await Task.CompletedTask.ConfigureAwait(true);
     }
 
@@ -131,10 +337,10 @@ public partial class SettingsPage : ContentPage
         SelectLoRaTxPower(s.TxPowerDbm);
         _suppressToggle = false;
         LoRaStatusLabel.Text = _lora.IsRunning
-            ? "LoRa transport: running"
+            ? LocalizationUtils.GetStringByKey("settings.lora_running")
             : s.Enabled
-                ? "LoRa transport: not running (check COM / jurisdiction)"
-                : "LoRa transport: off";
+                ? LocalizationUtils.GetStringByKey("settings.lora_not_running")
+                : LocalizationUtils.GetStringByKey("settings.lora_off");
         UpdateLoRaMlKemWarning();
     }
 
@@ -221,15 +427,23 @@ public partial class SettingsPage : ContentPage
 
     private void ApplyLocalizedChrome()
     {
-        Title = LocalizationUtils.GetStringByKey("settings.title");
-        TitleLabel.Text = Title;
+        Title = LocalizationUtils.GetStringByKey("tab.settings");
+        TitleLabel.Text = SectionTitle(_section);
+        SettingsSearchEntry.Placeholder = LocalizationUtils.GetStringByKey("settings.search");
         LanguageSectionLabel.Text = LocalizationUtils.GetStringByKey("lang.section");
         AppearanceLabel.Text = LocalizationUtils.GetStringByKey("settings.appearance");
         BluetoothLabel.Text = LocalizationUtils.GetStringByKey("settings.bluetooth");
         UdpLabel.Text = LocalizationUtils.GetStringByKey("settings.udp");
+        OpenServersButton.Text = LocalizationUtils.GetStringByKey("connection.open_servers");
         LanLabel.Text = LocalizationUtils.GetStringByKey("settings.lan");
         RoutingLabel.Text = LocalizationUtils.GetStringByKey("settings.routing");
         VisibleForSearchLabel.Text = LocalizationUtils.GetStringByKey("settings.visible_for_search");
+        LoRaLabel.Text = LocalizationUtils.GetStringByKey("settings.section.lora");
+        LoRaHint.Text = LocalizationUtils.GetStringByKey("settings.lora_hint");
+        LoRaComPortPicker.Title = LocalizationUtils.GetStringByKey("settings.lora_com");
+        LoRaJurisdictionPicker.Title = LocalizationUtils.GetStringByKey("settings.lora_jurisdiction");
+        LoRaTxPowerPicker.Title = LocalizationUtils.GetStringByKey("settings.lora_power");
+        LoRaSaveButton.Text = LocalizationUtils.GetStringByKey("settings.lora_apply");
         MlKemLabel.Text = LocalizationUtils.GetStringByKey("settings.mlkem");
         DatabaseLabel.Text = LocalizationUtils.GetStringByKey("settings.database");
         DatabaseHint.Text = LocalizationUtils.GetStringByKey("settings.database_hint");
@@ -343,7 +557,9 @@ public partial class SettingsPage : ContentPage
                 WidthRequest = 36,
                 HeightRequest = 36,
                 StrokeThickness = selected ? 3 : 1,
-                Stroke = selected ? palette.TextPrimary : palette.Hairline,
+                Stroke = selected
+                    ? palette.TextPrimary
+                    : palette.Hairline,
                 StrokeShape = new RoundRectangle { CornerRadius = 18 },
                 BackgroundColor = palette.Accent,
                 HorizontalOptions = LayoutOptions.Center
@@ -351,7 +567,8 @@ public partial class SettingsPage : ContentPage
             var chip = new VerticalStackLayout
             {
                 Spacing = 6,
-                WidthRequest = 72
+                WidthRequest = 72,
+                Margin = new Thickness(0, 0, 10, 10)
             };
             chip.Children.Add(swatch);
             chip.Children.Add(new Label
@@ -365,7 +582,6 @@ public partial class SettingsPage : ContentPage
             tap.Tapped += (_, _) =>
             {
                 ThemeService.Apply(kind);
-                RebuildThemeChips();
             };
             chip.GestureRecognizers.Add(tap);
             ThemeChips.Children.Add(chip);
@@ -497,13 +713,15 @@ public partial class SettingsPage : ContentPage
 
     private async void OnVisibleForSearchToggled(object? sender, ToggledEventArgs e)
     {
-        VisibleForSearchHint.Text = e.Value
-            ? LocalizationUtils.GetStringByKey("on")
-            : LocalizationUtils.GetStringByKey("off");
+        VisibleForSearchHint.Text = LocalizationUtils.GetStringByKey("settings.visible_hint");
         if (_suppressToggle)
             return;
         await SaveAsync(s => s.VisibleForSearch = e.Value).ConfigureAwait(true);
     }
+
+    private async void OnOpenServersClicked(object? sender, EventArgs e) =>
+        await Navigation.PushAsync(MauiProgram.Services.GetRequiredService<MessengerServersPage>())
+            .ConfigureAwait(true);
 
     private async void OnMlKemToggled(object? sender, ToggledEventArgs e)
     {
@@ -623,4 +841,3 @@ public partial class SettingsPage : ContentPage
         app.MainPage = login;
     }
 }
-

@@ -1,24 +1,22 @@
 import { get, post } from "../api.js";
 import { languages } from "../i18n.js";
 import { session, setLanguage, setThemeId, logout, t } from "../session.js";
-import { themes } from "../theme.js";
+import { themes, normalizeThemeId } from "../theme.js";
 import { nav, render } from "../router.js";
 import { el, clear } from "../dom.js";
 
 const themeKeys = {
-  DarkFlame: "theme.dark",
-  Night: "theme.night",
-  LightFlame: "theme.light",
-  ColdBlue: "theme.cold",
-  Forest: "theme.forest",
-  Mono: "theme.mono"
+  Light: "theme.light",
+  Dark: "theme.dark",
+  ContrastLight: "theme.contrast_light",
+  ContrastDark: "theme.contrast_dark"
 };
 
 export function SettingsPage() {
   const root = el("div", { class: "screen wide stack" }, el("div", { class: "empty" }, t("chat.state.loading")));
 
   function themeLabel(id) {
-    return t(themeKeys[id] ?? "theme.mono");
+    return t(themeKeys[normalizeThemeId(id)] ?? "theme.dark");
   }
 
   async function save(patch) {

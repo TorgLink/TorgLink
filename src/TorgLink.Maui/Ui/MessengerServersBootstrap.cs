@@ -1,3 +1,4 @@
+using TorgLink.Groups;
 using TorgLink.Maui.Services;
 using Microsoft.Extensions.Logging;
 using ShortP2P.Client.Services;
@@ -27,6 +28,15 @@ internal static class MessengerServersBootstrap
         {
             sync.Start();
             AppLog.Network.LogInformation("Messenger servers sync started");
+            try
+            {
+                MauiProgram.Services.GetRequiredService<GroupCrOutboxWorker>().Start();
+                MauiProgram.Services.GetRequiredService<GroupLocalMessageSendWorker>().Start();
+            }
+            catch (Exception ox)
+            {
+                logger?.LogDebug(ox, "Group outbox/send worker start failed");
+            }
         }
         catch (Exception ex)
         {

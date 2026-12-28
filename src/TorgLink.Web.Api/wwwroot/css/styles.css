@@ -5,16 +5,16 @@
   --surface: #1e1e20;
   --field: #2a2a2c;
   --text: #ffffff;
-  --muted: #8e8e93;
-  --hairline: #2c2c2e;
+  --muted: #a8a8b0;
+  --hairline: #34343a;
   --in: #2a2a2c;
   --out: #ff6a00;
-  --sent: #ffffff;
+  --sent: #111111;
   --check: #5ac8fa;
-  --btn: #ffffff;
+  --btn: #111111;
   --online: #34c759;
-  --offline: #636366;
-  --danger: #ff453a;
+  --offline: #9a9aa2;
+  --danger: #ff5a4e;
   font-family: "Segoe UI", system-ui, sans-serif;
 }
 

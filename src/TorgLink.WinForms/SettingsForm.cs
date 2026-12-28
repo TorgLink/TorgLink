@@ -35,10 +35,6 @@ public sealed partial class SettingsForm : AppForm
     private readonly ILogger<SettingsForm> _logger = null!;
 
     private byte[]? _avatarBytes;
-    private TabPage? _tabLanguage;
-    private LanguageTilesPanel? _languageTiles;
-    private Label? _languageWarning;
-    private Label? _languageSection;
 
     public SettingsForm()
     {
@@ -65,7 +61,7 @@ public sealed partial class SettingsForm : AppForm
         _store = store;
         _logger = logger;
 
-        BuildLanguageTab();
+        InitializeLanguageTab();
 
         foreach (var mode in new[]
                  {
@@ -90,14 +86,10 @@ public sealed partial class SettingsForm : AppForm
 
         _save.Click += async (_, _) => await SaveAsync().ConfigureAwait(true);
         _keys.Click += (_, _) => CopyKeys();
-        _exportProfile.Click += async (_, _) =>
-            await ProfileFileShare.ExportProfileAsync(this, _auth, _backup, _logger).ConfigureAwait(true);
-        _shareProfile.Click += async (_, _) =>
-            await ProfileFileShare.ShareProfileAsync(this, _auth, _backup, _logger).ConfigureAwait(true);
-        _about.Click += (_, _) => MessageBox.Show(this,
-            LocalizationUtils.GetStringByKey("settings.about_body") +
-            "\nTorgLink.WinForms 0.3.0 (.NET Framework 4.7.2)\nWindows 7 SP1+",
-            "TorgLink", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        _exportProfile.Click += async (_, _) => await ExportProfileAsync().ConfigureAwait(true);
+        _shareProfile.Click += async (_, _) => await ShareProfileAsync().ConfigureAwait(true);
+        _about.Click += (_, _) => ShowAbout();
+        BuildOverflowMenu();
 
         // Defer full ApplyLocalizedUi until Load (TabControl handle exists). Setting TabPage.Text
         // before the native handle is ready throws ArgumentOutOfRangeException (index -1).
@@ -108,57 +100,73 @@ public sealed partial class SettingsForm : AppForm
         };
     }
 
-    private void BuildLanguageTab()
+    /// <summary>
+    /// Footer keeps Сохранить / Ещё / Закрыть; the secondary actions live in the "Ещё" menu.
+    /// </summary>
+    private void BuildOverflowMenu()
     {
-        // Set Text while Parent is null — avoids TabControl.UpdateTab(index: -1).
-        _tabLanguage = new TabPage
+        // _moreSettings is declared in the designer so the design-time preview matches the runtime layout.
+        _moreSettings.Click += (_, _) =>
         {
-            Name = "_tabLanguage",
-            Text = LocalizationUtils.GetStringByKey("lang.title"),
-            UseVisualStyleBackColor = true,
-            Padding = new Padding(12)
+            var menu = new ContextMenuStrip();
+            menu.Items.Add(LocalizationUtils.GetStringByKey("settings.export_keys"), null, (_, _) => CopyKeys());
+            menu.Items.Add(LocalizationUtils.GetStringByKey("settings.export_profile"), null,
+                async (_, _) => await ExportProfileAsync().ConfigureAwait(true));
+            menu.Items.Add(LocalizationUtils.GetStringByKey("settings.share_profile"), null,
+                async (_, _) => await ShareProfileAsync().ConfigureAwait(true));
+            menu.Items.Add(LocalizationUtils.GetStringByKey("settings.about"), null, (_, _) => ShowAbout());
+            menu.Closed += (_, _) =>
+            {
+                if (IsHandleCreated)
+                    BeginInvoke(new Action(menu.Dispose));
+                else
+                    menu.Dispose();
+            };
+            menu.Show(_moreSettings, new System.Drawing.Point(0, _moreSettings.Height));
         };
-        var page = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
-            AutoScroll = true,
-            Padding = new Padding(24, 16, 24, 16)
-        };
-        page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _keys.Visible = false;
+        _exportProfile.Visible = false;
+        _shareProfile.Visible = false;
+        _about.Visible = false;
+    }
 
-        _languageSection = new Label
+    /// <summary>Equal width/height for the visible footer buttons (Сохранить / Ещё / Закрыть).</summary>
+    private void AlignFooterButtons()
+    {
+        if (_moreSettings == null)
+            return;
+        var buttons = new[] { _save, _moreSettings, _close };
+        var width = 0;
+        var height = 0;
+        foreach (var b in buttons)
         {
-            AutoSize = true,
-            Anchor = AnchorStyles.None,
-            Font = new Font(Font.FontFamily, 12f, FontStyle.Bold),
-            Margin = new Padding(0, 8, 0, 12),
-            Text = LocalizationUtils.GetStringByKey("lang.choose")
-        };
-        _languageTiles = new LanguageTilesPanel(LanguageService.Current, OnLanguageTileSelected)
+            b.AutoSize = true;
+            var preferred = b.PreferredSize;
+            width = Math.Max(width, preferred.Width);
+            height = Math.Max(height, preferred.Height);
+        }
+        foreach (var b in buttons)
         {
-            Margin = new Padding(0, 4, 0, 4)
-        };
-        _languageWarning = new Label
-        {
-            AutoSize = true,
-            Anchor = AnchorStyles.None,
-            ForeColor = System.Drawing.Color.DarkOrange,
-            MaximumSize = new System.Drawing.Size(396, 0),
-            Margin = new Padding(0, 12, 0, 0),
-            TextAlign = ContentAlignment.MiddleCenter
-        };
-        page.Controls.Add(_languageSection, 0, 0);
-        page.Controls.Add(_languageTiles, 0, 1);
-        page.Controls.Add(_languageWarning, 0, 2);
-        _tabLanguage.Controls.Add(page);
-        // Insert before the native handle exists is a no-op in the tab list
-        // (the page is parented but never shown). Add registers it either way.
-        _tabs.TabPages.Add(_tabLanguage);
+            b.AutoSize = false;
+            b.MinimumSize = new System.Drawing.Size(width, height);
+            b.Size = new System.Drawing.Size(width, height);
+        }
+    }
+
+    private Task ExportProfileAsync() =>
+        ProfileFileShare.ExportProfileAsync(this, _auth, _backup, _logger);
+
+    private Task ShareProfileAsync() =>
+        ProfileFileShare.ShareProfileAsync(this, _auth, _backup, _logger);
+
+    private void ShowAbout() => MessageBox.Show(this,
+        LocalizationUtils.GetStringByKey("settings.about_body") +
+        "\nTorgLink.WinForms 0.3.0 (.NET Framework 4.7.2)\nWindows 7 SP1+",
+        "TorgLink", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+    private void InitializeLanguageTab()
+    {
+        _languageTiles.Initialize(LanguageService.Current, OnLanguageTileSelected);
     }
 
     /// <summary>
@@ -259,6 +267,9 @@ public sealed partial class SettingsForm : AppForm
         _shareProfile.Text = LocalizationUtils.GetStringByKey("settings.share_profile");
         _about.Text = LocalizationUtils.GetStringByKey("settings.about");
         _close.Text = LocalizationUtils.GetStringByKey("close");
+        if (_moreSettings != null)
+            _moreSettings.Text = LocalizationUtils.GetStringByKey("chat.more");
+        AlignFooterButtons();
 
         RefreshEconomyLabels();
         UpdateEconomyHint();

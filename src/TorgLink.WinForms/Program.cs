@@ -38,6 +38,18 @@ internal static class Program
         var logsDir = Path.Combine(appRoot, "logs");
         Directory.CreateDirectory(logsDir);
         ConfigureNLog();
+        // Leave a stack in the NLog file before the process dies on an unhandled exception.
+        Application.ThreadException += (_, e) =>
+        {
+            LogManager.GetLogger("TorgLink.WinForms").Fatal(e.Exception, "Unhandled UI exception");
+            LogManager.Flush();
+            Environment.Exit(1);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            LogManager.GetLogger("TorgLink.WinForms").Fatal(e.ExceptionObject as Exception, "Unhandled exception");
+            LogManager.Flush();
+        };
         WinFormsLanguageBootstrap.Initialize(appRoot);
 
         var services = new ServiceCollection();
@@ -129,6 +141,25 @@ internal static class Program
         services.AddTransient<MainForm>();
         services.AddTransient<AddChatForm>();
         services.AddTransient<MessengerServersForm>();
+        services.AddSingleton<ShortP2P.Client.Services.GroupRepository>();
+        services.AddSingleton<TorgLink.Groups.GroupInviteIngress>();
+        services.AddSingleton<TorgLink.Groups.GroupQuorumClient>();
+        services.AddSingleton<TorgLink.Groups.IGroupInviteWireSender>(sp => new TorgLink.Groups.GroupInviteWireSender(
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<IUdpTransportFactory>(),
+            sp.GetRequiredService<MessengerServerSyncService>()));
+        services.AddSingleton<TorgLink.Groups.IGroupService>(sp => new TorgLink.Groups.SqliteGroupService(
+            sp.GetRequiredService<ShortP2P.Client.Services.GroupRepository>(),
+            sp.GetRequiredService<IMessengerServerRepository>(),
+            sp.GetRequiredService<AuthService>(),
+            sp.GetRequiredService<ChatRepository>(),
+            sp.GetRequiredService<TorgLink.Groups.IGroupInviteWireSender>(),
+            sp.GetRequiredService<TorgLink.Groups.GroupQuorumClient>()));
+        services.AddSingleton<TorgLink.Groups.IGroupAttachmentCompressOffer, TorgLink.Groups.StubGroupAttachmentCompressOffer>();
+        services.AddSingleton<TorgLink.Groups.GroupCrOutboxWorker>();
+        services.AddSingleton<TorgLink.Groups.GroupLocalMessageSendWorker>();
+        services.AddTransient<GroupsHubForm>();
         // LanScanForm is constructed from MainForm with UI callbacks.
 
         // Singletons include IAsyncDisposable-only services (LocalNetworkScanner,
@@ -167,14 +198,22 @@ internal static class Program
 
                 var sync = provider.GetRequiredService<MessengerServerSyncService>();
                 var manager = provider.GetRequiredService<MessengerServerManager>();
-                MessengerServersBootstrap.EnsureRunningAsync(sync, manager, logger).GetAwaiter().GetResult();
+                var groupOutbox = provider.GetRequiredService<TorgLink.Groups.GroupCrOutboxWorker>();
+                var groupMessageSend =
+                    provider.GetRequiredService<TorgLink.Groups.GroupLocalMessageSendWorker>();
+                MessengerServersBootstrap.EnsureRunningAsync(sync, manager, logger, groupOutbox, groupMessageSend)
+                    .GetAwaiter().GetResult();
                 try
                 {
                     using var main = provider.GetRequiredService<MainForm>();
-                    var result = main.ShowDialog();
+                    // Application.Run (not ShowDialog): a modal ShowDialog loop ends when the
+                    // form is hidden, and single-window navigation hides MainForm while a chat
+                    // is open. Application.Run keeps running until the form is closed.
+                    Application.Run(main);
+                    var retry = main.RetryLoginRequested;
                     sync.StopAsync().GetAwaiter().GetResult();
                     scanner.StopAsync().GetAwaiter().GetResult();
-                    if (result != DialogResult.Retry)
+                    if (!retry)
                         return;
                 }
                 catch

@@ -79,10 +79,7 @@ public partial class RegisterPage : ContentPage
 
         var id = _auth.CurrentUser?.NetworkIdShort ?? "";
         AppLog.Ui.LogInformation("Registration success for {Nickname} id={Id}", nick, id);
-        await DisplayAlertAsync(LocalizationUtils.GetStringByKey("register.created"), LocalizationUtils.GetStringByKeyWithFormat("register.network_id", id), LocalizationUtils.GetStringByKey("ok"))
-            .ConfigureAwait(true);
-
-        Application.Current!.MainPage = MauiProgram.Services.GetRequiredService<AppShell>();
+        Application.Current!.MainPage = MauiProgram.Services.GetRequiredService<FirstFindPage>();
     }
 
     private void SetPasswordHint(string text, bool muted, bool ok = false)

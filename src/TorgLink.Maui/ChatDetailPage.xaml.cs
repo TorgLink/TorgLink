@@ -108,6 +108,7 @@ public partial class ChatDetailPage : ContentPage
         _logger = logger;
         MessagesCollection.ItemsSource = _messageItems;
         SidebarChats.ItemsSource = _sidebarRows;
+        ChatComposerKeys.Attach(MessageEntry, () => OnSendClicked(this, EventArgs.Empty));
         Unloaded += OnPageUnloaded;
         UpdateSidebarVisibility();
         PeerAvatarHost.GestureRecognizers.Add(new TapGestureRecognizer
@@ -190,7 +191,8 @@ public partial class ChatDetailPage : ContentPage
         PeerNameLabel.Text = FormatPeerTitle(chat);
         AvatarBadge.Apply(PeerAvatarFill, PeerAvatarInitials, PeerAvatarImage, chat.PeerNickname,
             chat.PeerNetworkIdShort, null);
-        PeerIdLabel.Text = LocalizationUtils.GetStringByKeyWithFormat("chat.node", chat.PeerNetworkIdShort);
+        PeerIdLabel.IsVisible = false;
+        PeerIdLabel.Text = "";
         await RefreshSidebarAsync().ConfigureAwait(true);
         _ = ApplyPeerAvatarBestEffortAsync(chat, chat.PeerNickname);
         SetControlHint(BlockPeerButton, LocalizationUtils.GetStringByKey("blacklist.add_hint"));
@@ -198,6 +200,7 @@ public partial class ChatDetailPage : ContentPage
         ApplyChatInfoButtonText();
         SetControlHint(EmergencyUntrustButton, LocalizationUtils.GetStringByKey("safety.untrust_hint"));
         SetControlHint(PathModeButton, LocalizationUtils.GetStringByKey("chat.path_hint"));
+        SetControlHint(MoreButton, LocalizationUtils.GetStringByKey("chat.more"));
         SetControlHint(BotCommandsButton, LocalizationUtils.GetStringByKey("chat.commands"));
         BotCommandsButton.IsVisible = chat.IsBot;
         MessageEntry.Placeholder = LocalizationUtils.GetStringByKey("chat.message_ph");
@@ -1083,7 +1086,11 @@ public partial class ChatDetailPage : ContentPage
         a.IsTransferOffer == b.IsTransferOffer &&
         a.ShowDelivery == b.ShowDelivery &&
         a.DeliveryGlyph == b.DeliveryGlyph &&
-        a.TimeLabel == b.TimeLabel;
+        a.TimeLabel == b.TimeLabel &&
+        Equals(a.MessageColor, b.MessageColor) &&
+        Equals(a.BubbleColor, b.BubbleColor) &&
+        Equals(a.DeliveryGlyphColor, b.DeliveryGlyphColor) &&
+        Equals(a.TimeColor, b.TimeColor);
 
     /// <summary>
     /// После выборки страницы сразу отпускаем BLOB: в списке они не нужны,
@@ -1116,13 +1123,14 @@ public partial class ChatDetailPage : ContentPage
     private MessageRowVm BuildMessageRowVm(ChatMessageEntity m)
     {
         var color = m.Outgoing ? TorgLinkTheme.SentText : TorgLinkTheme.Text;
+        var timeColor = m.Outgoing ? TorgLinkTheme.SentText : TorgLinkTheme.Muted;
         var sentLocal = new DateTimeOffset(m.SentUtcTicks, TimeSpan.Zero).ToLocalTime();
         var ts = sentLocal.ToString("HH:mm", CultureInfo.InvariantCulture);
         var ds = (MessageDeliveryStatus)m.DeliveryStatus;
         if (m.Outgoing && ds == MessageDeliveryStatus.NotApplicable)
             ds = MessageDeliveryStatus.Delivered;
         var (glyph, gColor, show) = DeliveryUiFor(ds, m.Outgoing);
-        var bubble = m.Outgoing ? TorgLinkTheme.OutgoingBubble : Color.FromArgb("#009999");
+        var bubble = m.Outgoing ? TorgLinkTheme.OutgoingBubble : TorgLinkTheme.IncomingBubble;
 
         switch (m.PayloadKind)
         {
@@ -1163,7 +1171,8 @@ public partial class ChatDetailPage : ContentPage
                     BubbleColumn = m.Outgoing ? 0 : 2,
                     DeliveryStatus = ds,
                     BubbleColor = bubble,
-                    TimeLabel = ts
+                    TimeLabel = ts,
+                    TimeColor = timeColor
                 };
         }
     }
@@ -1242,7 +1251,8 @@ public partial class ChatDetailPage : ContentPage
             BubbleColumn = m.Outgoing ? 0 : 2,
             DeliveryStatus = deliveryStatus,
             BubbleColor = bubble,
-            TimeLabel = ts
+            TimeLabel = ts,
+            TimeColor = m.Outgoing ? TorgLinkTheme.SentText : TorgLinkTheme.Muted
         };
     }
 
@@ -1873,20 +1883,19 @@ public partial class ChatDetailPage : ContentPage
     {
         var chats = LocalizationUtils.GetStringByKey("tab.chats");
         var contacts = LocalizationUtils.GetStringByKey("tab.contacts");
-        var network = LocalizationUtils.GetStringByKey("tab.network");
         var settings = LocalizationUtils.GetStringByKey("tab.settings");
-        var addChat = LocalizationUtils.GetStringByKey("network.add_chat");
+        var addChat = LocalizationUtils.GetStringByKey("chats.find_person");
         var cancel = LocalizationUtils.GetStringByKey("cancel");
         var choice = await DisplayActionSheet(string.Empty, cancel, destruction: null,
-                chats, contacts, network, settings, addChat)
+                chats, contacts, settings, addChat)
             .ConfigureAwait(true);
         if (string.IsNullOrEmpty(choice) || choice == cancel)
             return;
         if (choice == addChat)
         {
-            var page = MauiProgram.Services.GetRequiredService<AddChatPage>();
-            await Navigation.PushModalAsync(new NavigationPage(page)).ConfigureAwait(true);
-            await RefreshSidebarAsync().ConfigureAwait(true);
+            await Navigation.PopAsync().ConfigureAwait(true);
+            if (Shell.Current is AppShell findShell)
+                findShell.GoToTab(AppShell.TabKind.Contacts);
             return;
         }
         if (Shell.Current is not AppShell shell)
@@ -1896,8 +1905,6 @@ public partial class ChatDetailPage : ContentPage
             shell.GoToTab(AppShell.TabKind.Chats);
         else if (choice == contacts)
             shell.GoToTab(AppShell.TabKind.Contacts);
-        else if (choice == network)
-            shell.GoToTab(AppShell.TabKind.Network);
         else if (choice == settings)
             shell.GoToTab(AppShell.TabKind.Settings);
     }
@@ -1971,7 +1978,8 @@ public partial class ChatDetailPage : ContentPage
             _chat.PeerNickname = display;
         Title = _chat != null ? FormatPeerTitle(_chat) : display;
         PeerNameLabel.Text = Title;
-        PeerIdLabel.Text = LocalizationUtils.GetStringByKeyWithFormat("chat.node", id);
+        PeerIdLabel.IsVisible = false;
+        PeerIdLabel.Text = "";
         RefreshSafetyLabel(chat);
         await ApplyPeerAvatarBestEffortAsync(chat, display).ConfigureAwait(true);
     }
@@ -2074,18 +2082,29 @@ public partial class ChatDetailPage : ContentPage
         return string.IsNullOrEmpty(s) ? "document" : s;
     }
 
+    /// <summary>
+    /// Aggregate delivery glyph only (1:1 and groups). Groups v1 must not show per-recipient
+    /// counters such as 12/30 — plan §2 №41 / TRL-96.
+    /// </summary>
     private static (string Glyph, Color GlyphColor, bool Show) DeliveryUiFor(MessageDeliveryStatus status,
         bool outgoing)
     {
         if (!outgoing)
             return ("", Colors.Transparent, false);
-        return status switch
+        // Map to group aggregate semantics (same single-receipt UI).
+        var aggregate = status switch
         {
-            MessageDeliveryStatus.Pending => (OutgoingDeliveryIndicators.Pending, Color.FromArgb("#B8860B"), true),
-            MessageDeliveryStatus.Sent => (OutgoingDeliveryIndicators.Sent, TorgLinkTheme.Check, true),
-            MessageDeliveryStatus.Delivered => (OutgoingDeliveryIndicators.Delivered, TorgLinkTheme.Check, true),
-            MessageDeliveryStatus.Failed => (OutgoingDeliveryIndicators.Failed, Colors.Red, true),
-            _ => (OutgoingDeliveryIndicators.Delivered, TorgLinkTheme.Check, true)
+            MessageDeliveryStatus.Pending => TorgLink.Groups.GroupAggregateDeliveryStatus.Pending,
+            MessageDeliveryStatus.Sent => TorgLink.Groups.GroupAggregateDeliveryStatus.Sent,
+            MessageDeliveryStatus.Failed => TorgLink.Groups.GroupAggregateDeliveryStatus.Failed,
+            _ => TorgLink.Groups.GroupAggregateDeliveryStatus.Delivered
+        };
+        var glyph = TorgLink.Groups.GroupDeliveryStatusUi.Glyph(aggregate);
+        return aggregate switch
+        {
+            TorgLink.Groups.GroupAggregateDeliveryStatus.Pending => (glyph, TorgLinkTheme.BubblePending, true),
+            TorgLink.Groups.GroupAggregateDeliveryStatus.Failed => (glyph, TorgLinkTheme.BubbleDanger, true),
+            _ => (glyph, TorgLinkTheme.Check, true)
         };
     }
 
@@ -2149,9 +2168,9 @@ public partial class ChatDetailPage : ContentPage
             return;
 
         var online = _p2p.LocalScan.IsPeerSeenRecentlyOnLan(_peerNetworkIdShort);
+        // The dot carries the presence state color; the label keeps the theme text color.
         PeerPresenceDot.Fill = online ? TorgLinkTheme.Online : TorgLinkTheme.Danger;
         PeerStatusLabel.Text = online ? LocalizationUtils.GetStringByKey("online") : LocalizationUtils.GetStringByKey("offline");
-        PeerStatusLabel.TextColor = online ? TorgLinkTheme.Online : TorgLinkTheme.Muted;
     }
 
     private void ShowDeliveryIssue(string message)
@@ -2234,10 +2253,34 @@ public partial class ChatDetailPage : ContentPage
         SessionStatusLabel.Text = status switch
         {
             ChatHandshakeStatus.InProgress => LocalizationUtils.GetStringByKey("chat.session_negotiating"),
-            ChatHandshakeStatus.Established => LocalizationUtils.GetStringByKey("chat.session_established"),
+            ChatHandshakeStatus.Established => string.Empty,
             _ => string.Empty
         };
+        SessionStatusLabel.IsVisible = SessionStatusLabel.Text.Length > 0;
         RefreshQuantumPeerMark();
+    }
+
+    private async void OnMoreClicked(object? sender, EventArgs e)
+    {
+        var path = LocalizationUtils.GetStringByKey("chat.path_title");
+        var info = LocalizationUtils.GetStringByKey("chat.info");
+        var clear = LocalizationUtils.GetStringByKey("chat.clear_title");
+        var block = LocalizationUtils.GetStringByKey("blacklist.add");
+        var emergency = LocalizationUtils.GetStringByKey("safety.untrust_hint");
+        var cancel = LocalizationUtils.GetStringByKey("cancel");
+        var choice = await DisplayActionSheetAsync(LocalizationUtils.GetStringByKey("chat.more"), cancel, null,
+                path, info, clear, block, emergency)
+            .ConfigureAwait(true);
+        if (choice == path)
+            OnPathModeClicked(sender, e);
+        else if (choice == info)
+            OnChatInfoClicked(sender, e);
+        else if (choice == clear)
+            OnClearChatClicked(sender, e);
+        else if (choice == block)
+            OnBlockPeerClicked(sender, e);
+        else if (choice == emergency)
+            OnEmergencyUntrustClicked(sender, e);
     }
 
     private async void OnPathModeClicked(object? sender, EventArgs e)
@@ -2346,4 +2389,3 @@ public partial class ChatDetailPage : ContentPage
         }
     }
 }
-

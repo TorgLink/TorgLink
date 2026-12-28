@@ -2,7 +2,7 @@ namespace TorgLink.Maui;
 
 internal static class TorgLinkTheme
 {
-    public static ThemePalette Current { get; private set; } = ThemeCatalog.Get(ThemeKind.DarkFlame);
+    public static ThemePalette Current { get; private set; } = ThemeCatalog.Get(ThemeKind.Dark);
 
     public static Color Accent => Current.Accent;
     public static Color Online => Current.Online;
@@ -14,6 +14,16 @@ internal static class TorgLinkTheme
     public static Color OutgoingBubble => Current.OutgoingBubble;
     public static Color Check => Current.Check;
     public static Color Danger => Current.Danger;
+    public static Color Warning => Current.Warning;
+
+    // Status glyphs sit on the page background in the chat list and on the outgoing bubble
+    // in chat details.
+    public static Color ListCheck => Current.Check;
+    public static Color Pending => Color.FromArgb("#B8860B");
+    public static Color ServerWaiting => Current.Warning;
+    // Pending/failed glyphs inside the outgoing bubble.
+    public static Color BubblePending => Color.FromArgb("#B8860B");
+    public static Color BubbleDanger => Current.Danger;
 
     internal static void Set(ThemePalette palette)
     {
@@ -34,12 +44,13 @@ internal static class TorgLinkTheme
 
     public static Color AvatarColor(string key)
     {
+        var colors = AvatarColors;
         if (string.IsNullOrEmpty(key))
-            return AvatarColors[0];
+            return colors[0];
         var hash = 0;
         foreach (var c in key)
             hash = (hash * 31) + c;
-        return AvatarColors[Math.Abs(hash) % AvatarColors.Length];
+        return colors[(hash & int.MaxValue) % colors.Length];
     }
 
     public static string Initials(string name)

@@ -109,7 +109,7 @@ internal static class AppEndpoints
         {
             language = WebPrefs.Get("torglink_language", "Russian"),
             languageChosen = WebPrefs.Get("torglink_language_chosen", false),
-            theme = WebPrefs.Get("torglink_theme", "DarkFlame"),
+            theme = WebPrefs.Get("torglink_theme", "Dark"),
             user = user == null ? null : UserDto(user, p2p)
         });
     }
@@ -124,7 +124,7 @@ internal static class AppEndpoints
 
     private static IResult SetTheme(ThemeBody body)
     {
-        WebPrefs.Set("torglink_theme", body.Theme ?? "DarkFlame");
+        WebPrefs.Set("torglink_theme", body.Theme ?? "Dark");
         AppLog.SettingChanged("Theme", body.Theme);
         return Results.Ok();
     }
@@ -1057,7 +1057,7 @@ internal static class AppEndpoints
             visibleForSearch = persisted.VisibleForSearch,
             trafficQuality = persisted.TrafficQuality.ToString(),
             language = WebPrefs.Get("torglink_language", "Russian"),
-            theme = WebPrefs.Get("torglink_theme", "DarkFlame"),
+            theme = WebPrefs.Get("torglink_theme", "Dark"),
             storageBytes = bytes
         });
     }

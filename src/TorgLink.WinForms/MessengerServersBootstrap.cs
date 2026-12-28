@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using ShortP2P.MessengerServer.Contracts.Dtos;
 using ShortP2P.Client.Services.MessengerServers;
+using TorgLink.Groups;
 
 namespace TorgLink.WinForms;
 
@@ -14,12 +15,16 @@ internal static class MessengerServersBootstrap
         MessengerServerSyncService sync,
         MessengerServerManager manager,
         ILogger? logger = null,
+        GroupCrOutboxWorker? groupOutbox = null,
+        GroupLocalMessageSendWorker? groupMessageSend = null,
         CancellationToken cancellationToken = default)
     {
         _ = manager;
         try
         {
             sync.Start();
+            groupOutbox?.Start();
+            groupMessageSend?.Start();
         }
         catch (Exception ex)
         {
