@@ -83,6 +83,18 @@ public class StubGroupServiceMessageTests
         Assert.False(actions.CanEdit);
         Assert.False(actions.CanDelete);
         await service.RequestDeleteMessageAsync(groupId, messageId);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.AppendLocalMessageAsync(
+            groupId,
+            new GroupLocalMessage
+            {
+                MessageId = messageId,
+                SenderNetworkId = "owner",
+                SenderDisplayName = "Owner",
+                Text = "replayed",
+                Kind = GroupLocalMessageKind.Text
+            }));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.EditLocalMessageAsync(groupId, messageId, "late edit"));
     }
 
     [Fact]

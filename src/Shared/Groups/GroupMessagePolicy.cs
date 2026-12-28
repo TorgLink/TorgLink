@@ -38,10 +38,9 @@ public static class GroupMessagePolicy
         GroupMemberStatus actorStatus,
         string? actorNetworkId,
         string? authorNetworkId,
-        bool isDeletePending,
-        bool isDeleted)
+        bool isDeletePending)
     {
-        if (isDeleted || isDeletePending)
+        if (isDeletePending)
             return GroupMessageActionPermissions.None;
 
         var canEdit = CanEdit(actorStatus, actorNetworkId, authorNetworkId);

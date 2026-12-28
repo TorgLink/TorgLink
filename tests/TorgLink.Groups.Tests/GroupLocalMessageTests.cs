@@ -35,16 +35,4 @@ public class GroupLocalMessageTests
         Assert.False(message.CanRetrySend);
     }
 
-    [Fact]
-    public void Deleted_outgoing_message_cannot_retry_delivery()
-    {
-        var message = new GroupLocalMessage
-        {
-            IsOutgoing = true,
-            DeliveryStatus = GroupAggregateDeliveryStatus.Failed,
-            IsDeleted = true
-        };
-
-        Assert.False(message.CanRetrySend);
-    }
 }

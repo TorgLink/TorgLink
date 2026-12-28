@@ -80,8 +80,7 @@ public class GroupMessagePolicyTests
             GroupMemberStatus.Active,
             "owner",
             "owner",
-            isDeletePending: false,
-            isDeleted: false);
+            isDeletePending: false);
         Assert.True(own.CanEdit);
         Assert.True(own.CanDelete);
         Assert.False(own.DeleteRequiresQuorum);
@@ -91,34 +90,22 @@ public class GroupMessagePolicyTests
             GroupMemberStatus.Active,
             "owner",
             "author",
-            isDeletePending: false,
-            isDeleted: false);
+            isDeletePending: false);
         Assert.False(other.CanEdit);
         Assert.True(other.CanDelete);
         Assert.True(other.DeleteRequiresQuorum);
     }
 
     [Fact]
-    public void Pending_or_deleted_message_exposes_no_actions()
+    public void Pending_message_exposes_no_actions()
     {
         var pending = GroupMessagePolicy.GetPermissions(
             GroupMemberRole.Owner,
             GroupMemberStatus.Active,
             "owner",
             "author",
-            isDeletePending: true,
-            isDeleted: false);
+            isDeletePending: true);
         Assert.False(pending.CanEdit);
         Assert.False(pending.CanDelete);
-
-        var deleted = GroupMessagePolicy.GetPermissions(
-            GroupMemberRole.Owner,
-            GroupMemberStatus.Active,
-            "owner",
-            "owner",
-            isDeletePending: false,
-            isDeleted: true);
-        Assert.False(deleted.CanEdit);
-        Assert.False(deleted.CanDelete);
     }
 }

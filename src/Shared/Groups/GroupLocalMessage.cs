@@ -45,14 +45,6 @@ public sealed class GroupLocalMessage
 
     public string? EditId { get; init; }
 
-    public bool IsDeleted { get; init; }
-
-    public DateTimeOffset? DeletedUtc { get; init; }
-
-    public string? DeletedByNetworkId { get; init; }
-
-    public string? DeleteCrId { get; init; }
-
     public string? PendingDeleteCrId { get; init; }
 
     public bool IsDeletePending => !string.IsNullOrWhiteSpace(PendingDeleteCrId);
@@ -92,7 +84,7 @@ public sealed class GroupLocalMessage
     }
 
     public bool CanRetrySend =>
-        IsOutgoing && !IsDeleted && !IsDeletePending && DeliveryStatus == GroupAggregateDeliveryStatus.Failed;
+        IsOutgoing && !IsDeletePending && DeliveryStatus == GroupAggregateDeliveryStatus.Failed;
 
     private string KindLabel() => Kind switch
     {

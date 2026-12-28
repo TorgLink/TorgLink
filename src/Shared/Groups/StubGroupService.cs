@@ -15,6 +15,7 @@ public sealed class StubGroupService : IGroupService
     private readonly object _syncObj = new();
     private readonly Dictionary<Guid, GroupRecord> _groups = new();
     private readonly Dictionary<Guid, List<GroupLocalMessage>> _localMessages = new();
+    private readonly HashSet<(Guid GroupId, Guid MessageId)> _deletedMessages = new();
     private string _localNetworkId = "local-stub-nid";
     private string _localDisplayName = "Me";
 
@@ -422,7 +423,7 @@ public sealed class StubGroupService : IGroupService
         {
             if (!_localMessages.TryGetValue(groupId, out var list))
                 return Task.FromResult((IReadOnlyList<GroupLocalMessage>)Array.Empty<GroupLocalMessage>());
-            return Task.FromResult((IReadOnlyList<GroupLocalMessage>)list.Where(m => !m.IsDeleted).ToList());
+            return Task.FromResult((IReadOnlyList<GroupLocalMessage>)list.ToList());
         }
     }
 
@@ -433,6 +434,8 @@ public sealed class StubGroupService : IGroupService
         ct.ThrowIfCancellationRequested();
         lock (_syncObj)
         {
+            if (_deletedMessages.Contains((groupId, message.MessageId)))
+                throw new InvalidOperationException("A hard-deleted message cannot be re-added.");
             if (!_localMessages.TryGetValue(groupId, out var list))
             {
                 list = new List<GroupLocalMessage>();
@@ -486,8 +489,7 @@ public sealed class StubGroupService : IGroupService
                 me.Status,
                 _localNetworkId,
                 message.SenderNetworkId,
-                message.IsDeletePending,
-                message.IsDeleted));
+                message.IsDeletePending));
         }
     }
 
@@ -509,10 +511,12 @@ public sealed class StubGroupService : IGroupService
             var list = GetMessageListOrThrow(groupId);
             var idx = list.FindIndex(m => m.MessageId == messageId);
             if (idx < 0)
+            {
+                if (_deletedMessages.Contains((groupId, messageId)))
+                    throw new InvalidOperationException("A hard-deleted message cannot be edited.");
                 throw new InvalidOperationException("Message not found.");
+            }
             var old = list[idx];
-            if (old.IsDeleted)
-                throw new InvalidOperationException("A deleted message cannot be edited.");
             if (old.IsDeletePending)
                 throw new InvalidOperationException("A message pending deletion cannot be edited.");
             var rec = _groups[groupId];
@@ -541,10 +545,6 @@ public sealed class StubGroupService : IGroupService
                 IsEdited = true,
                 EditedUtc = DateTimeOffset.UtcNow,
                 EditId = Guid.NewGuid().ToString("N"),
-                IsDeleted = old.IsDeleted,
-                DeletedUtc = old.DeletedUtc,
-                DeletedByNetworkId = old.DeletedByNetworkId,
-                DeleteCrId = old.DeleteCrId,
                 PendingDeleteCrId = old.PendingDeleteCrId
             };
         }
@@ -560,14 +560,19 @@ public sealed class StubGroupService : IGroupService
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        var changed = false;
         lock (_syncObj)
         {
             var list = GetMessageListOrThrow(groupId);
             var idx = list.FindIndex(m => m.MessageId == messageId);
             if (idx < 0)
+            {
+                if (_deletedMessages.Contains((groupId, messageId)))
+                    return Task.CompletedTask;
                 throw new InvalidOperationException("Message not found.");
+            }
             var old = list[idx];
-            if (old.IsDeleted || old.IsDeletePending)
+            if (old.IsDeletePending)
                 return Task.CompletedTask;
             var rec = _groups[groupId];
             var me = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId);
@@ -580,36 +585,45 @@ public sealed class StubGroupService : IGroupService
                 old.SenderNetworkId?.Trim(),
                 _localNetworkId.Trim(),
                 StringComparison.Ordinal);
-            list[idx] = new GroupLocalMessage
+            if (selfDelete)
             {
-                MessageId = old.MessageId,
-                Kind = old.Kind,
-                SenderDisplayName = old.SenderDisplayName,
-                SenderNetworkId = old.SenderNetworkId,
-                CreatedUtc = old.CreatedUtc,
-                Text = selfDelete ? null : old.Text,
-                FileName = selfDelete ? null : old.FileName,
-                MimeType = selfDelete ? null : old.MimeType,
-                Bytes = selfDelete ? null : old.Bytes,
-                IsOutgoing = old.IsOutgoing,
-                DeliveryStatus = old.DeliveryStatus,
-                AttemptCount = old.AttemptCount,
-                NextAttemptUtc = old.NextAttemptUtc,
-                LastAttemptUtc = old.LastAttemptUtc,
-                LastError = old.LastError,
-                IsEdited = old.IsEdited,
-                EditedUtc = old.EditedUtc,
-                EditId = old.EditId,
-                IsDeleted = selfDelete,
-                DeletedUtc = selfDelete ? DateTimeOffset.UtcNow : old.DeletedUtc,
-                DeletedByNetworkId = selfDelete ? _localNetworkId : old.DeletedByNetworkId,
-                DeleteCrId = selfDelete ? crId : old.DeleteCrId,
-                PendingDeleteCrId = selfDelete ? null : crId
-            };
+                list.RemoveAt(idx);
+                _deletedMessages.Add((groupId, messageId));
+                changed = true;
+            }
+            else
+            {
+                list[idx] = new GroupLocalMessage
+                {
+                    MessageId = old.MessageId,
+                    Kind = old.Kind,
+                    SenderDisplayName = old.SenderDisplayName,
+                    SenderNetworkId = old.SenderNetworkId,
+                    CreatedUtc = old.CreatedUtc,
+                    Text = old.Text,
+                    FileName = old.FileName,
+                    MimeType = old.MimeType,
+                    Bytes = old.Bytes,
+                    IsOutgoing = old.IsOutgoing,
+                    DeliveryStatus = old.DeliveryStatus,
+                    AttemptCount = old.AttemptCount,
+                    NextAttemptUtc = old.NextAttemptUtc,
+                    LastAttemptUtc = old.LastAttemptUtc,
+                    LastError = old.LastError,
+                    IsEdited = old.IsEdited,
+                    EditedUtc = old.EditedUtc,
+                    EditId = old.EditId,
+                    PendingDeleteCrId = crId
+                };
+                changed = true;
+            }
         }
 
-        LocalMessagesChanged?.Invoke(groupId);
-        SyncStatusChanged?.Invoke(groupId);
+        if (changed)
+        {
+            LocalMessagesChanged?.Invoke(groupId);
+            SyncStatusChanged?.Invoke(groupId);
+        }
         return Task.CompletedTask;
     }
 
@@ -644,10 +658,6 @@ public sealed class StubGroupService : IGroupService
                 IsEdited = old.IsEdited,
                 EditedUtc = old.EditedUtc,
                 EditId = old.EditId,
-                IsDeleted = old.IsDeleted,
-                DeletedUtc = old.DeletedUtc,
-                DeletedByNetworkId = old.DeletedByNetworkId,
-                DeleteCrId = old.DeleteCrId,
                 PendingDeleteCrId = old.PendingDeleteCrId
             };
         }

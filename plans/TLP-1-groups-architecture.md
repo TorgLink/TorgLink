@@ -69,7 +69,7 @@ Groups add a **shared group identity** and **shared membership**, while keeping 
 | 5 | Unban: after | Immediately **Active**; no new join request needed |
 | 6 | Owner leave | Not allowed without transferring ownership (`ChangeOwner`) |
 | 7 | Admin power | No power over another admin or over the owner |
-| 8 | Message deletion | Hard delete through `DeleteMessage` CR (TRL-107): self-delete accepted on the author signature; deletion of another member's message requires the normal CR quorum; tombstone retained |
+| 8 | Message deletion | Hard delete through `DeleteMessage` CR (TRL-107): self-delete accepted on the author signature; deletion of another member's message requires the normal CR quorum; the message row and content are physically removed and only a separate minimal hard-delete marker is retained |
 | 9 | Edit-own window | Only the Active author edits their own message; Owner/Admin cannot edit another member's message. In **v1 — no finite time limit** while the message remains in the feed. Finite window (N minutes after send) — **next phase** |
 | 10 | Bots and quorum | Bots do not vote and are not in the denominator |
 | 11 | Quorum unit | **NetworkId** among humans (`isBot = false`, Active status); denominator N includes only NetworkIds from which the local node received **≥1 ping in the last 24 hours** (§2 #34) |
@@ -80,7 +80,7 @@ Groups add a **shared group identity** and **shared membership**, while keeping 
 | 16 | Attachments: owner toggles | Owner enables/disables types: photo / video / voice / other binary; plus max sizes |
 | 17 | Attachments: default sizes | Photo **100 KiB**; video **1 MiB**; documents/other **5 MiB**; voice — **allowed by default**, `MaxVoiceBytes` = **90 KiB** (92 160 B). Rule: **1 minute** in **economy** mode, **OGG Opus**, medium compression (TorgLink Economy **12 kbit/s**); figure — Concentus measurement + round up to 10 KiB (§6.3a) |
 | 18 | Server TTL: Actual State | Ciphertext needed for **Actual State** catch-up (snapshots / CR chain / Sender Key Distribution) — **at most 6 months** from `CreatedUtc` (§14) |
-| 19 | Server TTL: Add/Edit/Delete feed | Ciphertext of MSG add / edit / delete in the group (and short TECH of the same plane) — **at most 1 day** from `CreatedUtc` (§14) |
+| 19 | Server TTL: Add/Edit feed | Ciphertext of MSG add / edit in the group (and short TECH of the same plane) — **at most 1 day** from `CreatedUtc`. `DeleteMessage` CR is State (TRL-107, §14) |
 | 20 | Server and membership | **Amended (TRL-102):** server keeps an **admission allowlist** (GroupId → NetworkId → Active/Banned/Pending) fed by **quorum-signed / quorum-tallied** results — a routing barrier, not a replacement for client Actual State. Clients remain the source of truth after local signature + quorum verify. **Votes:** each voter uploads an **encrypted** vote ciphertext (State retention, catch-up/audit) **plus** authenticated vote metadata (GroupId, CrId, VoterNetworkId, Approve) so the server can **tally quorum without decrypting** bodies. On threshold, server upserts admission and may expose quorum status; clients still verify before applying. Ordinary MSG/CR put with `GroupId` from a non-Active Src → **REJECT**. Opaque ciphertext for feed/CR bodies is unchanged. |
 | 21 | Actual State catch-up: poll order | Client requests Actual State / missing State frames in order: **1) server → 2) known nodes over UDP → 3) Bluetooth → 4) LoRa/Meshtastic**. Server is preferred transport, not a rights arbiter (§8, §13.5a) |
 | 22 | Part boundaries | Confirmed §4.1: Actual State on client; CR vs MSG; optional server without rights or keys; channels do not replace policy; role UI from locally accepted membership |
@@ -111,10 +111,10 @@ Groups add a **shared group identity** and **shared membership**, while keeping 
 | 37 | Attachment policy packing | One CR `SetAttachmentPolicy`: all toggles and max sizes in one `ChangeData` (traffic / quorum savings). No separate CR per type/limit |
 | 38 | Server fan-out v1 | **One put** with ciphertext + **target list** (multi-target / server expand list): server distributes to target devices’ inboxes. Not N× independent puts from the client. Server still **does not** store group roster and does not decide rights — only routing by the provided NetworkId list (§13.4) |
 | 39 | Group receipts (CR) | **LOCK:** delivery signal = **one** receipt: from a **peer (member)** that accepted the frame, **or** from the **server** on successful server delivery (whichever first / worked). Do not collect N receipts or build “delivered N/M”. Vote quorum is separate from this receipt. On Mesh a separate receipt is **not** required if one already exists from peer or server |
-| 40 | Feed catch-up under manual Mesh | Even with manual Mesh at the sender: **inbound** feed catch-up (Ephemeral: MSG Add/Edit/Delete) when the **server is available** starts with the server (same priority as Actual State §2 #21). Outbound still under Mesh limits |
+| 40 | Feed catch-up under manual Mesh | Even with manual Mesh at the sender: **inbound** feed catch-up (Ephemeral: MSG Add/Edit) when the **server is available** starts with the server (same priority as Actual State §2 #21). Outbound still under Mesh limits. The identifier-only `DeleteMessage` CR follows State catch-up (TRL-107) |
 | 41 | Group delivery UI | **LOCK (cancelled):** only a **shared** status from one receipt (§2 #39) — peer **or** server. Aggregates “12/30”, “100/100”, “N of M” and per-recipient UI **are not built** (not “later” — **will not exist**) |
 | 42 | SHO-31 predecessor | Before group code, **must** merge SHO-31 into ShortP2P tip (`IsForbiddenOnMeshtastic`, skip queued binary retries, strip Meshtastic destinations). Without this, group Mesh will again try to send binaries from the queue |
-| 43 | Feed attachment blobs | Attachment body blobs on the server — class **Ephemeral**, TTL **≤ 1 day** (same as MSG Add/Edit/Delete), otherwise the body outlives Delete metadata |
+| 43 | Feed attachment blobs | Attachment body blobs on the server — class **Ephemeral**, TTL **≤ 1 day** (same as MSG Add/Edit), otherwise the body outlives Delete metadata |
 
 ---
 
@@ -582,7 +582,7 @@ sequenceDiagram
    4. **LoRa / Meshtastic** (compact frames / hint only; full snapshot over LoRa — MUST NOT as a large body per §13.3 matrix — then stub + fall back to a thicker channel).
 3. Accepted frames are applied **locally** after signature and trust-ref checks; a server response is **not** membership truth by itself (§2 #20, §9).
 4. MSG feed catch-up (Ephemeral, TTL ≤ 1 day) uses the **same channel order** unless stated otherwise; on Mesh — under §13 limits.
-5. Hard delete: after accepted DeleteMessageRequest the body is **removed locally**; journal keeps marker `Deleted(MessageId)` without text.
+5. Hard delete: after accepted DeleteMessageRequest the message row and its body/attachments are **physically removed locally**; a separate minimal marker `Deleted(MessageId)` without text, preview, or payload is retained for replay rejection.
 6. For late joiners and on catch-up: if only Delete or Deleted marker arrived — **do not** restore text; feed slot shows no content (empty gap / missing row — UI choice; semantics “message does not exist”).
 7. If Add never arrived but Delete did — accept Delete as an absence marker (idempotent).
 8. Out-of-order Add after Delete with the same MessageId — REJECT Add.
@@ -897,8 +897,8 @@ Wire enum (§2 #47):
 
 | Value | Code | TTL | What to put |
 |---|---|---|---|
-| **State** | **0** | **≤ 6 months** | Snapshot / chain fragments for Actual State catch-up; CR and quorum approvals; Sender Key Distribution |
-| **Ephemeral** | **1** | **≤ 1 day** | MSG Add / Edit / Delete; feed attachment stub; **feed attachment body Blobs** (§2 #43); receipts and other short feed TECH |
+| **State** | **0** | **≤ 6 months** | Snapshot / chain fragments for Actual State catch-up; CR and quorum approvals; `DeleteMessage` CR (TRL-107); Sender Key Distribution |
+| **Ephemeral** | **1** | **≤ 1 day** | MSG Add / Edit; feed attachment stub; **feed attachment body Blobs** (§2 #43); receipts and other short feed TECH |
 
 **Backward compatibility (§2 #47):** if `RetentionClass` is **absent** (old client / old put) — server treats as **`State` (0)** by default.
 
@@ -947,12 +947,12 @@ Rules:
 
 | Where | What is wiped | Criterion |
 |---|---|---|
-| Server Ephemeral | Ciphertext MSG Add/Edit/Delete, stub, receipts, feed blob | `CreatedUtc` older than **1 day**; plus existing inbox-copy removal on receipt |
-| Server State | Snapshots, catch-up CR/approvals, Sender Key Distribution | `CreatedUtc` older than **6 months** |
-| Device after hard delete | MSG body locally; Deleted marker | Policy §8; **does not** depend on whether the server already wiped ciphertext |
+| Server Ephemeral | Ciphertext MSG Add/Edit, stub, receipts, feed blob | `CreatedUtc` older than **1 day**; plus existing inbox-copy removal on receipt |
+| Server State | Snapshots, catch-up CR/approvals, `DeleteMessage` CR (TRL-107), Sender Key Distribution | `CreatedUtc` older than **6 months** |
+| Device after hard delete | Message row with text and attachment bytes locally; separate minimal marker | Policy §8; **does not** depend on whether the server already wiped ciphertext |
 | Device after Leave/Exclude | Receive no new distributions; **wipe** chain keys (own and others’) and group feed locally | **Locked (§2 #46):** wipe local feed and group keys at the excluded member; remaining — delete their chain state + **auto** re-share own keys (§2 #44) |
 
-Group hard delete: Delete goes as Ephemeral (1 day). A latecomer after 1+ day gets neither Add nor Delete from the server — the device uses the local journal / marker (§8). Aligned with short feed TTL.
+Group hard delete: Add/Edit messages remain Ephemeral (1 day); the identifier-only `DeleteMessage` CR is State (≤ 6 months, TRL-107) so an offline member can still learn about the deletion. The original row and content are physically removed locally; only the separate minimal marker remains.
 
 ### 14.3. Edge cases and concurrency
 
@@ -1031,7 +1031,7 @@ Marked as **proposal** above; short list for answers:
 16. ~~Manual Mesh: fetch Ephemeral/feed from server first too?~~ **Closed by user:** yes — if server available, it is preferred for the feed too (§2 #40).
 17. ~~Per-recipient delivery state in UI (delivered 12/30) — needed in v1?~~ **Cancelled permanently (not deferred):** UI “N/M” / “12/30” / “100/100” **not built**; only shared status from peer or server receipt (§2 #41).
 18. ~~Merge SHO-31 into ShortP2P tip before group code — OK as mandatory predecessor?~~ **Closed by user:** yes, mandatory (§2 #42).
-19. ~~Server TTL State 6 months / Ephemeral (MSG Add/Edit/Delete) 1 day~~ **Closed by user** (§2 #18–19, §14).
+19. ~~Server TTL State 6 months / Ephemeral (MSG Add/Edit) 1 day~~ **Closed by user; TRL-107 adds State for the identifier-only `DeleteMessage` CR** (§2 #18–19, §14).
 20. ~~Feed attachment Blobs also Ephemeral (1 day) — OK?~~ **Closed by user:** yes, feed Blobs — Ephemeral ≤ 1 day (§2 #43).
 21. ~~Sender-key re-share: auto / explicit / forced CR?~~ **Closed by user:** automatic for every remaining after Exclude/Ban/LeaveNotice; no forced rotation of someone else’s key (§2 #44).
 22. ~~1:1 traffic on same server: keep unified 30-day TTL or also Ephemeral 1 day?~~ **Closed by user:** keep **30 days** for 1:1 (§2 #45).

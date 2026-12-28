@@ -703,7 +703,7 @@ public sealed class SqliteGroupService : IGroupService
         var user = RequireUser();
         var groupKey = GroupRepository.FormatGroupId(groupId);
         var rows = await _repo.ListLocalMessagesAsync(user.Id, groupKey, ct).ConfigureAwait(false);
-        return rows.Where(r => !r.IsDeleted).Select(FromEntity).ToList();
+        return rows.Select(FromEntity).ToList();
     }
 
     public async Task AppendLocalMessageAsync(Guid groupId, GroupLocalMessage message,
@@ -713,6 +713,9 @@ public sealed class SqliteGroupService : IGroupService
             throw new ArgumentNullException(nameof(message));
         var user = RequireUser();
         var groupKey = GroupRepository.FormatGroupId(groupId);
+        if (await _repo.IsMessageDeletedAsync(user.Id, groupKey, message.MessageId.ToString("N"), ct)
+                .ConfigureAwait(false))
+            throw new InvalidOperationException("A hard-deleted message cannot be re-added.");
         var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct).ConfigureAwait(false);
         if (me == null || me.Status != (int)GroupMemberStatus.Active)
             throw new InvalidOperationException("Only Active members may write to the group.");
@@ -778,10 +781,15 @@ public sealed class SqliteGroupService : IGroupService
         var groupKey = GroupRepository.FormatGroupId(groupId);
         var row = await _repo.GetLocalMessageAsync(user.Id, messageId.ToString("N"), ct)
             .ConfigureAwait(false);
-        if (row == null || !string.Equals(row.GroupId, groupKey, StringComparison.Ordinal))
+        if (row == null)
+        {
+            if (await _repo.IsMessageDeletedAsync(user.Id, groupKey, messageId.ToString("N"), ct)
+                    .ConfigureAwait(false))
+                throw new InvalidOperationException("A hard-deleted message cannot be edited.");
             throw new InvalidOperationException("Message not found.");
-        if (row.IsDeleted)
-            throw new InvalidOperationException("A deleted message cannot be edited.");
+        }
+        if (!string.Equals(row.GroupId, groupKey, StringComparison.Ordinal))
+            throw new InvalidOperationException("Message not found.");
         if (!string.IsNullOrWhiteSpace(row.PendingDeleteCrId))
             throw new InvalidOperationException("A message pending deletion cannot be edited.");
 
@@ -806,11 +814,18 @@ public sealed class SqliteGroupService : IGroupService
     {
         var user = RequireUser();
         var groupKey = GroupRepository.FormatGroupId(groupId);
-        var row = await _repo.GetLocalMessageAsync(user.Id, messageId.ToString("N"), ct)
+        var messageIdKey = messageId.ToString("N");
+        var row = await _repo.GetLocalMessageAsync(user.Id, messageIdKey, ct)
             .ConfigureAwait(false);
-        if (row == null || !string.Equals(row.GroupId, groupKey, StringComparison.Ordinal))
+        if (row == null)
+        {
+            if (await _repo.IsMessageDeletedAsync(user.Id, groupKey, messageIdKey, ct).ConfigureAwait(false))
+                return;
             throw new InvalidOperationException("Message not found.");
-        if (row.IsDeleted || !string.IsNullOrWhiteSpace(row.PendingDeleteCrId))
+        }
+        if (!string.Equals(row.GroupId, groupKey, StringComparison.Ordinal))
+            throw new InvalidOperationException("Message not found.");
+        if (!string.IsNullOrWhiteSpace(row.PendingDeleteCrId))
             return;
 
         var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct)
@@ -855,25 +870,28 @@ public sealed class SqliteGroupService : IGroupService
                              StringComparison.Ordinal);
         if (selfDelete)
         {
-            row.IsDeleted = true;
-            row.DeletedUtcTicks = now.UtcTicks;
-            row.DeletedByNetworkId = user.NetworkIdShort;
-            row.DeleteCrId = crId.ToString("N");
-            row.PendingDeleteCrId = null;
-            row.Text = null;
-            row.PayloadBlob = null;
-            row.FileName = null;
-            row.MimeType = null;
-        }
-        else
-        {
-            row.PendingDeleteCrId = crId.ToString("N");
+            var deletionMarker = new GroupMessageDeletionEntity
+            {
+                MessageId = messageIdKey,
+                UserId = user.Id,
+                GroupId = row.GroupId,
+                DeletedUtcTicks = now.UtcTicks,
+                DeletedByNetworkId = user.NetworkIdShort,
+                DeleteCrId = crId.ToString("N")
+            };
+            var enqueued = await _repo
+                .TryEnqueueOutboxAndDeleteLocalMessageAsync(outbox, targets, deletionMarker, ct)
+                .ConfigureAwait(false);
+            if (enqueued)
+                RaiseLocalMessagesChanged(groupId);
+            return;
         }
 
-        var enqueued = await _repo
+        row.PendingDeleteCrId = crId.ToString("N");
+        var pendingEnqueued = await _repo
             .TryEnqueueOutboxAndUpsertLocalMessageAsync(outbox, targets, row, ct)
             .ConfigureAwait(false);
-        if (enqueued)
+        if (pendingEnqueued)
             RaiseLocalMessagesChanged(groupId);
     }
 
@@ -966,12 +984,6 @@ public sealed class SqliteGroupService : IGroupService
                 ? new DateTimeOffset(row.EditedUtcTicks, TimeSpan.Zero)
                 : null,
             EditId = row.EditId,
-            IsDeleted = row.IsDeleted,
-            DeletedUtc = row.DeletedUtcTicks > 0
-                ? new DateTimeOffset(row.DeletedUtcTicks, TimeSpan.Zero)
-                : null,
-            DeletedByNetworkId = row.DeletedByNetworkId,
-            DeleteCrId = row.DeleteCrId,
             PendingDeleteCrId = row.PendingDeleteCrId
         };
     }
@@ -988,8 +1000,7 @@ public sealed class SqliteGroupService : IGroupService
             status,
             user.NetworkIdShort,
             row.SenderNetworkId,
-            !string.IsNullOrWhiteSpace(row.PendingDeleteCrId),
-            row.IsDeleted);
+            !string.IsNullOrWhiteSpace(row.PendingDeleteCrId));
     }
 
     private async Task<GroupSummary> CreateJoinDemoAsync(string name, GroupMemberStatus myStatus,
