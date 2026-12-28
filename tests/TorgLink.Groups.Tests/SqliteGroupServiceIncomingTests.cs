@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using ShortP2P.Auth;
 using ShortP2P.Auth.Data;
 using ShortP2P.Client.Data;
@@ -21,8 +22,11 @@ public class SqliteGroupServiceIncomingTests
         var messageId = await env.SeedMessageAsync(groupKey, env.AliceNetworkId, "secret text");
 
         var crId = Guid.NewGuid();
-        var payload = GroupCrPayloadCodec.EncodeDeleteMessage(
-            crId, groupId, env.AliceNetworkId, messageId, env.AliceNetworkId, env.AlicePrivateKey, DateTime.UtcNow);
+        var body = GroupCrPayloadCodec.EncodeDeleteMessage(
+            crId, groupId, env.AliceNetworkId, messageId, env.AliceNetworkId, DateTime.UtcNow);
+        var payload = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindChangeRequest, groupId, crId,
+            env.AliceNetworkId, body, env.AlicePrivateKey, DateTime.UtcNow);
         var accepted = await env.Service.ReceiveIncomingGroupPayloadAsync(
             groupKey, Guid.NewGuid().ToString("N"), env.AliceNetworkId, payload, DateTime.UtcNow);
 
@@ -42,9 +46,12 @@ public class SqliteGroupServiceIncomingTests
         var messageId = await env.SeedMessageAsync(groupKey, env.User.NetworkIdShort, "bob's message");
 
         var crId = Guid.NewGuid();
-        var payload = GroupCrPayloadCodec.EncodeDeleteMessage(
-            crId, groupId, env.AliceNetworkId, messageId, env.User.NetworkIdShort, env.AlicePrivateKey, DateTime.UtcNow);
-        Assert.True(GroupCrPayloadCodec.TryReadDeleteMessage(payload, out var cr));
+        var body = GroupCrPayloadCodec.EncodeDeleteMessage(
+            crId, groupId, env.AliceNetworkId, messageId, env.User.NetworkIdShort, DateTime.UtcNow);
+        var payload = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindChangeRequest, groupId, crId,
+            env.AliceNetworkId, body, env.AlicePrivateKey, DateTime.UtcNow);
+        Assert.True(GroupCrPayloadCodec.TryReadDeleteMessage(body, out var cr));
         Assert.NotNull(cr);
 
         var accepted = await env.Service.ReceiveIncomingGroupPayloadAsync(
@@ -69,7 +76,10 @@ public class SqliteGroupServiceIncomingTests
         var groupKey = GroupRepository.FormatGroupId(groupId);
         await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
         var messageId = Guid.NewGuid();
-        var payload = Encoding.UTF8.GetBytes($"GLMSG|{groupKey}|0||hello from alice");
+        var body = Encoding.UTF8.GetBytes($"GLMSG|{groupKey}|0||hello from alice");
+        var payload = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindMessage, groupId, messageId,
+            env.AliceNetworkId, body, env.AlicePrivateKey, DateTime.UtcNow);
 
         var accepted = await env.Service.ReceiveIncomingGroupPayloadAsync(
             groupKey, messageId.ToString("N"), env.AliceNetworkId, payload, DateTime.UtcNow);
@@ -90,20 +100,78 @@ public class SqliteGroupServiceIncomingTests
         var groupKey = GroupRepository.FormatGroupId(groupId);
         await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
         var messageId = Guid.NewGuid();
-        var crPayload = GroupCrPayloadCodec.EncodeDeleteMessage(
-            Guid.NewGuid(), groupId, env.AliceNetworkId, messageId, env.AliceNetworkId, env.AlicePrivateKey, DateTime.UtcNow);
+        var crId = Guid.NewGuid();
+        var crBody = GroupCrPayloadCodec.EncodeDeleteMessage(
+            crId, groupId, env.AliceNetworkId, messageId, env.AliceNetworkId, DateTime.UtcNow);
+        var crPayload = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindChangeRequest, groupId, crId,
+            env.AliceNetworkId, crBody, env.AlicePrivateKey, DateTime.UtcNow);
 
         Assert.True(await env.Service.ReceiveIncomingGroupPayloadAsync(
             groupKey, Guid.NewGuid().ToString("N"), env.AliceNetworkId, crPayload, DateTime.UtcNow));
         Assert.Single(await env.Repo.ListPendingDeleteCrsAsync(env.User.Id));
 
-        var addPayload = Encoding.UTF8.GetBytes($"GLMSG|{groupKey}|0||late content");
+        var addBody = Encoding.UTF8.GetBytes($"GLMSG|{groupKey}|0||late content");
+        var addPayload = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindMessage, groupId, messageId,
+            env.AliceNetworkId, addBody, env.AlicePrivateKey, DateTime.UtcNow);
         Assert.True(await env.Service.ReceiveIncomingGroupPayloadAsync(
             groupKey, messageId.ToString("N"), env.AliceNetworkId, addPayload, DateTime.UtcNow));
 
         Assert.Null(await env.Repo.GetLocalMessageAsync(env.User.Id, messageId.ToString("N")));
         Assert.True(await env.Repo.IsMessageDeletedAsync(env.User.Id, groupKey, messageId.ToString("N")));
         Assert.Empty(await env.Repo.ListPendingDeleteCrsAsync(env.User.Id));
+    }
+
+    [Fact]
+    public async Task Invalid_signature_queues_a_negative_vote_without_deleting_content()
+    {
+        var env = await TestEnvironment.CreateAsync();
+        var groupId = Guid.NewGuid();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
+        var messageId = await env.SeedMessageAsync(groupKey, env.User.NetworkIdShort, "bob's message");
+        var crId = Guid.NewGuid();
+        var body = GroupCrPayloadCodec.EncodeDeleteMessage(
+            crId, groupId, env.AliceNetworkId, messageId, env.User.NetworkIdShort, DateTime.UtcNow);
+        var envelope = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindChangeRequest, groupId, crId,
+            env.AliceNetworkId, body, env.AlicePrivateKey, DateTime.UtcNow);
+        var json = JsonNode.Parse(envelope)!;
+        json["signature"] = Convert.ToBase64String(new byte[64]);
+        var tampered = Encoding.UTF8.GetBytes(json.ToJsonString());
+
+        var accepted = await env.Service.ReceiveIncomingGroupPayloadAsync(
+            groupKey, Guid.NewGuid().ToString("N"), env.AliceNetworkId, tampered, DateTime.UtcNow);
+
+        Assert.False(accepted);
+        Assert.NotNull(await env.Repo.GetLocalMessageAsync(env.User.Id, messageId.ToString("N")));
+        var vote = Assert.Single(await env.Repo.ListPendingVotesAsync(env.User.Id));
+        Assert.False(vote.Approve);
+        Assert.Equal(crId.ToString("N"), vote.CrId);
+    }
+
+    [Fact]
+    public async Task Valid_approve_member_envelope_queues_a_positive_vote()
+    {
+        var env = await TestEnvironment.CreateAsync();
+        var groupId = Guid.NewGuid();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
+        var crId = Guid.NewGuid();
+        var body = GroupCrPayloadCodec.EncodeApproveMember(
+            crId, groupId, env.AliceNetworkId, "newbie");
+        var envelope = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindChangeRequest, groupId, crId,
+            env.AliceNetworkId, body, env.AlicePrivateKey, DateTime.UtcNow);
+
+        var accepted = await env.Service.ReceiveIncomingGroupPayloadAsync(
+            groupKey, Guid.NewGuid().ToString("N"), env.AliceNetworkId, envelope, DateTime.UtcNow);
+
+        Assert.True(accepted);
+        var vote = Assert.Single(await env.Repo.ListPendingVotesAsync(env.User.Id));
+        Assert.True(vote.Approve);
+        Assert.Equal(crId.ToString("N"), vote.CrId);
     }
 
     private sealed class TestEnvironment

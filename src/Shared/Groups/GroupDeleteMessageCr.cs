@@ -17,7 +17,4 @@ public sealed class GroupDeleteMessageCr
 
     public DateTime CreatedUtc { get; init; }
 
-    public string InitiatorPublicKeyJson { get; init; } = "";
-
-    public string SignatureBase64 { get; init; } = "";
 }

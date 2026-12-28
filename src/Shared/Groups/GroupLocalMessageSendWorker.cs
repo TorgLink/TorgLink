@@ -255,8 +255,19 @@ public sealed class GroupLocalMessageSendWorker : IAsyncDisposable
             if (conn == null || !_servers.AllowsTraffic(conn))
                 continue;
 
-            var payload = BuildPayload(row);
             var now = DateTime.UtcNow;
+            if (!GroupRepository.TryParseGroupId(row.GroupId, out var groupGuid) ||
+                !Guid.TryParseExact(row.MessageId, "N", out var subjectId))
+                return false;
+            var body = BuildPayload(row);
+            var payload = GroupSignedEnvelopeCodec.Encode(
+                GroupSignedEnvelopeCodec.KindMessage,
+                groupGuid,
+                subjectId,
+                srcNetworkId,
+                body,
+                _auth.GetCurrentPrivateKey(),
+                now);
             var dto = new MessageDto
             {
                 MessageId = row.MessageId,

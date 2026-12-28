@@ -151,6 +151,7 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                 try
                 {
                     await _groups.ProcessDeleteMessageQuorumsAsync(ct).ConfigureAwait(false);
+                    await _groups.ProcessPendingCrVotesAsync(ct).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -207,6 +208,19 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
             }
 
             var now = DateTime.UtcNow;
+            if (!GroupRepository.TryParseGroupId(outbox.GroupId, out var groupGuid) ||
+                !Guid.TryParseExact(outbox.CrId, "N", out var subjectId))
+            {
+                await _repo.MarkOutboxTargetAsync(
+                        target.Id,
+                        GroupCrOutboxTargetStatus.Failed,
+                        "Invalid group or CR identifier for signed envelope",
+                        nextRetry,
+                        ct)
+                    .ConfigureAwait(false);
+                NotifySyncStatus(outbox.GroupId);
+                return;
+            }
             var members = await _repo.ListMembersAsync(outbox.UserId, outbox.GroupId, ct).ConfigureAwait(false);
             var targetNetworkIds = members
                 .Where(m => m.Status == (int)GroupMemberStatus.Active)
@@ -226,6 +240,14 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                 NotifySyncStatus(outbox.GroupId);
                 return;
             }
+            var signedPayload = GroupSignedEnvelopeCodec.Encode(
+                GroupSignedEnvelopeCodec.KindChangeRequest,
+                groupGuid,
+                subjectId,
+                srcNetworkId,
+                outbox.PayloadBlob ?? [],
+                _auth.GetCurrentPrivateKey(),
+                now);
             var dto = new MessageDto
             {
                 MessageId = outbox.CrId,
@@ -233,7 +255,7 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                 TgtNetworkIds = targetNetworkIds,
                 CreatedUtc = now,
                 UpdatedUtc = now,
-                EncryptedDataBase64 = Convert.ToBase64String(outbox.PayloadBlob ?? []),
+                EncryptedDataBase64 = Convert.ToBase64String(signedPayload),
                 // 0 = State, 1 = Ephemeral (server RetentionClass).
                 RetentionClass = outbox.RetentionClass == 1 ? (byte)1 : (byte)0,
                 GroupId = outbox.GroupId
