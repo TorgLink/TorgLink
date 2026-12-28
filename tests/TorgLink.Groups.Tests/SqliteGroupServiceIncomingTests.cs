@@ -174,6 +174,281 @@ public class SqliteGroupServiceIncomingTests
         Assert.Equal(crId.ToString("N"), vote.CrId);
     }
 
+    [Fact]
+    public async Task Policy_change_is_pending_until_the_accepted_action_is_applied()
+    {
+        var env = await TestEnvironment.CreateAsync();
+        var groupId = Guid.NewGuid();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        await env.SeedGroupAsync(groupId, env.User.NetworkIdShort, env.AliceNetworkId);
+
+        await env.Service.SetAttachmentPolicyAsync(new SetAttachmentPolicyRequest
+        {
+            GroupId = groupId,
+            Policy = new GroupAttachmentPolicy
+            {
+                AllowPhoto = false,
+                MaxPhotoBytes = 1024
+            }
+        });
+
+        var before = await env.Service.GetAttachmentPolicyAsync(groupId);
+        Assert.True(before.AllowPhoto);
+        Assert.Equal(GroupAttachmentPolicy.DefaultMaxPhotoBytes, before.MaxPhotoBytes);
+        var pending = Assert.Single(await env.Repo.ListPendingActionsAsync(env.User.Id));
+        Assert.Equal(GroupCrChangeType.SetAttachmentPolicy, pending.ChangeType);
+        Assert.Single(await env.Repo.ListOutboxesByChangeTypeAsync(
+            env.User.Id, GroupCrChangeType.SetAttachmentPolicy));
+
+        Assert.True(await env.Service.ApplyAcceptedGatedActionAsync(
+            groupKey, pending.ChangeType, pending.PayloadBlob));
+
+        var after = await env.Service.GetAttachmentPolicyAsync(groupId);
+        Assert.False(after.AllowPhoto);
+        Assert.Equal(1024, after.MaxPhotoBytes);
+    }
+
+    [Fact]
+    public async Task Ban_and_unban_do_not_change_membership_until_the_accepted_action_is_applied()
+    {
+        var env = await TestEnvironment.CreateAsync();
+        var groupId = Guid.NewGuid();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        await env.SeedGroupAsync(groupId, env.User.NetworkIdShort, env.AliceNetworkId);
+
+        await env.Service.BanMemberAsync(new BanMemberRequest
+        {
+            GroupId = groupId,
+            TargetNetworkId = env.AliceNetworkId,
+            Reason = BanReasonCode.Spam,
+            Comment = "repeat"
+        });
+
+        var beforeBan = await env.Repo.GetMemberAsync(env.User.Id, groupKey, env.AliceNetworkId);
+        Assert.NotNull(beforeBan);
+        Assert.Equal((int)GroupMemberStatus.Active, beforeBan!.Status);
+        var ban = Assert.Single(await env.Repo.ListPendingActionsAsync(env.User.Id));
+        Assert.Equal(GroupCrChangeType.BanMember, ban.ChangeType);
+
+        Assert.True(await env.Service.ApplyAcceptedGatedActionAsync(
+            groupKey, ban.ChangeType, ban.PayloadBlob));
+        Assert.True(await env.Service.ApplyAcceptedGatedActionAsync(
+            groupKey, ban.ChangeType, ban.PayloadBlob));
+
+        var banned = await env.Repo.GetMemberAsync(env.User.Id, groupKey, env.AliceNetworkId);
+        Assert.NotNull(banned);
+        Assert.Equal((int)GroupMemberStatus.Banned, banned!.Status);
+        Assert.Equal((int)BanReasonCode.Spam, banned.BanReason);
+        Assert.Equal("repeat", banned.BanComment);
+
+        await env.Service.UnbanMemberAsync(new UnbanMemberRequest
+        {
+            GroupId = groupId,
+            TargetNetworkId = env.AliceNetworkId
+        });
+        var stillBanned = await env.Repo.GetMemberAsync(env.User.Id, groupKey, env.AliceNetworkId);
+        Assert.Equal((int)GroupMemberStatus.Banned, stillBanned!.Status);
+        var unban = (await env.Repo.ListPendingActionsAsync(env.User.Id))
+            .Single(p => p.ChangeType == GroupCrChangeType.UnbanMember);
+        Assert.True(await env.Service.ApplyAcceptedGatedActionAsync(
+            groupKey, unban.ChangeType, unban.PayloadBlob));
+        var unbanned = await env.Repo.GetMemberAsync(env.User.Id, groupKey, env.AliceNetworkId);
+        Assert.Equal((int)GroupMemberStatus.Active, unbanned!.Status);
+    }
+
+    [Fact]
+    public async Task Invite_records_pending_join_only_after_the_add_member_action_is_accepted()
+    {
+        var env = await TestEnvironment.CreateAsync();
+        var groupId = Guid.NewGuid();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        await env.SeedGroupAsync(groupId, env.User.NetworkIdShort, env.AliceNetworkId);
+        const string target = "newbie";
+
+        await env.Service.InviteMembersAsync(new InviteMembersRequest
+        {
+            GroupId = groupId,
+            TargetNetworkIds = [target]
+        });
+
+        Assert.Null(await env.Repo.GetMemberAsync(env.User.Id, groupKey, target));
+        var pending = Assert.Single(await env.Repo.ListPendingActionsAsync(env.User.Id));
+        Assert.Equal(GroupCrChangeType.AddMember, pending.ChangeType);
+
+        Assert.True(await env.Service.ApplyAcceptedGatedActionAsync(
+            groupKey, pending.ChangeType, pending.PayloadBlob));
+        var invited = await env.Repo.GetMemberAsync(env.User.Id, groupKey, target);
+        Assert.NotNull(invited);
+        Assert.Equal((int)GroupMemberStatus.PendingJoin, invited!.Status);
+        Assert.Equal((int)GroupMemberRole.Member, invited.Role);
+    }
+
+    [Fact]
+    public async Task Incoming_add_member_stays_pending_until_the_accepted_action_is_applied()
+    {
+        var env = await TestEnvironment.CreateAsync();
+        var groupId = Guid.NewGuid();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
+        const string target = "newbie";
+        var crId = Guid.NewGuid();
+        var body = GroupCrPayloadCodec.EncodeAddMember(
+            crId, groupId, env.AliceNetworkId, target);
+        var envelope = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindChangeRequest, groupId, crId,
+            env.AliceNetworkId, body, env.AlicePrivateKey, DateTime.UtcNow);
+
+        Assert.True(await env.Service.ReceiveIncomingGroupPayloadAsync(
+            groupKey, Guid.NewGuid().ToString("N"), env.AliceNetworkId, envelope, DateTime.UtcNow));
+
+        Assert.Null(await env.Repo.GetMemberAsync(env.User.Id, groupKey, target));
+        var pending = Assert.Single(await env.Repo.ListPendingActionsAsync(env.User.Id));
+        Assert.Equal(GroupCrChangeType.AddMember, pending.ChangeType);
+        var vote = Assert.Single(await env.Repo.ListPendingVotesAsync(env.User.Id));
+        Assert.True(vote.Approve);
+        Assert.Equal(crId.ToString("N"), vote.CrId);
+
+        Assert.True(await env.Service.ApplyAcceptedGatedActionAsync(
+            groupKey, pending.ChangeType, pending.PayloadBlob));
+        var invited = await env.Repo.GetMemberAsync(env.User.Id, groupKey, target);
+        Assert.NotNull(invited);
+        Assert.Equal((int)GroupMemberStatus.PendingJoin, invited!.Status);
+    }
+
+    [Fact]
+    public async Task Incoming_approve_member_stays_pending_until_the_accepted_action_is_applied()
+    {
+        var env = await TestEnvironment.CreateAsync();
+        var groupId = Guid.NewGuid();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
+        const string target = "newbie";
+        await env.Repo.UpsertMemberAsync(new GroupMemberEntity
+        {
+            UserId = env.User.Id,
+            GroupId = groupKey,
+            NetworkId = target,
+            DisplayName = target,
+            Role = (int)GroupMemberRole.Member,
+            Status = (int)GroupMemberStatus.PendingJoin
+        });
+        var crId = Guid.NewGuid();
+        var body = GroupCrPayloadCodec.EncodeApproveMember(
+            crId, groupId, env.AliceNetworkId, target);
+        var envelope = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindChangeRequest, groupId, crId,
+            env.AliceNetworkId, body, env.AlicePrivateKey, DateTime.UtcNow);
+
+        Assert.True(await env.Service.ReceiveIncomingGroupPayloadAsync(
+            groupKey, Guid.NewGuid().ToString("N"), env.AliceNetworkId, envelope, DateTime.UtcNow));
+
+        var pendingMember = await env.Repo.GetMemberAsync(env.User.Id, groupKey, target);
+        Assert.Equal((int)GroupMemberStatus.PendingJoin, pendingMember!.Status);
+        var pending = Assert.Single(await env.Repo.ListPendingActionsAsync(env.User.Id));
+        Assert.Equal(GroupCrChangeType.ApproveMember, pending.ChangeType);
+
+        Assert.True(await env.Service.ApplyAcceptedGatedActionAsync(
+            groupKey, pending.ChangeType, pending.PayloadBlob));
+        var active = await env.Repo.GetMemberAsync(env.User.Id, groupKey, target);
+        Assert.Equal((int)GroupMemberStatus.Active, active!.Status);
+    }
+
+    [Fact]
+    public async Task Admin_ban_cr_against_the_owner_queues_a_negative_vote_and_no_pending_action()
+    {
+        var env = await TestEnvironment.CreateAsync();
+        var groupId = Guid.NewGuid();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
+        var malloryKeys = P2PCrypto.GenerateKeyPair();
+        var malloryId = CompressedNetworkId
+            .FromIdentityPublicKey(malloryKeys.PublicKey)
+            .ToShortString();
+        await env.Repo.UpsertMemberAsync(new GroupMemberEntity
+        {
+            UserId = env.User.Id,
+            GroupId = groupKey,
+            NetworkId = malloryId,
+            DisplayName = "Mallory",
+            Role = (int)GroupMemberRole.Admin,
+            Status = (int)GroupMemberStatus.Active
+        });
+        var crId = Guid.NewGuid();
+        var body = GroupCrPayloadCodec.EncodeBanMember(
+            crId, groupId, malloryId, env.AliceNetworkId, BanReasonCode.Other);
+        var envelope = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindChangeRequest, groupId, crId,
+            malloryId, body, malloryKeys.PrivateKey, DateTime.UtcNow);
+
+        Assert.False(await env.Service.ReceiveIncomingGroupPayloadAsync(
+            groupKey, Guid.NewGuid().ToString("N"), malloryId, envelope, DateTime.UtcNow));
+
+        Assert.Empty(await env.Repo.ListPendingActionsAsync(env.User.Id));
+        var vote = Assert.Single(await env.Repo.ListPendingVotesAsync(env.User.Id));
+        Assert.False(vote.Approve);
+        var owner = await env.Repo.GetMemberAsync(env.User.Id, groupKey, env.AliceNetworkId);
+        Assert.Equal((int)GroupMemberStatus.Active, owner!.Status);
+    }
+
+    [Fact]
+    public async Task Accepted_action_is_not_applied_after_the_initiator_loses_the_required_role()
+    {
+        var env = await TestEnvironment.CreateAsync();
+        var groupId = Guid.NewGuid();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        await env.SeedGroupAsync(groupId, env.User.NetworkIdShort, env.AliceNetworkId);
+        await env.Service.BanMemberAsync(new BanMemberRequest
+        {
+            GroupId = groupId,
+            TargetNetworkId = env.AliceNetworkId,
+            Reason = BanReasonCode.Spam
+        });
+        var pending = Assert.Single(await env.Repo.ListPendingActionsAsync(env.User.Id));
+        var actor = await env.Repo.GetMemberAsync(env.User.Id, groupKey, env.User.NetworkIdShort);
+        actor!.Role = (int)GroupMemberRole.Member;
+        await env.Repo.UpsertMemberAsync(actor);
+
+        Assert.False(await env.Service.ApplyAcceptedGatedActionAsync(
+            groupKey, pending.ChangeType, pending.PayloadBlob));
+        var target = await env.Repo.GetMemberAsync(env.User.Id, groupKey, env.AliceNetworkId);
+        Assert.Equal((int)GroupMemberStatus.Active, target!.Status);
+    }
+
+    [Fact]
+    public async Task Invalid_signature_on_policy_cr_queues_negative_vote_without_pending_action()
+    {
+        var env = await TestEnvironment.CreateAsync();
+        var groupId = Guid.NewGuid();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
+        var crId = Guid.NewGuid();
+        var body = GroupCrPayloadCodec.EncodeSetAttachmentPolicy(
+            crId, groupId, env.AliceNetworkId, new GroupAttachmentPolicy { AllowPhoto = false });
+        var envelope = GroupSignedEnvelopeCodec.Encode(
+            GroupSignedEnvelopeCodec.KindChangeRequest, groupId, crId,
+            env.AliceNetworkId, body, env.AlicePrivateKey, DateTime.UtcNow);
+        var json = JsonNode.Parse(envelope)!;
+        json["signature"] = Convert.ToBase64String(new byte[64]);
+        var tampered = Encoding.UTF8.GetBytes(json.ToJsonString());
+
+        Assert.False(await env.Service.ReceiveIncomingGroupPayloadAsync(
+            groupKey, Guid.NewGuid().ToString("N"), env.AliceNetworkId, tampered, DateTime.UtcNow));
+
+        Assert.Empty(await env.Repo.ListPendingActionsAsync(env.User.Id));
+        var vote = Assert.Single(await env.Repo.ListPendingVotesAsync(env.User.Id));
+        Assert.False(vote.Approve);
+        var policy = await env.Service.GetAttachmentPolicyAsync(groupId);
+        Assert.True(policy.AllowPhoto);
+    }
+
+    [Fact]
+    public void Quorum_action_expiry_uses_the_24_hour_window()
+    {
+        Assert.True(SqliteGroupService.IsQuorumActionExpired(
+            DateTime.UtcNow.AddHours(-25).Ticks));
+        Assert.False(SqliteGroupService.IsQuorumActionExpired(DateTime.UtcNow.AddHours(-1).Ticks));
+    }
+
     private sealed class TestEnvironment
     {
         private TestEnvironment(

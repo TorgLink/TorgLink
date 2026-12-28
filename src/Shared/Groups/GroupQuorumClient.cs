@@ -87,6 +87,28 @@ public sealed class GroupQuorumClient
         await OpenQuorumAsync(request, ct).ConfigureAwait(false);
     }
 
+    public async Task OpenCrQuorumAsync(
+        string groupId,
+        string crId,
+        string initiatorNetworkId,
+        string changeType,
+        string? targetNetworkId,
+        IReadOnlyList<string> eligibleVotersExcludingInitiator,
+        CancellationToken ct = default)
+    {
+        var request = new OpenGroupQuorumRequest
+        {
+            GroupId = groupId,
+            CrId = crId,
+            InitiatorNetworkId = initiatorNetworkId,
+            ChangeType = changeType,
+            TargetNetworkId = targetNetworkId,
+            EligibleVoterNetworkIds = eligibleVotersExcludingInitiator.ToArray(),
+            CreatedUtc = DateTime.UtcNow
+        };
+        await OpenQuorumAsync(request, ct).ConfigureAwait(false);
+    }
+
     private async Task OpenQuorumAsync(OpenGroupQuorumRequest request, CancellationToken ct)
     {
         foreach (var conn in await ReadyConnectionsAsync(ct).ConfigureAwait(false))

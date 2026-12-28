@@ -77,6 +77,84 @@ public static class GroupCrPayloadCodec
         return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(body, JsonOptions));
     }
 
+    public static byte[] EncodeBanMember(
+        Guid crId,
+        Guid groupId,
+        string initiatorNetworkId,
+        string targetNetworkId,
+        BanReasonCode reason,
+        string? comment = null,
+        DateTime? createdUtc = null)
+    {
+        if (!BanReasonCatalog.IsValidForNewBan(reason))
+            throw new ArgumentException("BanReasonCode 1–15 is required for a new ban.", nameof(reason));
+        var body = new MemberChangeBody
+        {
+            Version = EnvelopeVersion,
+            CrId = crId.ToString("N"),
+            GroupId = groupId.ToString("N"),
+            ChangeType = "BanMember",
+            InitiatorNetworkId = initiatorNetworkId,
+            TargetNetworkId = targetNetworkId,
+            BanReason = (int)reason,
+            BanComment = BanReasonCatalog.ClampComment(comment),
+            CreatedUtc = (createdUtc ?? DateTime.UtcNow).ToUniversalTime()
+        };
+        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(body, JsonOptions));
+    }
+
+    public static byte[] EncodeUnbanMember(
+        Guid crId,
+        Guid groupId,
+        string initiatorNetworkId,
+        string targetNetworkId,
+        DateTime? createdUtc = null)
+    {
+        var body = new MemberChangeBody
+        {
+            Version = EnvelopeVersion,
+            CrId = crId.ToString("N"),
+            GroupId = groupId.ToString("N"),
+            ChangeType = "UnbanMember",
+            InitiatorNetworkId = initiatorNetworkId,
+            TargetNetworkId = targetNetworkId,
+            CreatedUtc = (createdUtc ?? DateTime.UtcNow).ToUniversalTime()
+        };
+        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(body, JsonOptions));
+    }
+
+    public static byte[] EncodeSetAttachmentPolicy(
+        Guid crId,
+        Guid groupId,
+        string initiatorNetworkId,
+        GroupAttachmentPolicy policy,
+        DateTime? createdUtc = null)
+    {
+        if (policy == null)
+            throw new ArgumentNullException(nameof(policy));
+        var body = new AttachmentPolicyBody
+        {
+            Version = EnvelopeVersion,
+            CrId = crId.ToString("N"),
+            GroupId = groupId.ToString("N"),
+            ChangeType = "SetAttachmentPolicy",
+            InitiatorNetworkId = initiatorNetworkId,
+            Policy = new AttachmentPolicyBody.PolicyData
+            {
+                AllowPhoto = policy.AllowPhoto,
+                AllowVideo = policy.AllowVideo,
+                AllowVoice = policy.AllowVoice,
+                AllowOtherBinary = policy.AllowOtherBinary,
+                MaxPhotoBytes = policy.MaxPhotoBytes,
+                MaxVideoBytes = policy.MaxVideoBytes,
+                MaxVoiceBytes = policy.MaxVoiceBytes,
+                MaxOtherBinaryBytes = policy.MaxOtherBinaryBytes
+            },
+            CreatedUtc = (createdUtc ?? DateTime.UtcNow).ToUniversalTime()
+        };
+        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(body, JsonOptions));
+    }
+
     /// <summary>DeleteMessage CR: identifiers only, no message text or attachment bytes (TRL-107).</summary>
     public static byte[] EncodeDeleteMessage(
         Guid crId,
@@ -243,6 +321,150 @@ public static class GroupCrPayloadCodec
         }
     }
 
+    /// <summary>Reads a validated AddMember/ApproveMember/BanMember/UnbanMember CR body.</summary>
+    public static bool TryReadMemberChange(ReadOnlySpan<byte> payload, out GroupMemberChangeCr? change)
+    {
+        change = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(payload.ToArray());
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("version", out var version) ||
+                version.GetByte() != EnvelopeVersion ||
+                !root.TryGetProperty("changeType", out var changeTypeElement))
+                return false;
+            var changeType = changeTypeElement.GetString() ?? "";
+            if (changeType is not ("AddMember" or "ApproveMember" or "BanMember" or "UnbanMember"))
+                return false;
+            if (!TryGetGuid(root, "crId", out var crId) ||
+                !TryGetGuid(root, "groupId", out var groupId) ||
+                !TryGetNonEmptyString(root, "initiatorNetworkId", out var initiator) ||
+                !TryGetNonEmptyString(root, "targetNetworkId", out var target) ||
+                !root.TryGetProperty("createdUtc", out var createdElement))
+                return false;
+            var created = createdElement.GetDateTime().ToUniversalTime();
+
+            BanReasonCode? reason = null;
+            string? comment = null;
+            if (changeType == "BanMember")
+            {
+                if (!root.TryGetProperty("banReason", out var reasonElement) ||
+                    !reasonElement.TryGetInt32(out var reasonValue) ||
+                    !BanReasonCatalog.IsValidForNewBan((BanReasonCode)reasonValue))
+                    return false;
+                reason = (BanReasonCode)reasonValue;
+                if (root.TryGetProperty("banComment", out var commentElement) &&
+                    commentElement.ValueKind != JsonValueKind.Null)
+                    comment = BanReasonCatalog.ClampComment(commentElement.GetString());
+            }
+
+            change = new GroupMemberChangeCr
+            {
+                CrId = crId,
+                GroupId = groupId,
+                ChangeType = changeType,
+                InitiatorNetworkId = initiator,
+                TargetNetworkId = target,
+                CreatedUtc = created,
+                BanReason = reason,
+                BanComment = comment
+            };
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Reads a validated SetAttachmentPolicy CR body.</summary>
+    public static bool TryReadAttachmentPolicy(
+        ReadOnlySpan<byte> payload,
+        out GroupAttachmentPolicyCr? change)
+    {
+        change = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(payload.ToArray());
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("version", out var version) ||
+                version.GetByte() != EnvelopeVersion ||
+                !root.TryGetProperty("changeType", out var changeTypeElement) ||
+                !string.Equals(changeTypeElement.GetString(), "SetAttachmentPolicy", StringComparison.Ordinal) ||
+                !TryGetGuid(root, "crId", out var crId) ||
+                !TryGetGuid(root, "groupId", out var groupId) ||
+                !TryGetNonEmptyString(root, "initiatorNetworkId", out var initiator) ||
+                !root.TryGetProperty("createdUtc", out var createdElement) ||
+                !root.TryGetProperty("policy", out var policyElement) ||
+                policyElement.ValueKind != JsonValueKind.Object)
+                return false;
+
+            if (!TryGetBool(policyElement, "allowPhoto", out var allowPhoto) ||
+                !TryGetBool(policyElement, "allowVideo", out var allowVideo) ||
+                !TryGetBool(policyElement, "allowVoice", out var allowVoice) ||
+                !TryGetBool(policyElement, "allowOtherBinary", out var allowOtherBinary) ||
+                !TryGetNonNegativeInt(policyElement, "maxPhotoBytes", out var maxPhoto) ||
+                !TryGetNonNegativeInt(policyElement, "maxVideoBytes", out var maxVideo) ||
+                !TryGetNonNegativeInt(policyElement, "maxVoiceBytes", out var maxVoice) ||
+                !TryGetNonNegativeInt(policyElement, "maxOtherBinaryBytes", out var maxOther))
+                return false;
+
+            change = new GroupAttachmentPolicyCr
+            {
+                CrId = crId,
+                GroupId = groupId,
+                InitiatorNetworkId = initiator,
+                CreatedUtc = createdElement.GetDateTime().ToUniversalTime(),
+                Policy = new GroupAttachmentPolicy
+                {
+                    AllowPhoto = allowPhoto,
+                    AllowVideo = allowVideo,
+                    AllowVoice = allowVoice,
+                    AllowOtherBinary = allowOtherBinary,
+                    MaxPhotoBytes = maxPhoto,
+                    MaxVideoBytes = maxVideo,
+                    MaxVoiceBytes = maxVoice,
+                    MaxOtherBinaryBytes = maxOther
+                }
+            };
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool TryGetNonEmptyString(JsonElement root, string propertyName, out string value)
+    {
+        value = "";
+        if (!root.TryGetProperty(propertyName, out var element) || element.ValueKind != JsonValueKind.String)
+            return false;
+        value = element.GetString()?.Trim() ?? "";
+        return value.Length > 0;
+    }
+
+    private static bool TryGetBool(JsonElement root, string propertyName, out bool value)
+    {
+        value = false;
+        if (!root.TryGetProperty(propertyName, out var element) ||
+            element.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            return false;
+        value = element.GetBoolean();
+        return true;
+    }
+
+    private static bool TryGetNonNegativeInt(JsonElement root, string propertyName, out int value)
+    {
+        value = 0;
+        if (!root.TryGetProperty(propertyName, out var element) ||
+            !element.TryGetInt32(out value) || value < 0)
+            return false;
+        return true;
+    }
+
     private static bool TryGetGuid(JsonElement root, string propertyName, out Guid value)
     {
         value = Guid.Empty;
@@ -297,6 +519,42 @@ public static class GroupCrPayloadCodec
         public string TargetMessageId { get; set; } = "";
         public string? TargetAuthorNetworkId { get; set; }
         public DateTime CreatedUtc { get; set; }
+    }
+
+    private sealed class MemberChangeBody
+    {
+        public byte Version { get; set; }
+        public string CrId { get; set; } = "";
+        public string GroupId { get; set; } = "";
+        public string ChangeType { get; set; } = "";
+        public string InitiatorNetworkId { get; set; } = "";
+        public string TargetNetworkId { get; set; } = "";
+        public int? BanReason { get; set; }
+        public string? BanComment { get; set; }
+        public DateTime CreatedUtc { get; set; }
+    }
+
+    private sealed class AttachmentPolicyBody
+    {
+        public byte Version { get; set; }
+        public string CrId { get; set; } = "";
+        public string GroupId { get; set; } = "";
+        public string ChangeType { get; set; } = "";
+        public string InitiatorNetworkId { get; set; } = "";
+        public PolicyData Policy { get; set; } = new();
+        public DateTime CreatedUtc { get; set; }
+
+        public sealed class PolicyData
+        {
+            public bool AllowPhoto { get; set; }
+            public bool AllowVideo { get; set; }
+            public bool AllowVoice { get; set; }
+            public bool AllowOtherBinary { get; set; }
+            public int MaxPhotoBytes { get; set; }
+            public int MaxVideoBytes { get; set; }
+            public int MaxVoiceBytes { get; set; }
+            public int MaxOtherBinaryBytes { get; set; }
+        }
     }
 
     private sealed class VoteBody

@@ -170,6 +170,8 @@
     <Compile Include="..\Shared\Groups\GroupSignedEnvelope.cs" Link="Groups\GroupSignedEnvelope.cs" />
     <Compile Include="..\Shared\Groups\GroupSignedEnvelopeCodec.cs" Link="Groups\GroupSignedEnvelopeCodec.cs" />
     <Compile Include="..\Shared\Groups\GroupDeleteMessageCr.cs" Link="Groups\GroupDeleteMessageCr.cs" />
+    <Compile Include="..\Shared\Groups\GroupMemberChangeCr.cs" Link="Groups\GroupMemberChangeCr.cs" />
+    <Compile Include="..\Shared\Groups\GroupAttachmentPolicyCr.cs" Link="Groups\GroupAttachmentPolicyCr.cs" />
     <Compile Include="..\Shared\Groups\GroupMessagePolicy.cs" Link="Groups\GroupMessagePolicy.cs" />
     <Compile Include="..\Shared\Groups\GroupMessageActionPermissions.cs" Link="Groups\GroupMessageActionPermissions.cs" />
     <Compile Include="..\Shared\Groups\GroupCrOutboxWorker.cs" Link="Groups\GroupCrOutboxWorker.cs" />

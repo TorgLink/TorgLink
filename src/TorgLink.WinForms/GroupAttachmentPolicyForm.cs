@@ -69,6 +69,12 @@ public sealed partial class GroupAttachmentPolicyForm : AppForm
                     MaxOtherBinaryBytes = (int)_maxOther.Value * 1024
                 }
             }).GetAwaiter().GetResult();
+            MessageBox.Show(
+                this,
+                LocalizationUtils.GetStringByKey("groups.pending.waiting"),
+                LocalizationUtils.GetStringByKey("groups.pending.title"),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
             DialogResult = DialogResult.OK;
             Close();
         }

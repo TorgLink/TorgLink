@@ -63,6 +63,12 @@ public sealed partial class GroupBanForm : AppForm
                 Reason = code,
                 Comment = BanReasonCatalog.ClampComment(_comment.Text)
             }).GetAwaiter().GetResult();
+            MessageBox.Show(
+                this,
+                LocalizationUtils.GetStringByKey("groups.pending.waiting"),
+                LocalizationUtils.GetStringByKey("groups.pending.title"),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
             DialogResult = DialogResult.OK;
             Close();
         }

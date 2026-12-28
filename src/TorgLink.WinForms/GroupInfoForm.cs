@@ -143,6 +143,12 @@ public sealed partial class GroupInfoForm : AppForm
                     GroupId = _groupId,
                     TargetNetworkId = m.NetworkId
                 }).GetAwaiter().GetResult();
+                MessageBox.Show(
+                    this,
+                    LocalizationUtils.GetStringByKey("groups.pending.waiting"),
+                    LocalizationUtils.GetStringByKey("groups.pending.title"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
                 Reload();
             }
             catch (Exception ex)

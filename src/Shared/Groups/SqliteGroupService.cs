@@ -290,25 +290,9 @@ public sealed class SqliteGroupService : IGroupService
             if (existing != null && existing.Status == (int)GroupMemberStatus.Active)
                 continue;
 
-            if (existing == null)
-            {
-                await _repo.UpsertMemberAsync(new GroupMemberEntity
-                {
-                    UserId = user.Id,
-                    GroupId = groupIdKey,
-                    NetworkId = targetId,
-                    DisplayName = targetId,
-                    Role = (int)GroupMemberRole.Member,
-                    Status = (int)GroupMemberStatus.PendingJoin
-                }, ct).ConfigureAwait(false);
-            }
-            else if (existing.Status is (int)GroupMemberStatus.Left or (int)GroupMemberStatus.Rejected)
-            {
-                existing.Status = (int)GroupMemberStatus.PendingJoin;
-                existing.Role = (int)GroupMemberRole.Member;
-                await _repo.UpsertMemberAsync(existing, ct).ConfigureAwait(false);
-            }
-
+            // The PendingJoin placeholder is recorded only after the AddMember quorum
+            // accepts this invitation (TRL-109). Sending the invite frame itself is not
+            // a membership change.
             await EnqueueAddMemberAsync(user, group, targetId, ct).ConfigureAwait(false);
 
             if (_inviteSender != null)
@@ -323,6 +307,7 @@ public sealed class SqliteGroupService : IGroupService
 
         group.UpdatedUtcTicks = DateTime.UtcNow.Ticks;
         await _repo.UpdateGroupAsync(group, ct).ConfigureAwait(false);
+        await TryProcessQuorumActionsAsync(ct).ConfigureAwait(false);
         RaiseGroupsChanged();
     }
 
@@ -472,60 +457,10 @@ public sealed class SqliteGroupService : IGroupService
         }
 
         var crId = Guid.NewGuid();
-        var eligible = (await _repo.ListMembersAsync(user.Id, groupIdKey, ct).ConfigureAwait(false))
-            .Where(m =>
-                m.Status == (int)GroupMemberStatus.Active &&
-                !m.IsBot &&
-                !string.Equals(m.NetworkId, user.NetworkIdShort, StringComparison.Ordinal))
-            .Select(m => m.NetworkId)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-
         await EnqueueApproveMemberAsync(user, group, targetId, crId, ct).ConfigureAwait(false);
-
-        if (_quorum != null)
-        {
-            try
-            {
-                await _quorum.OpenApproveMemberQuorumAsync(
-                        groupIdKey,
-                        crId.ToString("N"),
-                        user.NetworkIdShort,
-                        targetId,
-                        eligible,
-                        ct)
-                    .ConfigureAwait(false);
-            }
-            catch
-            {
-                // Local CR still proceeds; server tally is best-effort.
-            }
-        }
-
-        // Apply locally when quorum is auto-met (N=0) or required approvals is already 0.
-        if (GroupQuorumClient.RequiredApprovals(eligible.Count) == 0)
-        {
-            target.Status = (int)GroupMemberStatus.Active;
-            target.Role = (int)GroupMemberRole.Member;
-            await _repo.UpsertMemberAsync(target, ct).ConfigureAwait(false);
-            if (_quorum != null)
-            {
-                try
-                {
-                    await _quorum.UpsertAdmissionAsync(
-                            groupIdKey,
-                            targetId,
-                            GroupAdmissionStatusDto.Active,
-                            "Member",
-                            ct)
-                        .ConfigureAwait(false);
-                }
-                catch
-                {
-                    // ignore
-                }
-            }
-        }
+        // The pending action is applied only after OpenCrQuorumAsync reports
+        // QuorumMet (including the N=0 auto-confirmed case).
+        await TryProcessQuorumActionsAsync(ct).ConfigureAwait(false);
 
         group.UpdatedUtcTicks = DateTime.UtcNow.Ticks;
         await _repo.UpdateGroupAsync(group, ct).ConfigureAwait(false);
@@ -566,7 +501,7 @@ public sealed class SqliteGroupService : IGroupService
                 .ConfigureAwait(false);
         }
 
-        if (status is { QuorumMet: true } && approve)
+        if (status is { QuorumMet: true, Expired: false } && approve)
         {
             var target = await _repo.GetMemberAsync(user.Id, groupIdKey, targetNetworkId.Trim(), ct)
                 .ConfigureAwait(false);
@@ -638,9 +573,13 @@ public sealed class SqliteGroupService : IGroupService
         if (me == null || me.Role != (int)GroupMemberRole.Owner || me.Status != (int)GroupMemberStatus.Active)
             throw new InvalidOperationException("Only the active owner can set attachment policy.");
 
-        ApplyPolicy(group, request.Policy);
-        group.UpdatedUtcTicks = DateTime.UtcNow.Ticks;
-        await _repo.UpdateGroupAsync(group, ct).ConfigureAwait(false);
+        var crId = Guid.NewGuid();
+        var payload = GroupCrPayloadCodec.EncodeSetAttachmentPolicy(
+            crId, request.GroupId, user.NetworkIdShort, request.Policy);
+        await EnqueueQuorumActionAsync(
+                user, group, crId, GroupCrChangeType.SetAttachmentPolicy, payload, ct)
+            .ConfigureAwait(false);
+        await TryProcessQuorumActionsAsync(ct).ConfigureAwait(false);
     }
 
     public async Task BanMemberAsync(BanMemberRequest request, CancellationToken ct = default)
@@ -666,10 +605,20 @@ public sealed class SqliteGroupService : IGroupService
         if (target.Role == (int)GroupMemberRole.Owner)
             throw new InvalidOperationException("Cannot ban the owner.");
 
-        target.Status = (int)GroupMemberStatus.Banned;
-        target.BanReason = (int)request.Reason;
-        target.BanComment = BanReasonCatalog.ClampComment(request.Comment);
-        await _repo.UpsertMemberAsync(target, ct).ConfigureAwait(false);
+        var group = await _repo.GetGroupAsync(user.Id, groupIdKey, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("Group not found.");
+        var crId = Guid.NewGuid();
+        var payload = GroupCrPayloadCodec.EncodeBanMember(
+            crId,
+            request.GroupId,
+            user.NetworkIdShort,
+            request.TargetNetworkId,
+            request.Reason,
+            request.Comment);
+        await EnqueueQuorumActionAsync(
+                user, group, crId, GroupCrChangeType.BanMember, payload, ct)
+            .ConfigureAwait(false);
+        await TryProcessQuorumActionsAsync(ct).ConfigureAwait(false);
     }
 
     public async Task UnbanMemberAsync(UnbanMemberRequest request, CancellationToken ct = default)
@@ -686,8 +635,15 @@ public sealed class SqliteGroupService : IGroupService
         var target = await _repo.GetMemberAsync(user.Id, groupIdKey, request.TargetNetworkId, ct)
                          .ConfigureAwait(false)
                      ?? throw new InvalidOperationException("Member not found.");
-        target.Status = (int)GroupMemberStatus.Active;
-        await _repo.UpsertMemberAsync(target, ct).ConfigureAwait(false);
+        var group = await _repo.GetGroupAsync(user.Id, groupIdKey, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("Group not found.");
+        var crId = Guid.NewGuid();
+        var payload = GroupCrPayloadCodec.EncodeUnbanMember(
+            crId, request.GroupId, user.NetworkIdShort, request.TargetNetworkId);
+        await EnqueueQuorumActionAsync(
+                user, group, crId, GroupCrChangeType.UnbanMember, payload, ct)
+            .ConfigureAwait(false);
+        await TryProcessQuorumActionsAsync(ct).ConfigureAwait(false);
     }
 
     public bool CanOpenDirectChat(GroupMemberView member, GroupMemberStatus myStatus)
@@ -1023,21 +979,476 @@ public sealed class SqliteGroupService : IGroupService
                 .ConfigureAwait(false);
         }
 
-        if (string.Equals(changeType, "ApproveMember", StringComparison.Ordinal))
+        if (IsGatedActionChangeType(changeType))
         {
-            var actor = await _repo.GetMemberAsync(user.Id, groupKey, envelope.SenderNetworkId, ct)
+            return await ReceiveIncomingGatedCrAsync(user, groupKey, envelope, ct)
                 .ConfigureAwait(false);
-            if (actor == null ||
-                actor.Status != (int)GroupMemberStatus.Active ||
-                actor.Role is not ((int)GroupMemberRole.Owner or (int)GroupMemberRole.Admin))
-                return false;
-            await QueuePendingVoteAsync(
-                user, envelope.GroupId, envelope.SubjectId, approve: true,
-                envelope.SenderNetworkId, ct).ConfigureAwait(false);
-            return true;
         }
 
         return false;
+    }
+
+    private async Task<bool> ReceiveIncomingGatedCrAsync(
+        UserEntity user,
+        string groupKey,
+        GroupSignedEnvelope envelope,
+        CancellationToken ct)
+    {
+        if (!GroupRepository.TryParseGroupId(groupKey, out var groupGuid) ||
+            envelope.GroupId != groupGuid ||
+            !TryReadGatedAction(
+                envelope.Body,
+                out var changeType, out var bodyCrId, out var bodyGroupId,
+                out var initiator, out var target, out _, out _) ||
+            bodyCrId != envelope.SubjectId ||
+            bodyGroupId != envelope.GroupId ||
+            !string.Equals(initiator, envelope.SenderNetworkId, StringComparison.Ordinal))
+        {
+            await QueuePendingVoteAsync(
+                user, envelope.GroupId, envelope.SubjectId, approve: false,
+                envelope.SenderNetworkId, ct).ConfigureAwait(false);
+            return false;
+        }
+
+        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        if (me == null || me.IsBot || me.Status != (int)GroupMemberStatus.Active)
+            return false;
+        if (!await IsGatedActionInitiatorAuthorizedAsync(
+                user, groupKey, changeType, initiator, target, ct).ConfigureAwait(false))
+        {
+            await QueuePendingVoteAsync(
+                user, envelope.GroupId, envelope.SubjectId, approve: false,
+                envelope.SenderNetworkId, ct).ConfigureAwait(false);
+            return false;
+        }
+
+        var pending = await _repo.ListPendingActionsAsync(user.Id, ct).ConfigureAwait(false);
+        var alreadyPending = pending.Any(p =>
+            string.Equals(p.CrId, envelope.SubjectId.ToString("N"), StringComparison.Ordinal) &&
+            string.Equals(p.GroupId, groupKey, StringComparison.Ordinal));
+        if (!alreadyPending)
+        {
+            var created = envelope.CreatedUtc.Kind == DateTimeKind.Utc
+                ? envelope.CreatedUtc
+                : DateTime.SpecifyKind(envelope.CreatedUtc, DateTimeKind.Utc);
+            await _repo.UpsertPendingActionAsync(new GroupPendingActionEntity
+            {
+                CrId = envelope.SubjectId.ToString("N"),
+                UserId = user.Id,
+                GroupId = groupKey,
+                ChangeType = changeType,
+                PayloadBlob = envelope.Body,
+                CreatedUtcTicks = created.Ticks
+            }, ct).ConfigureAwait(false);
+            await _repo.DeletePendingVoteAsync(user.Id, envelope.SubjectId.ToString("N"), ct)
+                .ConfigureAwait(false);
+            await QueuePendingVoteAsync(
+                user, envelope.GroupId, envelope.SubjectId, approve: true,
+                envelope.SenderNetworkId, ct).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Best-effort immediate run after a local request; the background worker retries.
+    /// </summary>
+    private async Task TryProcessQuorumActionsAsync(CancellationToken ct)
+    {
+        try
+        {
+            await ProcessQuorumActionsAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The worker retries opening, voting, and status polling.
+        }
+    }
+
+    /// <summary>
+    /// Polls and applies quorum-governed member and policy actions. Called by the CR worker.
+    /// Both the initiator's outbox and received pending CRs use the same local apply path.
+    /// No state is changed until the server reports QuorumMet without expiry.
+    /// </summary>
+    public async Task ProcessQuorumActionsAsync(CancellationToken ct = default)
+    {
+        if (_quorum == null)
+            return;
+        var user = RequireUser();
+        var pending = await _repo.ListPendingActionsAsync(user.Id, ct).ConfigureAwait(false);
+        var pendingIds = pending
+            .Select(p => p.CrId)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var changeType in GatedActionChangeTypes)
+        {
+            var outboxes = await _repo
+                .ListOutboxesByChangeTypeAsync(user.Id, changeType, ct)
+                .ConfigureAwait(false);
+            foreach (var outbox in outboxes)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!pendingIds.Contains(outbox.CrId))
+                    continue;
+                await ProcessOutgoingQuorumActionAsync(user, outbox, ct).ConfigureAwait(false);
+            }
+        }
+
+        // Outgoing processing above may have applied and removed rows. Reload so the
+        // same action is never applied twice in one tick.
+        pending = await _repo.ListPendingActionsAsync(user.Id, ct).ConfigureAwait(false);
+        foreach (var row in pending)
+        {
+            ct.ThrowIfCancellationRequested();
+            await ProcessIncomingQuorumActionAsync(user, row, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task ProcessOutgoingQuorumActionAsync(
+        UserEntity user,
+        GroupCrOutboxEntity outbox,
+        CancellationToken ct)
+    {
+        if (_quorum == null ||
+            !Guid.TryParseExact(outbox.CrId, "N", out var crId) ||
+            !GroupRepository.TryParseGroupId(outbox.GroupId, out var groupGuid))
+        {
+            await _repo.DeletePendingActionAsync(user.Id, outbox.CrId, ct).ConfigureAwait(false);
+            return;
+        }
+        if (!TryReadGatedAction(
+                outbox.PayloadBlob,
+                out var changeType, out var bodyCrId, out var bodyGroupId,
+                out var initiator, out var target, out _, out _) ||
+            !string.Equals(changeType, outbox.ChangeType, StringComparison.Ordinal) ||
+            bodyCrId != crId ||
+            bodyGroupId != groupGuid ||
+            !string.Equals(initiator, user.NetworkIdShort, StringComparison.Ordinal) ||
+            IsQuorumActionExpired(outbox.CreatedUtcTicks) ||
+            !await IsGatedActionInitiatorAuthorizedAsync(
+                    user, outbox.GroupId, changeType, initiator, target, ct).ConfigureAwait(false))
+        {
+            await _repo.DeletePendingActionAsync(user.Id, outbox.CrId, ct).ConfigureAwait(false);
+            return;
+        }
+
+        var eligible = await ListEligibleDeleteVotersAsync(
+                user, outbox.GroupId, initiator, ct)
+            .ConfigureAwait(false);
+        try
+        {
+            await _quorum.OpenCrQuorumAsync(
+                    outbox.GroupId,
+                    outbox.CrId,
+                    initiator,
+                    changeType,
+                    string.IsNullOrWhiteSpace(target) ? null : target,
+                    eligible,
+                    ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A session may already be open; the status lookup below is authoritative.
+        }
+
+        var status = await _quorum.GetQuorumStatusAsync(outbox.GroupId, outbox.CrId, ct)
+            .ConfigureAwait(false);
+        if (status == null || status.Expired)
+        {
+            if (status is { Expired: true })
+                await _repo.DeletePendingActionAsync(user.Id, outbox.CrId, ct).ConfigureAwait(false);
+            return;
+        }
+        if (!status.QuorumMet)
+            return;
+
+        await ApplyAcceptedGatedActionAsync(user, outbox.GroupId, changeType, outbox.PayloadBlob, ct)
+            .ConfigureAwait(false);
+        await _repo.DeletePendingActionAsync(user.Id, outbox.CrId, ct).ConfigureAwait(false);
+    }
+
+    private async Task ProcessIncomingQuorumActionAsync(
+        UserEntity user,
+        GroupPendingActionEntity pending,
+        CancellationToken ct)
+    {
+        if (_quorum == null ||
+            !Guid.TryParseExact(pending.CrId, "N", out var crId) ||
+            !GroupRepository.TryParseGroupId(pending.GroupId, out var groupGuid) ||
+            !TryReadGatedAction(
+                pending.PayloadBlob,
+                out var changeType, out var bodyCrId, out var bodyGroupId,
+                out var initiator, out var target, out _, out _) ||
+            !string.Equals(changeType, pending.ChangeType, StringComparison.Ordinal) ||
+            bodyCrId != crId ||
+            bodyGroupId != groupGuid ||
+            IsQuorumActionExpired(pending.CreatedUtcTicks) ||
+            !await IsGatedActionInitiatorAuthorizedAsync(
+                    user, pending.GroupId, changeType, initiator, target, ct).ConfigureAwait(false))
+        {
+            await _repo.DeletePendingActionAsync(user.Id, pending.CrId, ct).ConfigureAwait(false);
+            return;
+        }
+
+        var status = await _quorum.GetQuorumStatusAsync(pending.GroupId, pending.CrId, ct)
+            .ConfigureAwait(false);
+        if (status == null)
+            return;
+        if (status.Expired)
+        {
+            await _repo.DeletePendingActionAsync(user.Id, pending.CrId, ct).ConfigureAwait(false);
+            return;
+        }
+        if (!status.QuorumMet)
+            return;
+
+        await ApplyAcceptedGatedActionAsync(
+                user, pending.GroupId, changeType, pending.PayloadBlob, ct)
+            .ConfigureAwait(false);
+        await _repo.DeletePendingActionAsync(user.Id, pending.CrId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Applies one validated and quorum-accepted action. Exposed internally for tests that
+    /// simulate the accepted QuorumMet result; production callers only reach it through
+    /// ProcessQuorumActionsAsync after checking the server status.
+    /// </summary>
+    internal Task<bool> ApplyAcceptedGatedActionAsync(
+        string groupKey,
+        string changeType,
+        byte[] payload,
+        CancellationToken ct = default) =>
+        ApplyAcceptedGatedActionAsync(RequireUser(), groupKey, changeType, payload, ct);
+
+    private async Task<bool> ApplyAcceptedGatedActionAsync(
+        UserEntity user,
+        string groupKey,
+        string changeType,
+        byte[] payload,
+        CancellationToken ct)
+    {
+        if (!GroupRepository.TryParseGroupId(groupKey, out var groupGuid) ||
+            !IsGatedActionChangeType(changeType) ||
+            !TryReadGatedAction(
+                payload,
+                out var bodyChangeType, out _, out var bodyGroupId,
+                out var initiator, out var target,
+                out var memberChange, out var policyChange) ||
+            !string.Equals(bodyChangeType, changeType, StringComparison.Ordinal) ||
+            bodyGroupId != groupGuid)
+            return false;
+
+        var group = await _repo.GetGroupAsync(user.Id, groupKey, ct).ConfigureAwait(false);
+        if (group == null)
+            return false;
+        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        if (me == null || me.IsBot || me.Status != (int)GroupMemberStatus.Active)
+            return false;
+        if (!await IsGatedActionInitiatorAuthorizedAsync(
+                user, groupKey, changeType, initiator, target, ct).ConfigureAwait(false))
+            return false;
+
+        if (changeType == GroupCrChangeType.SetAttachmentPolicy)
+        {
+            if (policyChange == null)
+                return false;
+            ApplyPolicy(group, policyChange.Policy);
+            group.UpdatedUtcTicks = DateTime.UtcNow.Ticks;
+            await _repo.UpdateGroupAsync(group, ct).ConfigureAwait(false);
+            RaiseGroupsChanged();
+            return true;
+        }
+
+        if (memberChange == null)
+            return false;
+        var targetId = memberChange.TargetNetworkId;
+        var targetMember = await _repo.GetMemberAsync(user.Id, groupKey, targetId, ct)
+            .ConfigureAwait(false);
+        var changed = false;
+        switch (changeType)
+        {
+            case GroupCrChangeType.AddMember:
+                if (targetMember == null)
+                {
+                    await _repo.UpsertMemberAsync(new GroupMemberEntity
+                    {
+                        UserId = user.Id,
+                        GroupId = groupKey,
+                        NetworkId = targetId,
+                        DisplayName = targetId,
+                        Role = (int)GroupMemberRole.Member,
+                        Status = (int)GroupMemberStatus.PendingJoin
+                    }, ct).ConfigureAwait(false);
+                    changed = true;
+                }
+                else if (targetMember.Status is not ((int)GroupMemberStatus.Active
+                             or (int)GroupMemberStatus.Banned))
+                {
+                    targetMember.Status = (int)GroupMemberStatus.PendingJoin;
+                    targetMember.Role = (int)GroupMemberRole.Member;
+                    await _repo.UpsertMemberAsync(targetMember, ct).ConfigureAwait(false);
+                    changed = true;
+                }
+                break;
+
+            case GroupCrChangeType.ApproveMember:
+                if (targetMember == null)
+                {
+                    await _repo.UpsertMemberAsync(new GroupMemberEntity
+                    {
+                        UserId = user.Id,
+                        GroupId = groupKey,
+                        NetworkId = targetId,
+                        DisplayName = targetId,
+                        Role = (int)GroupMemberRole.Member,
+                        Status = (int)GroupMemberStatus.Active
+                    }, ct).ConfigureAwait(false);
+                    changed = true;
+                }
+                else if (targetMember.Status == (int)GroupMemberStatus.Banned)
+                {
+                    return false;
+                }
+                else if (targetMember.Status != (int)GroupMemberStatus.Active)
+                {
+                    targetMember.Status = (int)GroupMemberStatus.Active;
+                    targetMember.Role = (int)GroupMemberRole.Member;
+                    await _repo.UpsertMemberAsync(targetMember, ct).ConfigureAwait(false);
+                    changed = true;
+                }
+                break;
+
+            case GroupCrChangeType.BanMember:
+                if (targetMember == null || memberChange.BanReason == null)
+                    return false;
+                targetMember.Status = (int)GroupMemberStatus.Banned;
+                targetMember.BanReason = (int)memberChange.BanReason.Value;
+                targetMember.BanComment = memberChange.BanComment ?? "";
+                await _repo.UpsertMemberAsync(targetMember, ct).ConfigureAwait(false);
+                changed = true;
+                break;
+
+            case GroupCrChangeType.UnbanMember:
+                if (targetMember == null)
+                    return false;
+                if (targetMember.Status != (int)GroupMemberStatus.Active)
+                {
+                    targetMember.Status = (int)GroupMemberStatus.Active;
+                    await _repo.UpsertMemberAsync(targetMember, ct).ConfigureAwait(false);
+                    changed = true;
+                }
+                break;
+
+            default:
+                return false;
+        }
+
+        if (changed)
+            RaiseGroupsChanged();
+        return true;
+    }
+
+    private async Task<bool> IsGatedActionInitiatorAuthorizedAsync(
+        UserEntity user,
+        string groupKey,
+        string changeType,
+        string initiatorNetworkId,
+        string targetNetworkId,
+        CancellationToken ct)
+    {
+        var actor = await _repo.GetMemberAsync(user.Id, groupKey, initiatorNetworkId, ct)
+            .ConfigureAwait(false);
+        if (actor == null || actor.IsBot || actor.Status != (int)GroupMemberStatus.Active)
+            return false;
+        if (changeType == GroupCrChangeType.SetAttachmentPolicy)
+            return actor.Role == (int)GroupMemberRole.Owner;
+        if (changeType is not (GroupCrChangeType.AddMember
+            or GroupCrChangeType.ApproveMember
+            or GroupCrChangeType.BanMember
+            or GroupCrChangeType.UnbanMember))
+            return false;
+        if (actor.Role is not ((int)GroupMemberRole.Owner or (int)GroupMemberRole.Admin))
+            return false;
+        if (changeType is GroupCrChangeType.BanMember or GroupCrChangeType.UnbanMember)
+        {
+            var target = await _repo.GetMemberAsync(user.Id, groupKey, targetNetworkId, ct)
+                .ConfigureAwait(false);
+            if (target != null)
+            {
+                if (target.Role == (int)GroupMemberRole.Owner)
+                    return false;
+                if (actor.Role != (int)GroupMemberRole.Owner &&
+                    target.Role is (int)GroupMemberRole.Owner or (int)GroupMemberRole.Admin)
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static readonly string[] GatedActionChangeTypes =
+    [
+        GroupCrChangeType.AddMember,
+        GroupCrChangeType.ApproveMember,
+        GroupCrChangeType.BanMember,
+        GroupCrChangeType.UnbanMember,
+        GroupCrChangeType.SetAttachmentPolicy
+    ];
+
+    private static bool IsGatedActionChangeType(string changeType) =>
+        changeType is GroupCrChangeType.AddMember
+            or GroupCrChangeType.ApproveMember
+            or GroupCrChangeType.BanMember
+            or GroupCrChangeType.UnbanMember
+            or GroupCrChangeType.SetAttachmentPolicy;
+
+    internal static bool IsQuorumActionExpired(long createdUtcTicks) =>
+        createdUtcTicks > 0 &&
+        DateTime.UtcNow - new DateTime(createdUtcTicks, DateTimeKind.Utc) > GroupQuorumRules.OpenCrTimeout;
+
+    private static bool TryReadGatedAction(
+        byte[]? payload,
+        out string changeType,
+        out Guid crId,
+        out Guid groupId,
+        out string initiator,
+        out string target,
+        out GroupMemberChangeCr? memberChange,
+        out GroupAttachmentPolicyCr? policyChange)
+    {
+        changeType = "";
+        crId = Guid.Empty;
+        groupId = Guid.Empty;
+        initiator = "";
+        target = "";
+        memberChange = null;
+        policyChange = null;
+        if (payload == null || payload.Length == 0 ||
+            !GroupCrPayloadCodec.TryReadChangeType(payload, out var parsedType) ||
+            !IsGatedActionChangeType(parsedType))
+            return false;
+
+        if (parsedType == GroupCrChangeType.SetAttachmentPolicy)
+        {
+            if (!GroupCrPayloadCodec.TryReadAttachmentPolicy(payload, out policyChange) ||
+                policyChange == null)
+                return false;
+            changeType = parsedType;
+            crId = policyChange.CrId;
+            groupId = policyChange.GroupId;
+            initiator = policyChange.InitiatorNetworkId;
+            return true;
+        }
+
+        if (!GroupCrPayloadCodec.TryReadMemberChange(payload, out memberChange) ||
+            memberChange == null)
+            return false;
+        changeType = memberChange.ChangeType;
+        crId = memberChange.CrId;
+        groupId = memberChange.GroupId;
+        initiator = memberChange.InitiatorNetworkId;
+        target = memberChange.TargetNetworkId;
+        return true;
     }
 
     /// <summary>
@@ -1721,34 +2132,9 @@ public sealed class SqliteGroupService : IGroupService
 
         var payload = GroupCrPayloadCodec.EncodeApproveMember(
             crId, groupGuid, user.NetworkIdShort, targetNetworkId);
-
-        var servers = await _servers.ListByUserAsync(user.Id, ct).ConfigureAwait(false);
-        var targets = servers
-            .Where(s => s.Active)
-            .Select(s => new GroupCrOutboxTargetEntity
-            {
-                TargetKind = GroupCrOutboxTargetKind.MessengerServer,
-                TargetKey = GroupRepository.MessengerServerTargetKey(s.BaseUrl, s.FingerprintSha256),
-                Status = (int)GroupCrOutboxTargetStatus.Pending
-            })
-            .ToList();
-
-        var now = DateTime.UtcNow.Ticks;
-        var outbox = new GroupCrOutboxEntity
-        {
-            OutboxId = Guid.NewGuid().ToString("N"),
-            UserId = user.Id,
-            GroupId = group.GroupId,
-            CrId = crId.ToString("N"),
-            ChangeType = GroupCrChangeType.ApproveMember,
-            PayloadBlob = payload,
-            RetentionClass = 0,
-            CreatedUtcTicks = now,
-            NextAttemptUtcTicks = now
-        };
-        await _repo.TryEnqueueOutboxAsync(outbox, targets, ct).ConfigureAwait(false);
-        if (GroupRepository.TryParseGroupId(group.GroupId, out var gid))
-            RaiseSyncStatusChanged(gid);
+        await EnqueueQuorumActionAsync(
+                user, group, crId, GroupCrChangeType.ApproveMember, payload, ct)
+            .ConfigureAwait(false);
     }
 
     private async Task EnqueueAddMemberAsync(
@@ -1763,22 +2149,23 @@ public sealed class SqliteGroupService : IGroupService
         var crId = Guid.NewGuid();
         var payload = GroupCrPayloadCodec.EncodeAddMember(
             crId, groupGuid, user.NetworkIdShort, targetNetworkId);
-
-        var servers = await _servers.ListByUserAsync(user.Id, ct).ConfigureAwait(false);
-        var targets = servers
-            .Where(s => s.Active)
-            .Select(s => new GroupCrOutboxTargetEntity
-            {
-                TargetKind = GroupCrOutboxTargetKind.MessengerServer,
-                TargetKey = GroupRepository.MessengerServerTargetKey(s.BaseUrl, s.FingerprintSha256),
-                Status = (int)GroupCrOutboxTargetStatus.Pending
-            })
-            .ToList();
-
         // Peer CR transports (UdpPeer/Bluetooth/LoRa) are not driven yet.
         // GroupInvite (0x34) already goes through IGroupInviteWireSender; do not enqueue
         // placeholder peer targets — they stay Pending forever and pin the sync UI.
+        await EnqueueQuorumActionAsync(
+                user, group, crId, GroupCrChangeType.AddMember, payload, ct)
+            .ConfigureAwait(false);
+    }
 
+    private async Task EnqueueQuorumActionAsync(
+        UserEntity user,
+        GroupEntity group,
+        Guid crId,
+        string changeType,
+        byte[] payload,
+        CancellationToken ct)
+    {
+        var targets = await ListActiveServerTargetsAsync(user, ct).ConfigureAwait(false);
         var now = DateTime.UtcNow.Ticks;
         var outbox = new GroupCrOutboxEntity
         {
@@ -1786,13 +2173,22 @@ public sealed class SqliteGroupService : IGroupService
             UserId = user.Id,
             GroupId = group.GroupId,
             CrId = crId.ToString("N"),
-            ChangeType = GroupCrChangeType.AddMember,
+            ChangeType = changeType,
             PayloadBlob = payload,
             RetentionClass = 0,
             CreatedUtcTicks = now,
             NextAttemptUtcTicks = now
         };
         await _repo.TryEnqueueOutboxAsync(outbox, targets, ct).ConfigureAwait(false);
+        await _repo.UpsertPendingActionAsync(new GroupPendingActionEntity
+        {
+            CrId = crId.ToString("N"),
+            UserId = user.Id,
+            GroupId = group.GroupId,
+            ChangeType = changeType,
+            PayloadBlob = payload,
+            CreatedUtcTicks = now
+        }, ct).ConfigureAwait(false);
         if (GroupRepository.TryParseGroupId(group.GroupId, out var gid))
             RaiseSyncStatusChanged(gid);
     }

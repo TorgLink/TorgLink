@@ -151,6 +151,7 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                 try
                 {
                     await _groups.ProcessDeleteMessageQuorumsAsync(ct).ConfigureAwait(false);
+                    await _groups.ProcessQuorumActionsAsync(ct).ConfigureAwait(false);
                     await _groups.ProcessPendingCrVotesAsync(ct).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
