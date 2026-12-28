@@ -4,6 +4,7 @@ using ShortP2P.Auth.Data;
 using ShortP2P.Client.Data;
 using ShortP2P.Client.Services;
 using ShortP2P.Client.Services.MessengerServers;
+using ShortP2P.Crypto;
 using TorgLink.Groups;
 
 namespace TorgLink.Groups.Tests;
@@ -16,14 +17,14 @@ public class SqliteGroupServiceIncomingTests
         var env = await TestEnvironment.CreateAsync();
         var groupId = Guid.NewGuid();
         var groupKey = GroupRepository.FormatGroupId(groupId);
-        await env.SeedGroupAsync(groupId, "alice", env.User.NetworkIdShort);
-        var messageId = await env.SeedMessageAsync(groupKey, "alice", "secret text");
+        await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
+        var messageId = await env.SeedMessageAsync(groupKey, env.AliceNetworkId, "secret text");
 
         var crId = Guid.NewGuid();
         var payload = GroupCrPayloadCodec.EncodeDeleteMessage(
-            crId, groupId, "alice", messageId, "alice", DateTime.UtcNow);
+            crId, groupId, env.AliceNetworkId, messageId, env.AliceNetworkId, env.AlicePrivateKey, DateTime.UtcNow);
         var accepted = await env.Service.ReceiveIncomingGroupPayloadAsync(
-            groupKey, Guid.NewGuid().ToString("N"), "alice", payload, DateTime.UtcNow);
+            groupKey, Guid.NewGuid().ToString("N"), env.AliceNetworkId, payload, DateTime.UtcNow);
 
         Assert.True(accepted);
         Assert.Null(await env.Repo.GetLocalMessageAsync(env.User.Id, messageId.ToString("N")));
@@ -37,17 +38,17 @@ public class SqliteGroupServiceIncomingTests
         var env = await TestEnvironment.CreateAsync();
         var groupId = Guid.NewGuid();
         var groupKey = GroupRepository.FormatGroupId(groupId);
-        await env.SeedGroupAsync(groupId, "alice", env.User.NetworkIdShort);
+        await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
         var messageId = await env.SeedMessageAsync(groupKey, env.User.NetworkIdShort, "bob's message");
 
         var crId = Guid.NewGuid();
         var payload = GroupCrPayloadCodec.EncodeDeleteMessage(
-            crId, groupId, "alice", messageId, env.User.NetworkIdShort, DateTime.UtcNow);
+            crId, groupId, env.AliceNetworkId, messageId, env.User.NetworkIdShort, env.AlicePrivateKey, DateTime.UtcNow);
         Assert.True(GroupCrPayloadCodec.TryReadDeleteMessage(payload, out var cr));
         Assert.NotNull(cr);
 
         var accepted = await env.Service.ReceiveIncomingGroupPayloadAsync(
-            groupKey, Guid.NewGuid().ToString("N"), "alice", payload, DateTime.UtcNow);
+            groupKey, Guid.NewGuid().ToString("N"), env.AliceNetworkId, payload, DateTime.UtcNow);
         Assert.True(accepted);
         Assert.NotNull(await env.Repo.GetLocalMessageAsync(env.User.Id, messageId.ToString("N")));
         Assert.Single(await env.Repo.ListPendingDeleteCrsAsync(env.User.Id));
@@ -66,17 +67,17 @@ public class SqliteGroupServiceIncomingTests
         var env = await TestEnvironment.CreateAsync();
         var groupId = Guid.NewGuid();
         var groupKey = GroupRepository.FormatGroupId(groupId);
-        await env.SeedGroupAsync(groupId, "alice", env.User.NetworkIdShort);
+        await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
         var messageId = Guid.NewGuid();
         var payload = Encoding.UTF8.GetBytes($"GLMSG|{groupKey}|0||hello from alice");
 
         var accepted = await env.Service.ReceiveIncomingGroupPayloadAsync(
-            groupKey, messageId.ToString("N"), "alice", payload, DateTime.UtcNow);
+            groupKey, messageId.ToString("N"), env.AliceNetworkId, payload, DateTime.UtcNow);
 
         Assert.True(accepted);
         var message = Assert.Single(await env.Service.ListLocalMessagesAsync(groupId));
         Assert.Equal(messageId, message.MessageId);
-        Assert.Equal("alice", message.SenderNetworkId);
+        Assert.Equal(env.AliceNetworkId, message.SenderNetworkId);
         Assert.Equal("hello from alice", message.Text);
         Assert.False(message.IsOutgoing);
     }
@@ -87,18 +88,18 @@ public class SqliteGroupServiceIncomingTests
         var env = await TestEnvironment.CreateAsync();
         var groupId = Guid.NewGuid();
         var groupKey = GroupRepository.FormatGroupId(groupId);
-        await env.SeedGroupAsync(groupId, "alice", env.User.NetworkIdShort);
+        await env.SeedGroupAsync(groupId, env.AliceNetworkId, env.User.NetworkIdShort);
         var messageId = Guid.NewGuid();
         var crPayload = GroupCrPayloadCodec.EncodeDeleteMessage(
-            Guid.NewGuid(), groupId, "alice", messageId, "alice", DateTime.UtcNow);
+            Guid.NewGuid(), groupId, env.AliceNetworkId, messageId, env.AliceNetworkId, env.AlicePrivateKey, DateTime.UtcNow);
 
         Assert.True(await env.Service.ReceiveIncomingGroupPayloadAsync(
-            groupKey, Guid.NewGuid().ToString("N"), "alice", crPayload, DateTime.UtcNow));
+            groupKey, Guid.NewGuid().ToString("N"), env.AliceNetworkId, crPayload, DateTime.UtcNow));
         Assert.Single(await env.Repo.ListPendingDeleteCrsAsync(env.User.Id));
 
         var addPayload = Encoding.UTF8.GetBytes($"GLMSG|{groupKey}|0||late content");
         Assert.True(await env.Service.ReceiveIncomingGroupPayloadAsync(
-            groupKey, messageId.ToString("N"), "alice", addPayload, DateTime.UtcNow));
+            groupKey, messageId.ToString("N"), env.AliceNetworkId, addPayload, DateTime.UtcNow));
 
         Assert.Null(await env.Repo.GetLocalMessageAsync(env.User.Id, messageId.ToString("N")));
         Assert.True(await env.Repo.IsMessageDeletedAsync(env.User.Id, groupKey, messageId.ToString("N")));
@@ -107,18 +108,28 @@ public class SqliteGroupServiceIncomingTests
 
     private sealed class TestEnvironment
     {
-        private TestEnvironment(AppDatabase db, GroupRepository repo, AuthService auth, SqliteGroupService service)
+        private TestEnvironment(
+            AppDatabase db,
+            GroupRepository repo,
+            AuthService auth,
+            SqliteGroupService service,
+            IdentityPrivateKey alicePrivateKey,
+            string aliceNetworkId)
         {
             Db = db;
             Repo = repo;
             Auth = auth;
             Service = service;
+            AlicePrivateKey = alicePrivateKey;
+            AliceNetworkId = aliceNetworkId;
         }
 
         public AppDatabase Db { get; }
         public GroupRepository Repo { get; }
         public AuthService Auth { get; }
         public SqliteGroupService Service { get; }
+        public IdentityPrivateKey AlicePrivateKey { get; }
+        public string AliceNetworkId { get; }
         public UserEntity User => Auth.CurrentUser!;
 
         public static async Task<TestEnvironment> CreateAsync()
@@ -132,7 +143,11 @@ public class SqliteGroupServiceIncomingTests
             var registered = await auth.RegisterAsync("Bob", "test-password");
             Assert.True(registered.ok, registered.error);
             var service = new SqliteGroupService(repo, new StubMessengerServers(), auth);
-            return new TestEnvironment(db, repo, auth, service);
+            var aliceKeys = P2PCrypto.GenerateKeyPair();
+            var aliceNetworkId = CompressedNetworkId
+                .FromIdentityPublicKey(aliceKeys.PublicKey)
+                .ToShortString();
+            return new TestEnvironment(db, repo, auth, service, aliceKeys.PrivateKey, aliceNetworkId);
         }
 
         public async Task SeedGroupAsync(Guid groupId, string ownerNetworkId, string memberNetworkId)
@@ -180,7 +195,7 @@ public class SqliteGroupServiceIncomingTests
                 UserId = User.Id,
                 GroupId = groupKey,
                 Kind = (int)GroupLocalMessageKind.Text,
-                SenderDisplayName = senderNetworkId == "alice" ? "Alice" : "Bob",
+                SenderDisplayName = senderNetworkId == AliceNetworkId ? "Alice" : "Bob",
                 SenderNetworkId = senderNetworkId,
                 CreatedUtcTicks = DateTime.UtcNow.Ticks,
                 Text = text,

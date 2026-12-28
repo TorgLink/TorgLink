@@ -1,7 +1,10 @@
 using System;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ShortP2P.Auth.Data;
+using ShortP2P.Crypto;
 
 namespace TorgLink.Groups;
 
@@ -84,23 +87,38 @@ public static class GroupCrPayloadCodec
         string initiatorNetworkId,
         Guid targetMessageId,
         string? targetAuthorNetworkId = null,
+        IdentityPrivateKey? signerPrivateKey = null,
         DateTime? createdUtc = null)
     {
         if (string.IsNullOrWhiteSpace(initiatorNetworkId))
             throw new ArgumentException("InitiatorNetworkId is required.", nameof(initiatorNetworkId));
+        if (signerPrivateKey == null)
+            throw new ArgumentNullException(nameof(signerPrivateKey));
 
+        var initiator = initiatorNetworkId.Trim();
+        if (!CompressedNetworkId.TryParseShortString(initiator, out var parsedInitiator) ||
+            !parsedInitiator.MatchesIdentityPublicKey(signerPrivateKey.PublicKey))
+            throw new ArgumentException(
+                "InitiatorNetworkId must match the signing identity.", nameof(initiatorNetworkId));
+        var targetAuthor = string.IsNullOrWhiteSpace(targetAuthorNetworkId)
+            ? null
+            : targetAuthorNetworkId.Trim();
+        var created = (createdUtc ?? DateTime.UtcNow).ToUniversalTime();
+        var signedBytes = BuildDeleteMessageSigningBytes(
+            crId, groupId, initiator, targetMessageId, targetAuthor, created);
+        var signature = IdentitySign.Sign(signerPrivateKey, signedBytes);
         var body = new DeleteMessageBody
         {
             Version = EnvelopeVersion,
             CrId = crId.ToString("N"),
             GroupId = groupId.ToString("N"),
             ChangeType = "DeleteMessage",
-            InitiatorNetworkId = initiatorNetworkId.Trim(),
+            InitiatorNetworkId = initiator,
             TargetMessageId = targetMessageId.ToString("N"),
-            TargetAuthorNetworkId = string.IsNullOrWhiteSpace(targetAuthorNetworkId)
-                ? null
-                : targetAuthorNetworkId!.Trim(),
-            CreatedUtc = createdUtc ?? DateTime.UtcNow
+            TargetAuthorNetworkId = targetAuthor,
+            CreatedUtc = created,
+            InitiatorPublicKey = IdentityKeySerializer.SerializePublic(signerPrivateKey.PublicKey),
+            Signature = Convert.ToBase64String(signature)
         };
         return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(body, JsonOptions));
     }
@@ -181,7 +199,30 @@ public static class GroupCrPayloadCodec
 
             if (!root.TryGetProperty("createdUtc", out var createdElement))
                 return false;
-            var createdUtc = createdElement.GetDateTime();
+            var createdUtc = createdElement.GetDateTime().ToUniversalTime();
+            if (!root.TryGetProperty("initiatorPublicKey", out var publicKeyElement))
+                return false;
+            if (!root.TryGetProperty("signature", out var signatureElement))
+                return false;
+            var publicKeyJson = publicKeyElement.GetString()?.Trim() ?? "";
+            if (!IdentityKeySerializer.TryDeserializePublic(publicKeyJson, out var publicKey))
+                return false;
+            if (!CompressedNetworkId.TryParseShortString(initiator, out var parsedInitiator) ||
+                !parsedInitiator.MatchesIdentityPublicKey(publicKey))
+                return false;
+            byte[] signature;
+            try
+            {
+                signature = Convert.FromBase64String(signatureElement.GetString() ?? "");
+            }
+            catch
+            {
+                return false;
+            }
+            var signedBytes = BuildDeleteMessageSigningBytes(
+                crId, groupId, initiator, targetMessageId, targetAuthor, createdUtc);
+            if (!IdentitySign.Verify(publicKey, signedBytes, signature))
+                return false;
 
             message = new GroupDeleteMessageCr
             {
@@ -190,7 +231,9 @@ public static class GroupCrPayloadCodec
                 InitiatorNetworkId = initiator,
                 TargetMessageId = targetMessageId,
                 TargetAuthorNetworkId = targetAuthor,
-                CreatedUtc = createdUtc
+                CreatedUtc = createdUtc,
+                InitiatorPublicKeyJson = publicKeyJson,
+                SignatureBase64 = signatureElement.GetString() ?? ""
             };
             return true;
         }
@@ -207,6 +250,25 @@ public static class GroupCrPayloadCodec
             return false;
         var raw = element.GetString();
         return !string.IsNullOrWhiteSpace(raw) && Guid.TryParse(raw, out value) && value != Guid.Empty;
+    }
+
+    private static byte[] BuildDeleteMessageSigningBytes(
+        Guid crId,
+        Guid groupId,
+        string initiatorNetworkId,
+        Guid targetMessageId,
+        string? targetAuthorNetworkId,
+        DateTime createdUtc)
+    {
+        var canonical =
+            "DeleteMessage|" + EnvelopeVersion.ToString(CultureInfo.InvariantCulture) +
+            "|" + crId.ToString("N") +
+            "|" + groupId.ToString("N") +
+            "|" + initiatorNetworkId +
+            "|" + targetMessageId.ToString("N") +
+            "|" + (targetAuthorNetworkId ?? "") +
+            "|" + createdUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        return Encoding.UTF8.GetBytes(canonical);
     }
 
     private sealed class StatePublishBody
@@ -254,6 +316,8 @@ public static class GroupCrPayloadCodec
         public string TargetMessageId { get; set; } = "";
         public string? TargetAuthorNetworkId { get; set; }
         public DateTime CreatedUtc { get; set; }
+        public string InitiatorPublicKey { get; set; } = "";
+        public string Signature { get; set; } = "";
     }
 
     private sealed class VoteBody

@@ -849,7 +849,8 @@ public sealed class SqliteGroupService : IGroupService
             groupGuid,
             user.NetworkIdShort,
             messageId,
-            row.SenderNetworkId);
+            row.SenderNetworkId,
+            _auth.GetCurrentPrivateKey());
         var targets = await ListActiveServerTargetsAsync(user, ct).ConfigureAwait(false);
         var now = DateTimeOffset.UtcNow;
         var outbox = new GroupCrOutboxEntity
@@ -1045,6 +1046,9 @@ public sealed class SqliteGroupService : IGroupService
             if (IsSelfDelete(cr))
                 continue;
 
+            // The CR has already passed NetworkId/GroupId/signature validation when it was
+            // stored. Eligible Active human devices now cast their approval automatically.
+            await TryCastAutoDeleteVoteAsync(user, pending.GroupId, cr, ct).ConfigureAwait(false);
             var status = await _quorum.GetQuorumStatusAsync(pending.GroupId, pending.CrId, ct)
                 .ConfigureAwait(false);
             if (status == null)
@@ -1056,6 +1060,44 @@ public sealed class SqliteGroupService : IGroupService
             }
             if (status.QuorumMet)
                 await ApplyAcceptedDeleteCrAsync(user, pending.GroupId, cr, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task TryCastAutoDeleteVoteAsync(
+        UserEntity user,
+        string groupKey,
+        GroupDeleteMessageCr cr,
+        CancellationToken ct)
+    {
+        if (_quorum == null ||
+            string.Equals(cr.InitiatorNetworkId, user.NetworkIdShort, StringComparison.Ordinal))
+            return;
+        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        if (me == null || me.IsBot || me.Status != (int)GroupMemberStatus.Active)
+            return;
+        var initiator = await _repo.GetMemberAsync(user.Id, groupKey, cr.InitiatorNetworkId, ct)
+            .ConfigureAwait(false);
+        if (initiator == null ||
+            initiator.Status != (int)GroupMemberStatus.Active ||
+            initiator.Role is not ((int)GroupMemberRole.Owner or (int)GroupMemberRole.Admin))
+            return;
+
+        try
+        {
+            var vote = GroupCrPayloadCodec.EncodeVote(
+                cr.CrId, cr.GroupId, user.NetworkIdShort, approve: true);
+            await _quorum.SubmitEncryptedVoteAsync(
+                    groupKey,
+                    cr.CrId.ToString("N"),
+                    user.NetworkIdShort,
+                    approve: true,
+                    vote,
+                    ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Retry on the next worker tick; the quorum session may not be open yet.
         }
     }
 
