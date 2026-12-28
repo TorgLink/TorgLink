@@ -101,6 +101,28 @@ public interface IGroupService
     /// </summary>
     Task AppendLocalMessageAsync(Guid groupId, GroupLocalMessage message, CancellationToken ct = default);
 
+    /// <summary>Actions available to the current local user for one group message.</summary>
+    Task<GroupMessageActionPermissions> GetMessageActionsAsync(
+        Guid groupId,
+        Guid messageId,
+        CancellationToken ct = default);
+
+    /// <summary>Edit the text/caption of the current author's own message in place.</summary>
+    Task EditLocalMessageAsync(
+        Guid groupId,
+        Guid messageId,
+        string newText,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Request deletion of a group message. A self-delete is applied immediately and broadcast;
+    /// deletion of another member's message stays pending until the CR reaches quorum.
+    /// </summary>
+    Task RequestDeleteMessageAsync(
+        Guid groupId,
+        Guid messageId,
+        CancellationToken ct = default);
+
     /// <summary>Reset a failed outgoing message to Pending and schedule an immediate retry.</summary>
     Task RetryFailedLocalMessageAsync(Guid groupId, Guid messageId, CancellationToken ct = default);
 }

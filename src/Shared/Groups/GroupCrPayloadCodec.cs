@@ -77,6 +77,34 @@ public static class GroupCrPayloadCodec
         return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(body, JsonOptions));
     }
 
+    /// <summary>DeleteMessage CR: identifiers only, no message text or attachment bytes (TRL-107).</summary>
+    public static byte[] EncodeDeleteMessage(
+        Guid crId,
+        Guid groupId,
+        string initiatorNetworkId,
+        Guid targetMessageId,
+        string? targetAuthorNetworkId = null,
+        DateTime? createdUtc = null)
+    {
+        if (string.IsNullOrWhiteSpace(initiatorNetworkId))
+            throw new ArgumentException("InitiatorNetworkId is required.", nameof(initiatorNetworkId));
+
+        var body = new DeleteMessageBody
+        {
+            Version = EnvelopeVersion,
+            CrId = crId.ToString("N"),
+            GroupId = groupId.ToString("N"),
+            ChangeType = "DeleteMessage",
+            InitiatorNetworkId = initiatorNetworkId.Trim(),
+            TargetMessageId = targetMessageId.ToString("N"),
+            TargetAuthorNetworkId = string.IsNullOrWhiteSpace(targetAuthorNetworkId)
+                ? null
+                : targetAuthorNetworkId!.Trim(),
+            CreatedUtc = createdUtc ?? DateTime.UtcNow
+        };
+        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(body, JsonOptions));
+    }
+
     /// <summary>Sealed vote body stored encrypted on the server (TRL-102).</summary>
     public static byte[] EncodeVote(
         Guid crId,
@@ -117,6 +145,70 @@ public static class GroupCrPayloadCodec
         return false;
     }
 
+    /// <summary>Reads and validates the identifier-only DeleteMessage CR body.</summary>
+    public static bool TryReadDeleteMessage(ReadOnlySpan<byte> payload, out GroupDeleteMessageCr? message)
+    {
+        message = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(payload.ToArray());
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return false;
+            if (!root.TryGetProperty("version", out var version) || version.GetByte() != EnvelopeVersion)
+                return false;
+            if (!root.TryGetProperty("changeType", out var changeType)
+                || !string.Equals(changeType.GetString(), "DeleteMessage", StringComparison.Ordinal))
+                return false;
+            if (!TryGetGuid(root, "crId", out var crId)
+                || !TryGetGuid(root, "groupId", out var groupId)
+                || !TryGetGuid(root, "targetMessageId", out var targetMessageId))
+                return false;
+            if (!root.TryGetProperty("initiatorNetworkId", out var initiatorElement))
+                return false;
+            var initiator = initiatorElement.GetString()?.Trim() ?? "";
+            if (initiator.Length == 0)
+                return false;
+
+            string? targetAuthor = null;
+            if (root.TryGetProperty("targetAuthorNetworkId", out var targetAuthorElement)
+                && targetAuthorElement.ValueKind != JsonValueKind.Null)
+            {
+                targetAuthor = targetAuthorElement.GetString()?.Trim();
+                if (string.IsNullOrEmpty(targetAuthor))
+                    targetAuthor = null;
+            }
+
+            if (!root.TryGetProperty("createdUtc", out var createdElement))
+                return false;
+            var createdUtc = createdElement.GetDateTime();
+
+            message = new GroupDeleteMessageCr
+            {
+                CrId = crId,
+                GroupId = groupId,
+                InitiatorNetworkId = initiator,
+                TargetMessageId = targetMessageId,
+                TargetAuthorNetworkId = targetAuthor,
+                CreatedUtc = createdUtc
+            };
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool TryGetGuid(JsonElement root, string propertyName, out Guid value)
+    {
+        value = Guid.Empty;
+        if (!root.TryGetProperty(propertyName, out var element))
+            return false;
+        var raw = element.GetString();
+        return !string.IsNullOrWhiteSpace(raw) && Guid.TryParse(raw, out value) && value != Guid.Empty;
+    }
+
     private sealed class StatePublishBody
     {
         public byte Version { get; set; }
@@ -149,6 +241,18 @@ public static class GroupCrPayloadCodec
         public string ChangeType { get; set; } = "";
         public string InitiatorNetworkId { get; set; } = "";
         public string TargetNetworkId { get; set; } = "";
+        public DateTime CreatedUtc { get; set; }
+    }
+
+    private sealed class DeleteMessageBody
+    {
+        public byte Version { get; set; }
+        public string CrId { get; set; } = "";
+        public string GroupId { get; set; } = "";
+        public string ChangeType { get; set; } = "";
+        public string InitiatorNetworkId { get; set; } = "";
+        public string TargetMessageId { get; set; } = "";
+        public string? TargetAuthorNetworkId { get; set; }
         public DateTime CreatedUtc { get; set; }
     }
 

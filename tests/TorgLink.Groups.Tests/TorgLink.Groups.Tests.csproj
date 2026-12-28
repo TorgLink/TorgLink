@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.5.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Shared\Groups\GroupMessagePolicy.cs" Link="Groups\GroupMessagePolicy.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupMessageActionPermissions.cs" Link="Groups\GroupMessageActionPermissions.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupMemberRole.cs" Link="Groups\GroupMemberRole.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupMemberStatus.cs" Link="Groups\GroupMemberStatus.cs" />
+    <Compile Include="..\..\src\Shared\Groups\BanReasonCode.cs" Link="Groups\BanReasonCode.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupSyncUiStatus.cs" Link="Groups\GroupSyncUiStatus.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupDeleteMessageCr.cs" Link="Groups\GroupDeleteMessageCr.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupCrPayloadCodec.cs" Link="Groups\GroupCrPayloadCodec.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupAttachmentPolicy.cs" Link="Groups\GroupAttachmentPolicy.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupAttachmentKind.cs" Link="Groups\GroupAttachmentKind.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupLocalMessage.cs" Link="Groups\GroupLocalMessage.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupLocalMessageKind.cs" Link="Groups\GroupLocalMessageKind.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupAggregateDeliveryStatus.cs" Link="Groups\GroupAggregateDeliveryStatus.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupDeliveryStatusUi.cs" Link="Groups\GroupDeliveryStatusUi.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupAttachmentPolicyInfoFormatter.cs" Link="Groups\GroupAttachmentPolicyInfoFormatter.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupAttachmentPolicyInfoRow.cs" Link="Groups\GroupAttachmentPolicyInfoRow.cs" />
+    <Compile Include="..\..\src\Shared\Groups\IGroupService.cs" Link="Groups\IGroupService.cs" />
+    <Compile Include="..\..\src\Shared\Groups\StubGroupService.cs" Link="Groups\StubGroupService.cs" />
+    <Compile Include="..\..\src\Shared\Groups\CreateGroupRequest.cs" Link="Groups\CreateGroupRequest.cs" />
+    <Compile Include="..\..\src\Shared\Groups\JoinGroupRequest.cs" Link="Groups\JoinGroupRequest.cs" />
+    <Compile Include="..\..\src\Shared\Groups\InviteMembersRequest.cs" Link="Groups\InviteMembersRequest.cs" />
+    <Compile Include="..\..\src\Shared\Groups\BanMemberRequest.cs" Link="Groups\BanMemberRequest.cs" />
+    <Compile Include="..\..\src\Shared\Groups\UnbanMemberRequest.cs" Link="Groups\UnbanMemberRequest.cs" />
+    <Compile Include="..\..\src\Shared\Groups\SetAttachmentPolicyRequest.cs" Link="Groups\SetAttachmentPolicyRequest.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupSummary.cs" Link="Groups\GroupSummary.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupChatListUi.cs" Link="Groups\GroupChatListUi.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupMemberView.cs" Link="Groups\GroupMemberView.cs" />
+    <Compile Include="..\..\ShortP2P\src\ShortP2P.Client\Data\GroupCrChangeType.cs" Link="Groups\GroupCrChangeType.cs" />
+  </ItemGroup>
+
+</Project>

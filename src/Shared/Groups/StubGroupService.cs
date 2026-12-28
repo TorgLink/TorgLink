@@ -422,7 +422,7 @@ public sealed class StubGroupService : IGroupService
         {
             if (!_localMessages.TryGetValue(groupId, out var list))
                 return Task.FromResult((IReadOnlyList<GroupLocalMessage>)Array.Empty<GroupLocalMessage>());
-            return Task.FromResult((IReadOnlyList<GroupLocalMessage>)list.ToList());
+            return Task.FromResult((IReadOnlyList<GroupLocalMessage>)list.Where(m => !m.IsDeleted).ToList());
         }
     }
 
@@ -463,6 +463,156 @@ public sealed class StubGroupService : IGroupService
         return Task.CompletedTask;
     }
 
+    public Task<GroupMessageActionPermissions> GetMessageActionsAsync(
+        Guid groupId,
+        Guid messageId,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            if (!_localMessages.TryGetValue(groupId, out var list))
+                return Task.FromResult(GroupMessageActionPermissions.None);
+            var message = list.FirstOrDefault(m => m.MessageId == messageId);
+            if (message == null)
+                return Task.FromResult(GroupMessageActionPermissions.None);
+            if (!_groups.TryGetValue(groupId, out var rec))
+                return Task.FromResult(GroupMessageActionPermissions.None);
+            var me = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId);
+            if (me == null)
+                return Task.FromResult(GroupMessageActionPermissions.None);
+            return Task.FromResult(GroupMessagePolicy.GetPermissions(
+                me.Role,
+                me.Status,
+                _localNetworkId,
+                message.SenderNetworkId,
+                message.IsDeletePending,
+                message.IsDeleted));
+        }
+    }
+
+    public Task EditLocalMessageAsync(
+        Guid groupId,
+        Guid messageId,
+        string newText,
+        CancellationToken ct = default)
+    {
+        if (newText == null)
+            throw new ArgumentNullException(nameof(newText));
+        var text = newText.Trim();
+        if (text.Length == 0)
+            throw new ArgumentException("Message text cannot be empty. Delete the message instead.", nameof(newText));
+
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            var list = GetMessageListOrThrow(groupId);
+            var idx = list.FindIndex(m => m.MessageId == messageId);
+            if (idx < 0)
+                throw new InvalidOperationException("Message not found.");
+            var old = list[idx];
+            if (old.IsDeleted)
+                throw new InvalidOperationException("A deleted message cannot be edited.");
+            if (old.IsDeletePending)
+                throw new InvalidOperationException("A message pending deletion cannot be edited.");
+            var rec = _groups[groupId];
+            var me = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId);
+            if (me == null ||
+                !GroupMessagePolicy.CanEdit(me.Status, _localNetworkId, old.SenderNetworkId))
+                throw new InvalidOperationException("Only the Active author may edit this message.");
+
+            list[idx] = new GroupLocalMessage
+            {
+                MessageId = old.MessageId,
+                Kind = old.Kind,
+                SenderDisplayName = old.SenderDisplayName,
+                SenderNetworkId = old.SenderNetworkId,
+                CreatedUtc = old.CreatedUtc,
+                Text = text,
+                FileName = old.FileName,
+                MimeType = old.MimeType,
+                Bytes = old.Bytes,
+                IsOutgoing = old.IsOutgoing,
+                DeliveryStatus = old.DeliveryStatus,
+                AttemptCount = old.AttemptCount,
+                NextAttemptUtc = old.NextAttemptUtc,
+                LastAttemptUtc = old.LastAttemptUtc,
+                LastError = old.LastError,
+                IsEdited = true,
+                EditedUtc = DateTimeOffset.UtcNow,
+                EditId = Guid.NewGuid().ToString("N"),
+                IsDeleted = old.IsDeleted,
+                DeletedUtc = old.DeletedUtc,
+                DeletedByNetworkId = old.DeletedByNetworkId,
+                DeleteCrId = old.DeleteCrId,
+                PendingDeleteCrId = old.PendingDeleteCrId
+            };
+        }
+
+        LocalMessagesChanged?.Invoke(groupId);
+        SyncStatusChanged?.Invoke(groupId);
+        return Task.CompletedTask;
+    }
+
+    public Task RequestDeleteMessageAsync(
+        Guid groupId,
+        Guid messageId,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_syncObj)
+        {
+            var list = GetMessageListOrThrow(groupId);
+            var idx = list.FindIndex(m => m.MessageId == messageId);
+            if (idx < 0)
+                throw new InvalidOperationException("Message not found.");
+            var old = list[idx];
+            if (old.IsDeleted || old.IsDeletePending)
+                return Task.CompletedTask;
+            var rec = _groups[groupId];
+            var me = rec.Members.FirstOrDefault(m => m.NetworkId == _localNetworkId);
+            if (me == null ||
+                !GroupMessagePolicy.CanDelete(me.Role, me.Status, _localNetworkId, old.SenderNetworkId))
+                throw new InvalidOperationException("Only the Active author, Owner, or Admin may delete this message.");
+
+            var crId = Guid.NewGuid().ToString("N");
+            var selfDelete = string.Equals(
+                old.SenderNetworkId?.Trim(),
+                _localNetworkId.Trim(),
+                StringComparison.Ordinal);
+            list[idx] = new GroupLocalMessage
+            {
+                MessageId = old.MessageId,
+                Kind = old.Kind,
+                SenderDisplayName = old.SenderDisplayName,
+                SenderNetworkId = old.SenderNetworkId,
+                CreatedUtc = old.CreatedUtc,
+                Text = selfDelete ? null : old.Text,
+                FileName = selfDelete ? null : old.FileName,
+                MimeType = selfDelete ? null : old.MimeType,
+                Bytes = selfDelete ? null : old.Bytes,
+                IsOutgoing = old.IsOutgoing,
+                DeliveryStatus = old.DeliveryStatus,
+                AttemptCount = old.AttemptCount,
+                NextAttemptUtc = old.NextAttemptUtc,
+                LastAttemptUtc = old.LastAttemptUtc,
+                LastError = old.LastError,
+                IsEdited = old.IsEdited,
+                EditedUtc = old.EditedUtc,
+                EditId = old.EditId,
+                IsDeleted = selfDelete,
+                DeletedUtc = selfDelete ? DateTimeOffset.UtcNow : old.DeletedUtc,
+                DeletedByNetworkId = selfDelete ? _localNetworkId : old.DeletedByNetworkId,
+                DeleteCrId = selfDelete ? crId : old.DeleteCrId,
+                PendingDeleteCrId = selfDelete ? null : crId
+            };
+        }
+
+        LocalMessagesChanged?.Invoke(groupId);
+        SyncStatusChanged?.Invoke(groupId);
+        return Task.CompletedTask;
+    }
+
     public Task RetryFailedLocalMessageAsync(Guid groupId, Guid messageId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -490,13 +640,30 @@ public sealed class StubGroupService : IGroupService
                 IsOutgoing = true,
                 DeliveryStatus = GroupAggregateDeliveryStatus.Pending,
                 AttemptCount = 0,
-                NextAttemptUtc = DateTimeOffset.UtcNow
+                NextAttemptUtc = DateTimeOffset.UtcNow,
+                IsEdited = old.IsEdited,
+                EditedUtc = old.EditedUtc,
+                EditId = old.EditId,
+                IsDeleted = old.IsDeleted,
+                DeletedUtc = old.DeletedUtc,
+                DeletedByNetworkId = old.DeletedByNetworkId,
+                DeleteCrId = old.DeleteCrId,
+                PendingDeleteCrId = old.PendingDeleteCrId
             };
         }
 
         LocalMessagesChanged?.Invoke(groupId);
         SyncStatusChanged?.Invoke(groupId);
         return Task.CompletedTask;
+    }
+
+    private List<GroupLocalMessage> GetMessageListOrThrow(Guid groupId)
+    {
+        if (!_groups.ContainsKey(groupId))
+            throw new InvalidOperationException("Group not found.");
+        if (!_localMessages.TryGetValue(groupId, out var list))
+            throw new InvalidOperationException("Message not found.");
+        return list;
     }
 
     private GroupSummary ToSummary(GroupRecord rec)

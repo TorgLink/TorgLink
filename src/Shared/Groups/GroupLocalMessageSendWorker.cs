@@ -182,6 +182,10 @@ public sealed class GroupLocalMessageSendWorker : IAsyncDisposable
 
     private async Task TrySendAsync(string srcNetworkId, GroupLocalMessageEntity row, CancellationToken ct)
     {
+        var current = await _repo.GetLocalMessageAsync(row.UserId, row.MessageId, ct).ConfigureAwait(false);
+        if (current == null || current.IsDeleted)
+            return;
+
         var now = DateTime.UtcNow;
         row.AttemptCount += 1;
         row.LastAttemptUtcTicks = now.Ticks;

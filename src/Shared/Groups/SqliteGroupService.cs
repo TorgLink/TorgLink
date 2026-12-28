@@ -703,7 +703,7 @@ public sealed class SqliteGroupService : IGroupService
         var user = RequireUser();
         var groupKey = GroupRepository.FormatGroupId(groupId);
         var rows = await _repo.ListLocalMessagesAsync(user.Id, groupKey, ct).ConfigureAwait(false);
-        return rows.Select(FromEntity).ToList();
+        return rows.Where(r => !r.IsDeleted).Select(FromEntity).ToList();
     }
 
     public async Task AppendLocalMessageAsync(Guid groupId, GroupLocalMessage message,
@@ -743,6 +743,138 @@ public sealed class SqliteGroupService : IGroupService
         };
         await _repo.UpsertLocalMessageAsync(entity, ct).ConfigureAwait(false);
         RaiseLocalMessagesChanged(groupId);
+    }
+
+    public async Task<GroupMessageActionPermissions> GetMessageActionsAsync(
+        Guid groupId,
+        Guid messageId,
+        CancellationToken ct = default)
+    {
+        var user = RequireUser();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        var row = await _repo.GetLocalMessageAsync(user.Id, messageId.ToString("N"), ct)
+            .ConfigureAwait(false);
+        if (row == null || !string.Equals(row.GroupId, groupKey, StringComparison.Ordinal))
+            return GroupMessageActionPermissions.None;
+
+        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct)
+            .ConfigureAwait(false);
+        return BuildMessagePermissions(user, row, me);
+    }
+
+    public async Task EditLocalMessageAsync(
+        Guid groupId,
+        Guid messageId,
+        string newText,
+        CancellationToken ct = default)
+    {
+        if (newText == null)
+            throw new ArgumentNullException(nameof(newText));
+        var text = newText.Trim();
+        if (text.Length == 0)
+            throw new ArgumentException("Message text cannot be empty. Delete the message instead.", nameof(newText));
+
+        var user = RequireUser();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        var row = await _repo.GetLocalMessageAsync(user.Id, messageId.ToString("N"), ct)
+            .ConfigureAwait(false);
+        if (row == null || !string.Equals(row.GroupId, groupKey, StringComparison.Ordinal))
+            throw new InvalidOperationException("Message not found.");
+        if (row.IsDeleted)
+            throw new InvalidOperationException("A deleted message cannot be edited.");
+        if (!string.IsNullOrWhiteSpace(row.PendingDeleteCrId))
+            throw new InvalidOperationException("A message pending deletion cannot be edited.");
+
+        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct)
+            .ConfigureAwait(false);
+        if (me == null ||
+            !GroupMessagePolicy.CanEdit((GroupMemberStatus)me.Status, user.NetworkIdShort, row.SenderNetworkId))
+            throw new InvalidOperationException("Only the Active author may edit this message.");
+
+        row.Text = text;
+        row.IsEdited = true;
+        row.EditedUtcTicks = DateTimeOffset.UtcNow.UtcTicks;
+        row.EditId = Guid.NewGuid().ToString("N");
+        await _repo.UpsertLocalMessageAsync(row, ct).ConfigureAwait(false);
+        RaiseLocalMessagesChanged(groupId);
+    }
+
+    public async Task RequestDeleteMessageAsync(
+        Guid groupId,
+        Guid messageId,
+        CancellationToken ct = default)
+    {
+        var user = RequireUser();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        var row = await _repo.GetLocalMessageAsync(user.Id, messageId.ToString("N"), ct)
+            .ConfigureAwait(false);
+        if (row == null || !string.Equals(row.GroupId, groupKey, StringComparison.Ordinal))
+            throw new InvalidOperationException("Message not found.");
+        if (row.IsDeleted || !string.IsNullOrWhiteSpace(row.PendingDeleteCrId))
+            return;
+
+        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct)
+            .ConfigureAwait(false);
+        if (me == null ||
+            !GroupMessagePolicy.CanDelete(
+                (GroupMemberRole)me.Role,
+                (GroupMemberStatus)me.Status,
+                user.NetworkIdShort,
+                row.SenderNetworkId))
+            throw new InvalidOperationException("Only the Active author, Owner, or Admin may delete this message.");
+
+        if (!GroupRepository.TryParseGroupId(row.GroupId, out var groupGuid))
+            throw new InvalidOperationException("Group identifier is invalid.");
+
+        var crId = Guid.NewGuid();
+        var payload = GroupCrPayloadCodec.EncodeDeleteMessage(
+            crId,
+            groupGuid,
+            user.NetworkIdShort,
+            messageId,
+            row.SenderNetworkId);
+        var targets = await ListActiveServerTargetsAsync(user, ct).ConfigureAwait(false);
+        var now = DateTimeOffset.UtcNow;
+        var outbox = new GroupCrOutboxEntity
+        {
+            OutboxId = Guid.NewGuid().ToString("N"),
+            UserId = user.Id,
+            GroupId = row.GroupId,
+            CrId = crId.ToString("N"),
+            ChangeType = GroupCrChangeType.DeleteMessage,
+            PayloadBlob = payload,
+            RetentionClass = 0,
+            CreatedUtcTicks = now.UtcTicks,
+            NextAttemptUtcTicks = now.UtcTicks
+        };
+
+        var selfDelete = !string.IsNullOrWhiteSpace(row.SenderNetworkId)
+                         && string.Equals(
+                             row.SenderNetworkId!.Trim(),
+                             user.NetworkIdShort.Trim(),
+                             StringComparison.Ordinal);
+        if (selfDelete)
+        {
+            row.IsDeleted = true;
+            row.DeletedUtcTicks = now.UtcTicks;
+            row.DeletedByNetworkId = user.NetworkIdShort;
+            row.DeleteCrId = crId.ToString("N");
+            row.PendingDeleteCrId = null;
+            row.Text = null;
+            row.PayloadBlob = null;
+            row.FileName = null;
+            row.MimeType = null;
+        }
+        else
+        {
+            row.PendingDeleteCrId = crId.ToString("N");
+        }
+
+        var enqueued = await _repo
+            .TryEnqueueOutboxAndUpsertLocalMessageAsync(outbox, targets, row, ct)
+            .ConfigureAwait(false);
+        if (enqueued)
+            RaiseLocalMessagesChanged(groupId);
     }
 
     public async Task RetryFailedLocalMessageAsync(Guid groupId, Guid messageId,
@@ -828,8 +960,36 @@ public sealed class SqliteGroupService : IGroupService
             LastAttemptUtc = row.LastAttemptUtcTicks > 0
                 ? new DateTimeOffset(row.LastAttemptUtcTicks, TimeSpan.Zero)
                 : null,
-            LastError = row.LastError
+            LastError = row.LastError,
+            IsEdited = row.IsEdited,
+            EditedUtc = row.EditedUtcTicks > 0
+                ? new DateTimeOffset(row.EditedUtcTicks, TimeSpan.Zero)
+                : null,
+            EditId = row.EditId,
+            IsDeleted = row.IsDeleted,
+            DeletedUtc = row.DeletedUtcTicks > 0
+                ? new DateTimeOffset(row.DeletedUtcTicks, TimeSpan.Zero)
+                : null,
+            DeletedByNetworkId = row.DeletedByNetworkId,
+            DeleteCrId = row.DeleteCrId,
+            PendingDeleteCrId = row.PendingDeleteCrId
         };
+    }
+
+    private static GroupMessageActionPermissions BuildMessagePermissions(
+        UserEntity user,
+        GroupLocalMessageEntity row,
+        GroupMemberEntity? me)
+    {
+        var role = me == null ? GroupMemberRole.Member : (GroupMemberRole)me.Role;
+        var status = me == null ? GroupMemberStatus.Left : (GroupMemberStatus)me.Status;
+        return GroupMessagePolicy.GetPermissions(
+            role,
+            status,
+            user.NetworkIdShort,
+            row.SenderNetworkId,
+            !string.IsNullOrWhiteSpace(row.PendingDeleteCrId),
+            row.IsDeleted);
     }
 
     private async Task<GroupSummary> CreateJoinDemoAsync(string name, GroupMemberStatus myStatus,
@@ -878,6 +1038,22 @@ public sealed class SqliteGroupService : IGroupService
             MyStatus = myStatus,
             MyRole = GroupMemberRole.Member
         };
+    }
+
+    private async Task<IReadOnlyList<GroupCrOutboxTargetEntity>> ListActiveServerTargetsAsync(
+        UserEntity user,
+        CancellationToken ct)
+    {
+        var servers = await _servers.ListByUserAsync(user.Id, ct).ConfigureAwait(false);
+        return servers
+            .Where(s => s.Active)
+            .Select(s => new GroupCrOutboxTargetEntity
+            {
+                TargetKind = GroupCrOutboxTargetKind.MessengerServer,
+                TargetKey = GroupRepository.MessengerServerTargetKey(s.BaseUrl, s.FingerprintSha256),
+                Status = (int)GroupCrOutboxTargetStatus.Pending
+            })
+            .ToList();
     }
 
     private async Task EnqueueApproveMemberAsync(

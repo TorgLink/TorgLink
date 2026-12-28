@@ -3,6 +3,8 @@
 Branch: `experimental/TLP-1` (implementation — stack `experimental/TLP-1-wave1-infra` … `wave4-ui`).  
 Status: architecture plan + locked channel decisions for v1 MVP; code lands in waves TRL-67 / TRL-72 / TRL-79 / TRL-91.
 
+> **TRL-107 amendment (2026-12-28):** Message editing and deletion are refined by the approved [`TRL-107 Technical Specification`](./TRL-107-message-edit-delete-spec.md). Only the Active author edits their own message; the Owner and Active Admin may delete another member's message but cannot edit it. All deletions use the dedicated `DeleteMessage` CR: a self-delete CR is accepted on the author signature without extra quorum, while deleting another member's message uses the normal CR quorum. `DeleteMessage` uses State retention. Where this document still says that Delete/Edit is a no-quorum MSG operation or that Owner/Admin may edit another member's message, this amendment and the TRL-107 Spec take precedence.
+
 ### Channel decisions locked at implementation start (2026-12-15)
 
 | Topic | v1 decision |
@@ -67,8 +69,8 @@ Groups add a **shared group identity** and **shared membership**, while keeping 
 | 5 | Unban: after | Immediately **Active**; no new join request needed |
 | 6 | Owner leave | Not allowed without transferring ownership (`ChangeOwner`) |
 | 7 | Admin power | No power over another admin or over the owner |
-| 8 | Message deletion | Hard delete |
-| 9 | Edit-own window | Concept exists; in **v1 — no finite time limit** (edit own while the message remains in the feed). Finite window (N minutes after send) — **next phase** |
+| 8 | Message deletion | Hard delete through `DeleteMessage` CR (TRL-107): self-delete accepted on the author signature; deletion of another member's message requires the normal CR quorum; tombstone retained |
+| 9 | Edit-own window | Only the Active author edits their own message; Owner/Admin cannot edit another member's message. In **v1 — no finite time limit** while the message remains in the feed. Finite window (N minutes after send) — **next phase** |
 | 10 | Bots and quorum | Bots do not vote and are not in the denominator |
 | 11 | Quorum unit | **NetworkId** among humans (`isBot = false`, Active status); denominator N includes only NetworkIds from which the local node received **≥1 ping in the last 24 hours** (§2 #34) |
 | 12 | Join-request UX | On submit: UI «Ожидаем одобрения» (“Awaiting approval”; localizable); in log — full message that the request awaits approval by group nodes / quorum |
@@ -147,8 +149,8 @@ Every new right without a CR type and without a REJECT test breaks both protocol
 | Part | Does | Does not |
 |---|---|---|
 | **Group Actual State (client)** | Stores Group, Membership, Role, Ban, JoinRequest, NetworkId+fingerprint+pubkey trust refs | Does not trust the server as arbiter |
-| **CR plane** | Membership, roles, ban/unban, name/avatar, join approvals; local quorum by human NetworkId | Does not vote on ordinary messages |
-| **MSG plane** | Add / Edit / Delete; signature + trust ref only | Does not change membership or roles |
+| **CR plane** | Membership, roles, ban/unban, name/avatar, join approvals, and `DeleteMessage` (TRL-107); local quorum by human NetworkId | Does not vote on ordinary messages except the explicit `DeleteMessage` CR; its self-delete branch needs no extra quorum |
+| **MSG plane** | Add / Edit (own only); signature + trust ref only | Does not delete messages, change membership, or grant moderation edit rights |
 | **Server (optional)** | store/serve sealed copies; fan-out; **admission allowlist + encrypted vote store + quorum tally (TRL-102)** | Does not hold private keys; does not replace client Actual State; may REJECT puts from non-admitted Src |
 | **Channels** | Actual State catch-up: server → UDP → Bluetooth → LoRa (§2 #21); outbound fan-out — §13 | Do not replace rights policy; server is not membership arbiter |
 | **Role / contact UI** | Owner and admin list from locally accepted membership; cards; navigate to 1:1 | Does not take roles from the server “as truth” |
@@ -324,18 +326,19 @@ No public key and no group secrets on the wire. Invitee: trust from existing con
 #### ChangeRequest (CR)
 
 - `ChangeType`, `ChangeData`, `Fingerprint`, `Signature`, `TimestampUTC`, request id
-- Types (normalized to decisions):  
-  `ChangeOwner`, `AddAdmin`, `RemoveAdmin`, `SetName`, `SetAvatar`, `SetAttachmentPolicy` (one packet for whole policy — §2 #37), `ApproveMember`, `AddMember` (invite), `ExcludeMember`, `BanMember`, `UnbanMember`.  
-  **`Leave` is not here:** leave is not a CR but a local action + TECH `LeaveNotice` without quorum (§2 #27).  
-  **`RejectMember` is not here:** no explicit join reject (§2 #36) — only Approve or expiry/cancel.
+- Types (normalized to decisions):
+  - `ChangeOwner`, `AddAdmin`, `RemoveAdmin`, `SetName`, `SetAvatar`, `SetAttachmentPolicy` (one packet for whole policy — §2 #37), `ApproveMember`, `AddMember` (invite), `ExcludeMember`, `BanMember`, `UnbanMember`, and `DeleteMessage` (TRL-107; identifier-only feed operation).
+  - **`Leave` is not here:** leave is not a CR but a local action + TECH `LeaveNotice` without quorum (§2 #27).
+  - **`RejectMember` is not here:** no explicit join reject (§2 #36) — only Approve or expiry/cancel.
 - Owner only: ChangeOwner, AddAdmin, RemoveAdmin, SetName, SetAvatar, SetAttachmentPolicy
 - Owner and **Active** admin: Approve, Add/Exclude/Ban/Unban (admin — not against Owner/Admin; Banned admin — no, §2 #23)
+- `DeleteMessage` (TRL-107): the Active author's self-delete is accepted on the author signature without extra quorum; the Owner or Active Admin deleting another member's message uses the normal CR quorum. `DeleteMessage` uses State retention and carries no message text or attachment bytes.
 
 #### Message (MSG)
 
 - `MessageId` (GUID), `GroupId`, `AuthorNetworkId`, `TimestampUTC`, payload, `Fingerprint`, `Signature`
-- Operations: Add / Edit (own) / Delete (own | others by role) — hard delete
-- No quorum
+- Operations: Add / Edit (own only) — no quorum
+- Delete is the dedicated `DeleteMessage` CR; see §4.3 and the TRL-107 Spec
 
 #### Keys and signatures
 
@@ -362,8 +365,10 @@ Column **Admin** = `Role=Admin` **and** `Status=Active`. A banned admin is **not
 | ChangeOwner | CR | No | No | No |
 | Group name / avatar | CR | No | No | No |
 | Attachment toggles + max size | CR | No | No | No |
-| Write / edit own / delete own | MSG | MSG | MSG | No |
-| Delete others’ | MSG hard | MSG hard | No | No |
+| Write / edit own | MSG | MSG | MSG | No |
+| Delete own | CR DeleteMessage (author signature, no extra quorum) | CR DeleteMessage (author signature, no extra quorum) | CR DeleteMessage (author signature, no extra quorum) | No |
+| Edit others’ | No | No | No | No |
+| Delete others’ | CR DeleteMessage + quorum | CR DeleteMessage + quorum | No | No |
 | See owner and admins, open 1:1 | Yes | Yes | Yes | Banned — **yes** (§2 #28); Pending — only group name and status «Ожидаем одобрения» (“Awaiting approval”), no membership (§2 #29) |
 
 \* Admin does not act on the owner or another admin.  
@@ -512,7 +517,7 @@ Sender and receiver clients check MSG/attachment against locally accepted policy
 
 - Active Member/Admin/Owner sends AddMessage + Actual State metadata.
 - Receive: trust ref + signature; feed by UTC, MessageId tie-break; outside ±5 min — not into the feed.
-- Delete — hard; Edit own — **no time limit in v1** (§2 #9); finite window — next phase.
+- Edit own — **no time limit in v1** (§2 #9); Owner/Admin cannot edit another member's message. Delete — hard, through `DeleteMessage` CR (TRL-107): self-delete by author signature without extra quorum, moderation by Owner/Active Admin only through normal CR quorum. Finite edit window — next phase.
 
 ### 6.5. UI: owner, admins, contacts, private chat
 
@@ -718,7 +723,7 @@ Legend: **MAY** — allowed within limits; **MUST NOT** — forbidden by protoco
 | Long MSG text / CompressedText | MAY | MAY | **MUST NOT** (cut or stub + Server only) |
 | MSG photo/video/voice/document (body) | MAY (group limits + Blob/message) | MAY (if size fits UDP) | **MUST NOT** |
 | MSG TransferOffer / Control | MAY | MAY | **MUST NOT** (SHO-31) |
-| MSG Delete / Edit (compact) | MAY | MAY | MAY if fits in 250 |
+| MSG Edit / `DeleteMessage` CR (compact identifiers only) | MAY | MAY | MAY if fits in 250 |
 | Attachment stub (“type + download from server”) | prefer origin | MAY | **MAY** (main way to hint an attachment on mesh) |
 | CR join/ban/role/meta (compact) | prefer | MAY | MAY at ≤ 250; else **MUST NOT** on Mesh |
 | CR with snapshot / group avatar | MAY | MAY | **MUST NOT** avatar body; on Mesh — id/hash only |
@@ -798,7 +803,7 @@ flowchart TD
 1. **Dedup:** canonical id (`MessageId` / `ChangeRequestId`); client keeps a per-group seen-set (like `SeenServerMessageEntity`, but per group + all channels). Repeat from UDP after Server — ingest skip, ack if needed.
 2. **Order:** feed by UTC ±5 min + id tie-break (§6.4); channel does not guarantee order. CR — by (TimestampUTC, ChangeRequestId) (§7).
 3. **Offline catch-up Actual State:** poll order §2 #21 / §8 / §13.5a; CR/approvals/State preferred over large Blobs.
-4. **Hard delete:** marker `Deleted(MessageId)` without body; catch-up does not restore text; Add after Delete → REJECT (§8).
+4. **Hard delete (TRL-107):** an accepted `DeleteMessage` CR leaves marker `Deleted(MessageId)` without body; a self-delete CR is accepted on the author signature, while moderation needs the normal quorum. Catch-up does not restore text; Add after Delete → REJECT (§8).
 5. **Mesh-loss:** message may stay Pending/Failed until manual retry (like LoRa-only auto-retry window in `ChatP2PSession`); for groups Failed for one recipient need not Failed for the whole fan-out. **UI (§2 #41, LOCK):** only shared status from one receipt (peer **or** server); aggregates “12/30” / “N/M” **cancelled**, not deferred.
 
 ### 13.7. Edge cases and concurrency

@@ -24,6 +24,11 @@ public sealed partial class GroupChatPage : ContentPage
     private readonly ObservableCollection<ChatListRowVm> _sidebarRows = [];
     private readonly CollectionView _list = new();
     private readonly CollectionView _sidebarChats = new();
+    private static readonly BindableProperty MessageLongPressCtsProperty =
+        BindableProperty.CreateAttached("MessageLongPressCts", typeof(CancellationTokenSource),
+            typeof(GroupChatPage), null);
+    private Guid? _editingMessageId;
+    private DateTime _suppressMessageSelectionUntilUtc;
     private readonly Editor _composer = new()
     {
         AutoSize = EditorAutoSizeOption.TextChanges,
@@ -108,13 +113,15 @@ public sealed partial class GroupChatPage : ContentPage
             var label = new Label { FontSize = 15, LineBreakMode = LineBreakMode.WordWrap };
             label.SetDynamicResource(Label.TextColorProperty, "MidnightBlue");
             label.SetBinding(Label.TextProperty, nameof(GroupLocalMessageListItem.DisplayText));
-            return new Border
+            var row = new Border
             {
                 Padding = new Thickness(12, 8),
                 Margin = new Thickness(0, 0, 0, 6),
                 StrokeThickness = 0,
                 Content = label
             };
+            WireMessageRowGestures(row);
+            return row;
         });
         _list.EmptyView = new Label
         {
@@ -384,6 +391,7 @@ public sealed partial class GroupChatPage : ContentPage
         UpdateSidebarVisibility();
         Title = LocalizationUtils.GetStringByKey("groups.chat.title");
         _send.Text = LocalizationUtils.GetStringByKey("chat.send");
+        _editingMessageId = null;
         _composer.Placeholder = LocalizationUtils.GetStringByKey("groups.chat.composer_ph");
         var inviteLabel = LocalizationUtils.GetStringByKey("groups.invite.members");
         ToolTipProperties.SetText(_invite, inviteLabel);
@@ -472,6 +480,13 @@ public sealed partial class GroupChatPage : ContentPage
     private async Task ReloadMessagesAsync()
     {
         var rows = await _groups.ListLocalMessagesAsync(_groupId).ConfigureAwait(true);
+        if (_editingMessageId is { } editingId &&
+            !rows.Any(m => m.MessageId == editingId && !m.IsDeletePending))
+        {
+            _editingMessageId = null;
+            _composer.Text = "";
+            _composer.Placeholder = LocalizationUtils.GetStringByKey("groups.chat.composer_ph");
+        }
         _rows.Clear();
         foreach (var m in rows)
             _rows.Add(new GroupLocalMessageListItem(m));
@@ -611,6 +626,35 @@ public sealed partial class GroupChatPage : ContentPage
     private async void OnSendClicked(object? sender, EventArgs e)
     {
         var text = (_composer.Text ?? "").Trim();
+        if (_editingMessageId is { } editingId)
+        {
+            if (text.Length == 0)
+            {
+                _editingMessageId = null;
+                _composer.Text = "";
+                _composer.Placeholder = LocalizationUtils.GetStringByKey("groups.chat.composer_ph");
+                return;
+            }
+
+            try
+            {
+                await _groups.EditLocalMessageAsync(_groupId, editingId, text).ConfigureAwait(true);
+                _editingMessageId = null;
+                _composer.Text = "";
+                _composer.Placeholder = LocalizationUtils.GetStringByKey("groups.chat.composer_ph");
+                await ReloadMessagesAsync().ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                await DisplayAlertAsync(
+                    LocalizationUtils.GetStringByKey("error"),
+                    LocalizationUtils.GetStringByKey("groups.message.action_failed") + Environment.NewLine + ex.Message,
+                    LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+            }
+
+            return;
+        }
+
         if (text.Length == 0)
             return;
         var nick = _auth.CurrentUser?.Nickname ?? "Me";
@@ -630,6 +674,8 @@ public sealed partial class GroupChatPage : ContentPage
         if (_list.SelectedItem is not GroupLocalMessageListItem item)
             return;
         _list.SelectedItem = null;
+        if (DateTime.UtcNow < _suppressMessageSelectionUntilUtc)
+            return;
 
         if (item.Message.CanRetrySend)
         {
@@ -642,10 +688,145 @@ public sealed partial class GroupChatPage : ContentPage
         await OpenLocalAttachmentAsync(item.Message).ConfigureAwait(true);
     }
 
+    private void WireMessageRowGestures(View row)
+    {
+        var secondary = new TapGestureRecognizer { Buttons = ButtonsMask.Secondary };
+        secondary.Tapped += async (_, _) =>
+        {
+            if (row.BindingContext is GroupLocalMessageListItem item)
+                await ShowMessageActionsAsync(item, suppressSelection: false).ConfigureAwait(true);
+        };
+        row.GestureRecognizers.Add(secondary);
+
+        var pointer = new PointerGestureRecognizer();
+        pointer.PointerPressed += (_, _) => StartMessageLongPress(row);
+        pointer.PointerReleased += (_, _) => CancelMessageLongPress(row);
+        pointer.PointerExited += (_, _) => CancelMessageLongPress(row);
+        row.GestureRecognizers.Add(pointer);
+    }
+
+    private void StartMessageLongPress(View row)
+    {
+        if (DeviceInfo.Current.Platform == DevicePlatform.WinUI ||
+            DeviceInfo.Current.Platform == DevicePlatform.MacCatalyst)
+            return;
+        CancelMessageLongPress(row);
+        var cts = new CancellationTokenSource();
+        row.SetValue(MessageLongPressCtsProperty, cts);
+        _ = RunMessageLongPressAsync(row, cts.Token);
+    }
+
+    private async Task RunMessageLongPressAsync(View row, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(500, ct).ConfigureAwait(true);
+            if (row.BindingContext is GroupLocalMessageListItem item)
+                await ShowMessageActionsAsync(item, suppressSelection: true).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // released before the long-press threshold
+        }
+        finally
+        {
+            row.SetValue(MessageLongPressCtsProperty, null);
+        }
+    }
+
+    private static void CancelMessageLongPress(View row)
+    {
+        if (row.GetValue(MessageLongPressCtsProperty) is not CancellationTokenSource cts)
+            return;
+        row.SetValue(MessageLongPressCtsProperty, null);
+        try
+        {
+            cts.Cancel();
+        }
+        catch
+        {
+            // ignore
+        }
+        cts.Dispose();
+    }
+
+    private async Task ShowMessageActionsAsync(GroupLocalMessageListItem item, bool suppressSelection)
+    {
+        var actions = await _groups.GetMessageActionsAsync(_groupId, item.Message.MessageId).ConfigureAwait(true);
+        if (!actions.CanEdit && !actions.CanDelete)
+            return;
+
+        var editLabel = LocalizationUtils.GetStringByKey("groups.message.edit");
+        var deleteLabel = LocalizationUtils.GetStringByKey("groups.message.delete");
+        var buttons = new List<string>();
+        if (actions.CanEdit)
+            buttons.Add(editLabel);
+
+        if (suppressSelection)
+            _suppressMessageSelectionUntilUtc = DateTime.UtcNow.AddSeconds(5);
+        var choice = buttons.Count == 0
+            ? await DisplayActionSheetAsync(
+                LocalizationUtils.GetStringByKey("groups.message.actions"),
+                LocalizationUtils.GetStringByKey("cancel"),
+                actions.CanDelete ? deleteLabel : null).ConfigureAwait(true)
+            : await DisplayActionSheetAsync(
+                LocalizationUtils.GetStringByKey("groups.message.actions"),
+                LocalizationUtils.GetStringByKey("cancel"),
+                actions.CanDelete ? deleteLabel : null,
+                buttons.ToArray()).ConfigureAwait(true);
+
+        if (choice == editLabel && actions.CanEdit)
+        {
+            _editingMessageId = item.Message.MessageId;
+            _composer.Text = item.Message.Text ?? "";
+            _composer.Placeholder = LocalizationUtils.GetStringByKey("groups.message.editing");
+            _composer.Focus();
+        }
+        else if (choice == deleteLabel && actions.CanDelete)
+        {
+            await ConfirmDeleteMessageAsync(item.Message, actions).ConfigureAwait(true);
+        }
+
+        if (suppressSelection)
+            _suppressMessageSelectionUntilUtc = DateTime.UtcNow.AddMilliseconds(500);
+    }
+
+    private async Task ConfirmDeleteMessageAsync(
+        GroupLocalMessage message,
+        GroupMessageActionPermissions actions)
+    {
+        var body = LocalizationUtils.GetStringByKey(
+            actions.DeleteRequiresQuorum
+                ? "groups.message.delete_confirm_moderation"
+                : "groups.message.delete_confirm");
+        var confirmed = await DisplayAlertAsync(
+            LocalizationUtils.GetStringByKey("groups.message.delete_title"),
+            body,
+            LocalizationUtils.GetStringByKey("groups.message.delete"),
+            LocalizationUtils.GetStringByKey("cancel")).ConfigureAwait(true);
+        if (!confirmed)
+            return;
+
+        try
+        {
+            await _groups.RequestDeleteMessageAsync(_groupId, message.MessageId).ConfigureAwait(true);
+            await ReloadMessagesAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync(
+                LocalizationUtils.GetStringByKey("error"),
+                LocalizationUtils.GetStringByKey("groups.message.delete_failed") + Environment.NewLine + ex.Message,
+                LocalizationUtils.GetStringByKey("ok")).ConfigureAwait(true);
+        }
+    }
+
     private sealed class GroupLocalMessageListItem
     {
         public GroupLocalMessageListItem(GroupLocalMessage message) => Message = message;
         public GroupLocalMessage Message { get; }
-        public string DisplayText => Message.FormatListLine();
+        public string DisplayText => Message.FormatListLine(
+            LocalizationUtils.GetStringByKey("groups.message.edited"),
+            LocalizationUtils.GetStringByKey("groups.message.delete_pending"));
     }
 }

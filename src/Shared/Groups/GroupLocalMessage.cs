@@ -39,6 +39,24 @@ public sealed class GroupLocalMessage
 
     public string? LastError { get; set; }
 
+    public bool IsEdited { get; init; }
+
+    public DateTimeOffset? EditedUtc { get; init; }
+
+    public string? EditId { get; init; }
+
+    public bool IsDeleted { get; init; }
+
+    public DateTimeOffset? DeletedUtc { get; init; }
+
+    public string? DeletedByNetworkId { get; init; }
+
+    public string? DeleteCrId { get; init; }
+
+    public string? PendingDeleteCrId { get; init; }
+
+    public bool IsDeletePending => !string.IsNullOrWhiteSpace(PendingDeleteCrId);
+
     public static GroupLocalMessageKind FromAttachmentKind(GroupAttachmentKind kind) =>
         kind switch
         {
@@ -48,7 +66,7 @@ public sealed class GroupLocalMessage
             _ => GroupLocalMessageKind.OtherBinary
         };
 
-    public string FormatListLine()
+    public string FormatListLine(string? editedLabel = null, string? pendingDeleteLabel = null)
     {
         var nick = string.IsNullOrWhiteSpace(SenderDisplayName) ? "Me" : SenderDisplayName.Trim();
         string body;
@@ -61,6 +79,11 @@ public sealed class GroupLocalMessage
             body = nick + ": [" + KindLabel() + "] " + name + size;
         }
 
+        if (IsEdited)
+            body += " (" + (string.IsNullOrWhiteSpace(editedLabel) ? "edited" : editedLabel!.Trim()) + ")";
+        if (IsDeletePending)
+            body += " (" + (string.IsNullOrWhiteSpace(pendingDeleteLabel) ? "deletion requested" : pendingDeleteLabel!.Trim()) + ")";
+
         if (!IsOutgoing)
             return body;
 
@@ -69,7 +92,7 @@ public sealed class GroupLocalMessage
     }
 
     public bool CanRetrySend =>
-        IsOutgoing && DeliveryStatus == GroupAggregateDeliveryStatus.Failed;
+        IsOutgoing && !IsDeleted && !IsDeletePending && DeliveryStatus == GroupAggregateDeliveryStatus.Failed;
 
     private string KindLabel() => Kind switch
     {
