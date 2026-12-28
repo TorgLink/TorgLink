@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using ShortP2P.Auth;
@@ -892,7 +894,448 @@ public sealed class SqliteGroupService : IGroupService
             .TryEnqueueOutboxAndUpsertLocalMessageAsync(outbox, targets, row, ct)
             .ConfigureAwait(false);
         if (pendingEnqueued)
+        {
             RaiseLocalMessagesChanged(groupId);
+            try
+            {
+                await ProcessDeleteMessageQuorumsAsync(ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                // The background worker retries quorum opening and status polling.
+            }
+        }
+    }
+
+    public async Task CastDeleteMessageVoteAsync(
+        Guid groupId,
+        Guid crId,
+        bool approve,
+        CancellationToken ct = default)
+    {
+        var user = RequireUser();
+        var groupKey = GroupRepository.FormatGroupId(groupId);
+        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        if (me == null || me.Status != (int)GroupMemberStatus.Active)
+            throw new InvalidOperationException("Only Active members may vote.");
+        if (_quorum == null)
+            throw new InvalidOperationException("Group quorum service is not available.");
+
+        var sealedVote = GroupCrPayloadCodec.EncodeVote(crId, groupId, user.NetworkIdShort, approve);
+        await _quorum.SubmitEncryptedVoteAsync(
+                groupKey,
+                crId.ToString("N"),
+                user.NetworkIdShort,
+                approve,
+                sealedVote,
+                ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Applies raw group payloads delivered by the messenger server inbox.
+    /// Currently handles GLMSG Add and DeleteMessage CR operations.
+    /// </summary>
+    public async Task<bool> ReceiveIncomingGroupPayloadAsync(
+        string groupId,
+        string serverMessageId,
+        string senderNetworkId,
+        byte[] payload,
+        DateTime createdUtc,
+        CancellationToken ct = default)
+    {
+        if (payload == null || payload.Length == 0)
+            return false;
+        var user = RequireUser();
+        if (!GroupRepository.TryParseGroupId(groupId, out var groupGuid))
+            return false;
+        var groupKey = GroupRepository.FormatGroupId(groupGuid);
+
+        if (TryParseIncomingAddPayload(payload, out var payloadGroupId, out var kind, out var fileName, out var body))
+        {
+            if (!string.Equals(payloadGroupId, groupKey, StringComparison.Ordinal))
+                return false;
+            return await ReceiveIncomingAddAsync(
+                    user,
+                    groupGuid,
+                    groupKey,
+                    serverMessageId,
+                    senderNetworkId,
+                    kind,
+                    fileName,
+                    body,
+                    createdUtc,
+                    ct)
+                .ConfigureAwait(false);
+        }
+
+        if (GroupCrPayloadCodec.TryReadDeleteMessage(payload, out var cr) && cr != null)
+        {
+            if (cr.GroupId != groupGuid)
+                return false;
+            return await ReceiveIncomingDeleteCrAsync(user, groupKey, senderNetworkId, payload, cr, createdUtc, ct)
+                .ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Advances outgoing and received DeleteMessage quorums. Called by the group CR worker.
+    /// Only a QuorumMet result removes another author's message; self-delete is immediate.
+    /// </summary>
+    public async Task ProcessDeleteMessageQuorumsAsync(CancellationToken ct = default)
+    {
+        if (_quorum == null)
+            return;
+        var user = RequireUser();
+        var outboxes = await _repo
+            .ListOutboxesByChangeTypeAsync(user.Id, GroupCrChangeType.DeleteMessage, ct)
+            .ConfigureAwait(false);
+        foreach (var outbox in outboxes)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!GroupCrPayloadCodec.TryReadDeleteMessage(outbox.PayloadBlob, out var cr) || cr == null)
+                continue;
+            if (!string.Equals(cr.GroupId.ToString("N"), outbox.GroupId, StringComparison.Ordinal))
+                continue;
+            if (IsSelfDelete(cr))
+                continue;
+            if (await _repo.IsMessageDeletedAsync(
+                    user.Id, outbox.GroupId, cr.TargetMessageId.ToString("N"), ct).ConfigureAwait(false))
+                continue;
+
+            var eligible = await ListEligibleDeleteVotersAsync(user, outbox.GroupId, cr.InitiatorNetworkId, ct)
+                .ConfigureAwait(false);
+            await _quorum.OpenDeleteMessageQuorumAsync(
+                    outbox.GroupId,
+                    outbox.CrId,
+                    cr.InitiatorNetworkId,
+                    eligible,
+                    ct)
+                .ConfigureAwait(false);
+            var status = await _quorum.GetQuorumStatusAsync(outbox.GroupId, outbox.CrId, ct)
+                .ConfigureAwait(false);
+            if (status is { QuorumMet: true, Expired: false })
+                await ApplyAcceptedDeleteCrAsync(user, outbox.GroupId, cr, ct).ConfigureAwait(false);
+        }
+
+        var pendingRows = await _repo.ListPendingDeleteCrsAsync(user.Id, ct).ConfigureAwait(false);
+        foreach (var pending in pendingRows)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!GroupCrPayloadCodec.TryReadDeleteMessage(pending.PayloadBlob, out var cr) || cr == null)
+            {
+                await _repo.DeletePendingDeleteCrAsync(user.Id, pending.CrId, ct).ConfigureAwait(false);
+                continue;
+            }
+            if (!string.Equals(cr.GroupId.ToString("N"), pending.GroupId, StringComparison.Ordinal))
+            {
+                await _repo.DeletePendingDeleteCrAsync(user.Id, pending.CrId, ct).ConfigureAwait(false);
+                continue;
+            }
+            if (await _repo.IsMessageDeletedAsync(
+                    user.Id, pending.GroupId, cr.TargetMessageId.ToString("N"), ct).ConfigureAwait(false))
+            {
+                await _repo.DeletePendingDeleteCrAsync(user.Id, pending.CrId, ct).ConfigureAwait(false);
+                continue;
+            }
+            // A self-delete CR received before its Add waits for that Add so the author
+            // can be verified against real content before a hard-delete marker is created.
+            if (IsSelfDelete(cr))
+                continue;
+
+            var status = await _quorum.GetQuorumStatusAsync(pending.GroupId, pending.CrId, ct)
+                .ConfigureAwait(false);
+            if (status == null)
+                continue;
+            if (status.Expired)
+            {
+                await _repo.DeletePendingDeleteCrAsync(user.Id, pending.CrId, ct).ConfigureAwait(false);
+                continue;
+            }
+            if (status.QuorumMet)
+                await ApplyAcceptedDeleteCrAsync(user, pending.GroupId, cr, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> ReceiveIncomingAddAsync(
+        UserEntity user,
+        Guid groupGuid,
+        string groupKey,
+        string serverMessageId,
+        string senderNetworkId,
+        int kind,
+        string? fileName,
+        ReadOnlyMemory<byte> body,
+        DateTime createdUtc,
+        CancellationToken ct)
+    {
+        if (!Guid.TryParseExact(serverMessageId, "N", out var messageId))
+            return false;
+        var senderId = senderNetworkId.Trim();
+        if (string.Equals(senderId, user.NetworkIdShort.Trim(), StringComparison.Ordinal))
+            return true;
+        var sender = await _repo.GetMemberAsync(user.Id, groupKey, senderId, ct).ConfigureAwait(false);
+        if (sender == null || sender.Status != (int)GroupMemberStatus.Active)
+            return false;
+        if (await TryApplyPendingSelfDeleteAsync(
+                user, groupKey, messageId.ToString("N"), senderId, ct).ConfigureAwait(false))
+            return true;
+        if (await _repo.IsMessageDeletedAsync(user.Id, groupKey, messageId.ToString("N"), ct).ConfigureAwait(false))
+            return true;
+        if (await _repo.GetLocalMessageAsync(user.Id, messageId.ToString("N"), ct).ConfigureAwait(false) != null)
+            return true;
+
+        var textOnly = kind == (int)GroupLocalMessageKind.Text;
+        var entity = new GroupLocalMessageEntity
+        {
+            MessageId = messageId.ToString("N"),
+            UserId = user.Id,
+            GroupId = groupKey,
+            Kind = kind,
+            SenderDisplayName = sender.DisplayName,
+            SenderNetworkId = sender.NetworkId,
+            CreatedUtcTicks = createdUtc.Kind == DateTimeKind.Utc
+                ? createdUtc.Ticks
+                : DateTime.SpecifyKind(createdUtc, DateTimeKind.Utc).Ticks,
+            Text = textOnly ? Encoding.UTF8.GetString(body.ToArray()) : null,
+            FileName = fileName,
+            MimeType = null,
+            PayloadBlob = textOnly ? null : body.ToArray(),
+            IsOutgoing = false,
+            DeliveryStatus = (int)GroupAggregateDeliveryStatus.Delivered,
+            AttemptCount = 0,
+            NextAttemptUtcTicks = 0,
+            LastAttemptUtcTicks = 0,
+            LastError = null
+        };
+        await _repo.UpsertLocalMessageAsync(entity, ct).ConfigureAwait(false);
+        RaiseLocalMessagesChanged(groupGuid);
+        return true;
+    }
+
+    private async Task<bool> ReceiveIncomingDeleteCrAsync(
+        UserEntity user,
+        string groupKey,
+        string senderNetworkId,
+        byte[] payload,
+        GroupDeleteMessageCr cr,
+        DateTime createdUtc,
+        CancellationToken ct)
+    {
+        if (!string.Equals(cr.InitiatorNetworkId, senderNetworkId.Trim(), StringComparison.Ordinal))
+            return false;
+        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        if (me == null || me.Status != (int)GroupMemberStatus.Active)
+            return false;
+        var actor = await _repo.GetMemberAsync(user.Id, groupKey, cr.InitiatorNetworkId, ct).ConfigureAwait(false);
+        if (actor == null || actor.Status != (int)GroupMemberStatus.Active)
+            return false;
+
+        var targetId = cr.TargetMessageId.ToString("N");
+        var row = await _repo.GetLocalMessageAsync(user.Id, targetId, ct).ConfigureAwait(false);
+        if (row != null && !string.Equals(row.GroupId, groupKey, StringComparison.Ordinal))
+            return false;
+        var rowAuthor = row?.SenderNetworkId;
+        var selfDelete = string.Equals(
+            cr.InitiatorNetworkId,
+            rowAuthor ?? cr.TargetAuthorNetworkId,
+            StringComparison.Ordinal);
+        if (selfDelete)
+        {
+            if (row == null)
+            {
+                await StorePendingDeleteCrAsync(user, groupKey, payload, cr, createdUtc, ct).ConfigureAwait(false);
+                return true;
+            }
+            if (!string.Equals(rowAuthor, cr.InitiatorNetworkId, StringComparison.Ordinal))
+                return false;
+            var marker = new GroupMessageDeletionEntity
+            {
+                MessageId = targetId,
+                UserId = user.Id,
+                GroupId = groupKey,
+                DeletedUtcTicks = DateTimeOffset.UtcNow.UtcTicks,
+                DeletedByNetworkId = cr.InitiatorNetworkId,
+                DeleteCrId = cr.CrId.ToString("N")
+            };
+            await _repo.ApplyIncomingHardDeleteAsync(marker, null, ct).ConfigureAwait(false);
+            if (GroupRepository.TryParseGroupId(groupKey, out var gid))
+                RaiseLocalMessagesChanged(gid);
+            return true;
+        }
+
+        if (actor.Role is not ((int)GroupMemberRole.Owner or (int)GroupMemberRole.Admin))
+            return false;
+
+        await StorePendingDeleteCrAsync(user, groupKey, payload, cr, createdUtc, ct).ConfigureAwait(false);
+        return true;
+    }
+
+    private Task StorePendingDeleteCrAsync(
+        UserEntity user,
+        string groupKey,
+        byte[] payload,
+        GroupDeleteMessageCr cr,
+        DateTime createdUtc,
+        CancellationToken ct) =>
+        _repo.UpsertPendingDeleteCrAsync(new GroupPendingDeleteCrEntity
+        {
+            CrId = cr.CrId.ToString("N"),
+            UserId = user.Id,
+            GroupId = groupKey,
+            PayloadBlob = payload,
+            CreatedUtcTicks = createdUtc.Kind == DateTimeKind.Utc
+                ? createdUtc.Ticks
+                : DateTime.SpecifyKind(createdUtc, DateTimeKind.Utc).Ticks
+        }, ct);
+
+    private async Task<bool> TryApplyPendingSelfDeleteAsync(
+        UserEntity user,
+        string groupKey,
+        string messageId,
+        string senderNetworkId,
+        CancellationToken ct)
+    {
+        var pendingRows = await _repo.ListPendingDeleteCrsAsync(user.Id, ct).ConfigureAwait(false);
+        foreach (var pending in pendingRows)
+        {
+            if (!string.Equals(pending.GroupId, groupKey, StringComparison.Ordinal) ||
+                !GroupCrPayloadCodec.TryReadDeleteMessage(pending.PayloadBlob, out var cr) ||
+                cr == null ||
+                !IsSelfDelete(cr) ||
+                !string.Equals(cr.TargetMessageId.ToString("N"), messageId, StringComparison.Ordinal))
+                continue;
+
+            if (!string.Equals(cr.InitiatorNetworkId, senderNetworkId, StringComparison.Ordinal))
+            {
+                await _repo.DeletePendingDeleteCrAsync(user.Id, pending.CrId, ct).ConfigureAwait(false);
+                continue;
+            }
+
+            var marker = new GroupMessageDeletionEntity
+            {
+                MessageId = messageId,
+                UserId = user.Id,
+                GroupId = groupKey,
+                DeletedUtcTicks = DateTimeOffset.UtcNow.UtcTicks,
+                DeletedByNetworkId = cr.InitiatorNetworkId,
+                DeleteCrId = cr.CrId.ToString("N")
+            };
+            await _repo.ApplyIncomingHardDeleteAsync(marker, cr.CrId.ToString("N"), ct).ConfigureAwait(false);
+            if (GroupRepository.TryParseGroupId(groupKey, out var gid))
+                RaiseLocalMessagesChanged(gid);
+            return true;
+        }
+
+        return false;
+    }
+
+    internal async Task ApplyAcceptedDeleteCrAsync(
+        UserEntity user,
+        string groupKey,
+        GroupDeleteMessageCr cr,
+        CancellationToken ct)
+    {
+        if (!GroupRepository.TryParseGroupId(groupKey, out var groupGuid) || groupGuid != cr.GroupId)
+            return;
+        var me = await _repo.GetMemberAsync(user.Id, groupKey, user.NetworkIdShort, ct).ConfigureAwait(false);
+        if (me == null || me.Status != (int)GroupMemberStatus.Active)
+            return;
+        var actor = await _repo.GetMemberAsync(user.Id, groupKey, cr.InitiatorNetworkId, ct).ConfigureAwait(false);
+        if (actor == null || actor.Status != (int)GroupMemberStatus.Active)
+            return;
+
+        var targetId = cr.TargetMessageId.ToString("N");
+        var row = await _repo.GetLocalMessageAsync(user.Id, targetId, ct).ConfigureAwait(false);
+        var selfDelete = row != null
+            ? string.Equals(row.SenderNetworkId, cr.InitiatorNetworkId, StringComparison.Ordinal)
+            : IsSelfDelete(cr);
+        if (selfDelete)
+        {
+            if (row == null)
+                return;
+        }
+        else if (actor.Role is not ((int)GroupMemberRole.Owner or (int)GroupMemberRole.Admin))
+        {
+            return;
+        }
+
+        var marker = new GroupMessageDeletionEntity
+        {
+            MessageId = targetId,
+            UserId = user.Id,
+            GroupId = groupKey,
+            DeletedUtcTicks = DateTimeOffset.UtcNow.UtcTicks,
+            DeletedByNetworkId = cr.InitiatorNetworkId,
+            DeleteCrId = cr.CrId.ToString("N")
+        };
+        await _repo.ApplyIncomingHardDeleteAsync(marker, cr.CrId.ToString("N"), ct).ConfigureAwait(false);
+        RaiseLocalMessagesChanged(groupGuid);
+    }
+
+    private async Task<IReadOnlyList<string>> ListEligibleDeleteVotersAsync(
+        UserEntity user,
+        string groupKey,
+        string initiatorNetworkId,
+        CancellationToken ct)
+    {
+        var members = await _repo.ListMembersAsync(user.Id, groupKey, ct).ConfigureAwait(false);
+        return members
+            .Where(m =>
+                m.Status == (int)GroupMemberStatus.Active &&
+                !m.IsBot &&
+                !string.Equals(m.NetworkId, initiatorNetworkId, StringComparison.Ordinal))
+            .Select(m => m.NetworkId)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static bool IsSelfDelete(GroupDeleteMessageCr cr) =>
+        !string.IsNullOrWhiteSpace(cr.TargetAuthorNetworkId) &&
+        string.Equals(cr.TargetAuthorNetworkId, cr.InitiatorNetworkId, StringComparison.Ordinal);
+
+    private static bool TryParseIncomingAddPayload(
+        byte[] payload,
+        out string groupId,
+        out int kind,
+        out string? fileName,
+        out ReadOnlyMemory<byte> body)
+    {
+        groupId = "";
+        kind = 0;
+        fileName = null;
+        body = default;
+        var prefix = Encoding.ASCII.GetBytes("GLMSG|");
+        if (payload.Length <= prefix.Length)
+            return false;
+        for (var i = 0; i < prefix.Length; i++)
+        {
+            if (payload[i] != prefix[i])
+                return false;
+        }
+
+        var pos = prefix.Length;
+        var p1 = Array.IndexOf(payload, (byte)'|', pos);
+        if (p1 < 0)
+            return false;
+        var p2 = Array.IndexOf(payload, (byte)'|', p1 + 1);
+        if (p2 < 0)
+            return false;
+        var p3 = Array.IndexOf(payload, (byte)'|', p2 + 1);
+        if (p3 < 0)
+            return false;
+        groupId = Encoding.UTF8.GetString(payload, pos, p1 - pos);
+        var kindText = Encoding.UTF8.GetString(payload, p1 + 1, p2 - p1 - 1);
+        if (!int.TryParse(kindText, NumberStyles.None, CultureInfo.InvariantCulture, out kind) ||
+            kind < (int)GroupLocalMessageKind.Text ||
+            kind > (int)GroupLocalMessageKind.OtherBinary)
+            return false;
+        var name = Encoding.UTF8.GetString(payload, p2 + 1, p3 - p2 - 1);
+        fileName = string.IsNullOrWhiteSpace(name) ? null : name;
+        body = payload.AsMemory(p3 + 1);
+        return groupId.Length > 0;
     }
 
     public async Task RetryFailedLocalMessageAsync(Guid groupId, Guid messageId,

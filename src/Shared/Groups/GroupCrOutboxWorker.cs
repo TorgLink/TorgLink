@@ -25,6 +25,7 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
     private readonly MessengerServerManager _servers;
     private readonly AuthService _auth;
     private readonly SqliteGroupService? _groups;
+    private readonly MessengerServerSyncService? _sync;
     private readonly ILogger _logger;
     private readonly SemaphoreSlim _tickGate = new(1, 1);
     private CancellationTokenSource? _cts;
@@ -35,12 +36,14 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
         MessengerServerManager servers,
         AuthService auth,
         IGroupService? groups = null,
-        ILogger<GroupCrOutboxWorker>? logger = null)
+        ILogger<GroupCrOutboxWorker>? logger = null,
+        MessengerServerSyncService? sync = null)
     {
         _repo = repo ?? throw new ArgumentNullException(nameof(repo));
         _servers = servers ?? throw new ArgumentNullException(nameof(servers));
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
         _groups = groups as SqliteGroupService;
+        _sync = sync;
         _logger = logger ?? NullLogger<GroupCrOutboxWorker>.Instance;
     }
 
@@ -49,6 +52,8 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
         if (_loop != null)
             return;
         _cts = new CancellationTokenSource();
+        if (_sync != null)
+            _sync.IncomingGroupPayload = OnIncomingGroupPayloadAsync;
         _loop = Task.Run(() => RunAsync(_cts.Token));
     }
 
@@ -76,6 +81,9 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                 // ignore
             }
         }
+
+        if (_sync != null)
+            _sync.IncomingGroupPayload = null;
 
         _cts.Dispose();
         _cts = null;
@@ -137,6 +145,18 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
                 await TrySendToMessengerServerAsync(user.NetworkIdShort, outbox, target, ct)
                     .ConfigureAwait(false);
             }
+
+            if (_groups != null)
+            {
+                try
+                {
+                    await _groups.ProcessDeleteMessageQuorumsAsync(ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogDebug(ex, "Group delete-message quorum processing failed");
+                }
+            }
         }
         finally
         {
@@ -187,12 +207,30 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
             }
 
             var now = DateTime.UtcNow;
+            var members = await _repo.ListMembersAsync(outbox.UserId, outbox.GroupId, ct).ConfigureAwait(false);
+            var targetNetworkIds = members
+                .Where(m => m.Status == (int)GroupMemberStatus.Active)
+                .Select(m => m.NetworkId)
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            if (targetNetworkIds.Length == 0)
+            {
+                await _repo.MarkOutboxTargetAsync(
+                        target.Id,
+                        GroupCrOutboxTargetStatus.Failed,
+                        "No active group members for CR fan-out",
+                        nextRetry,
+                        ct)
+                    .ConfigureAwait(false);
+                NotifySyncStatus(outbox.GroupId);
+                return;
+            }
             var dto = new MessageDto
             {
                 MessageId = outbox.CrId,
                 SrcNetworkId = srcNetworkId.Trim(),
-                // Self-target: store-and-forward for other devices of the same NetworkId.
-                TgtNetworkId = srcNetworkId.Trim(),
+                TgtNetworkIds = targetNetworkIds,
                 CreatedUtc = now,
                 UpdatedUtc = now,
                 EncryptedDataBase64 = Convert.ToBase64String(outbox.PayloadBlob ?? []),
@@ -236,5 +274,21 @@ public sealed class GroupCrOutboxWorker : IAsyncDisposable
         if (_groups == null || !GroupRepository.TryParseGroupId(groupIdKey, out var groupId))
             return;
         _groups.RaiseSyncStatusChanged(groupId);
+    }
+
+    private async Task<bool> OnIncomingGroupPayloadAsync(
+        IncomingGroupPayload payload,
+        CancellationToken ct)
+    {
+        if (_groups == null)
+            return false;
+        return await _groups.ReceiveIncomingGroupPayloadAsync(
+                payload.GroupId,
+                payload.ServerMessageId,
+                payload.SenderNetworkId,
+                payload.Payload,
+                payload.CreatedUtc,
+                ct)
+            .ConfigureAwait(false);
     }
 }

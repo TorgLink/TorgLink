@@ -61,9 +61,34 @@ public sealed class GroupQuorumClient
             CrId = crId,
             InitiatorNetworkId = initiatorNetworkId,
             TargetNetworkId = targetNetworkId,
+            ChangeType = "ApproveMember",
             EligibleVoterNetworkIds = eligibleVotersExcludingInitiator.ToArray(),
             CreatedUtc = DateTime.UtcNow
         };
+        await OpenQuorumAsync(request, ct).ConfigureAwait(false);
+    }
+
+    public async Task OpenDeleteMessageQuorumAsync(
+        string groupId,
+        string crId,
+        string initiatorNetworkId,
+        IReadOnlyList<string> eligibleVotersExcludingInitiator,
+        CancellationToken ct = default)
+    {
+        var request = new OpenGroupQuorumRequest
+        {
+            GroupId = groupId,
+            CrId = crId,
+            InitiatorNetworkId = initiatorNetworkId,
+            ChangeType = "DeleteMessage",
+            EligibleVoterNetworkIds = eligibleVotersExcludingInitiator.ToArray(),
+            CreatedUtc = DateTime.UtcNow
+        };
+        await OpenQuorumAsync(request, ct).ConfigureAwait(false);
+    }
+
+    private async Task OpenQuorumAsync(OpenGroupQuorumRequest request, CancellationToken ct)
+    {
         foreach (var conn in await ReadyConnectionsAsync(ct).ConfigureAwait(false))
         {
             try
@@ -76,6 +101,26 @@ public sealed class GroupQuorumClient
                 // try next
             }
         }
+    }
+
+    public async Task<GroupQuorumStatusDto?> GetQuorumStatusAsync(
+        string groupId,
+        string crId,
+        CancellationToken ct = default)
+    {
+        foreach (var conn in await ReadyConnectionsAsync(ct).ConfigureAwait(false))
+        {
+            try
+            {
+                return await conn.Api.GetGroupQuorumStatusAsync(groupId, crId, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                // try next server; a missing session on this server is not fatal
+            }
+        }
+
+        return null;
     }
 
     public async Task<GroupQuorumStatusDto?> SubmitEncryptedVoteAsync(

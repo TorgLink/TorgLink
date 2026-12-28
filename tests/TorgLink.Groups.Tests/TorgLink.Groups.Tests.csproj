@@ -46,7 +46,13 @@
     <Compile Include="..\..\src\Shared\Groups\GroupSummary.cs" Link="Groups\GroupSummary.cs" />
     <Compile Include="..\..\src\Shared\Groups\GroupChatListUi.cs" Link="Groups\GroupChatListUi.cs" />
     <Compile Include="..\..\src\Shared\Groups\GroupMemberView.cs" Link="Groups\GroupMemberView.cs" />
-    <Compile Include="..\..\ShortP2P\src\ShortP2P.Client\Data\GroupCrChangeType.cs" Link="Groups\GroupCrChangeType.cs" />
+    <Compile Include="..\..\src\Shared\Groups\SqliteGroupService.cs" Link="Groups\SqliteGroupService.cs" />
+    <Compile Include="..\..\src\Shared\Groups\GroupQuorumClient.cs" Link="Groups\GroupQuorumClient.cs" />
+    <Compile Include="..\..\src\Shared\Groups\IGroupInviteWireSender.cs" Link="Groups\IGroupInviteWireSender.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ShortP2P\src\ShortP2P.Client\ShortP2P.Client.csproj" />
   </ItemGroup>
 
 </Project>

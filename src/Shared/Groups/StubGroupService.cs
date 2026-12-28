@@ -627,6 +627,19 @@ public sealed class StubGroupService : IGroupService
         return Task.CompletedTask;
     }
 
+    public Task CastDeleteMessageVoteAsync(
+        Guid groupId,
+        Guid crId,
+        bool approve,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = groupId;
+        _ = crId;
+        _ = approve;
+        return Task.CompletedTask;
+    }
+
     public Task RetryFailedLocalMessageAsync(Guid groupId, Guid messageId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();

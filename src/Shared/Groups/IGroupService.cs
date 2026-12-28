@@ -123,6 +123,16 @@ public interface IGroupService
         Guid messageId,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// Cast this Active member's encrypted vote for a DeleteMessage quorum.
+    /// The server tallies votes; the device applies the hard delete after QuorumMet.
+    /// </summary>
+    Task CastDeleteMessageVoteAsync(
+        Guid groupId,
+        Guid crId,
+        bool approve,
+        CancellationToken ct = default);
+
     /// <summary>Reset a failed outgoing message to Pending and schedule an immediate retry.</summary>
     Task RetryFailedLocalMessageAsync(Guid groupId, Guid messageId, CancellationToken ct = default);
 }

@@ -232,6 +232,19 @@ public sealed class GroupLocalMessageSendWorker : IAsyncDisposable
         GroupLocalMessageEntity row,
         CancellationToken ct)
     {
+        var user = _auth.CurrentUser;
+        if (user == null)
+            return false;
+        var members = await _repo.ListMembersAsync(user.Id, row.GroupId, ct).ConfigureAwait(false);
+        var targetNetworkIds = members
+            .Where(m => m.Status == (int)GroupMemberStatus.Active)
+            .Select(m => m.NetworkId)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (targetNetworkIds.Length == 0)
+            return false;
+
         var servers = await _servers.ListAsync(ct).ConfigureAwait(false);
         foreach (var entity in servers)
         {
@@ -248,8 +261,7 @@ public sealed class GroupLocalMessageSendWorker : IAsyncDisposable
             {
                 MessageId = row.MessageId,
                 SrcNetworkId = srcNetworkId.Trim(),
-                // Store-and-forward self-target until group fan-out peers are wired.
-                TgtNetworkId = srcNetworkId.Trim(),
+                TgtNetworkIds = targetNetworkIds,
                 CreatedUtc = now,
                 UpdatedUtc = now,
                 EncryptedDataBase64 = Convert.ToBase64String(payload),
