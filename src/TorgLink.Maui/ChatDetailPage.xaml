@@ -204,7 +204,7 @@
                             MinimumHeightRequest="40" MaximumHeightRequest="120"
                             BackgroundColor="Transparent" FontSize="15" />
                 </Border>
-                <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,Auto,*,48" ColumnSpacing="4">
+                <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,48" ColumnSpacing="4">
                     <Button x:Name="VoiceButton" ImageSource="icon_mic.png" Padding="8" WidthRequest="40" HeightRequest="40"
                             BorderWidth="0" BackgroundColor="Transparent" Clicked="OnVoiceClicked" />
                     <Button Grid.Column="1" ImageSource="icon_camera.png" Padding="8" WidthRequest="40" HeightRequest="40"
@@ -216,7 +216,10 @@
                     <Button Grid.Column="3" ImageSource="icon_clip.png" Padding="8" WidthRequest="40" HeightRequest="40"
                             BorderWidth="0" BackgroundColor="Transparent"
                             Clicked="OnAttachDocumentClicked" />
-                    <Button Grid.Column="5" Text="➤" FontSize="16" Padding="0" CornerRadius="24" WidthRequest="44"
+                    <Button x:Name="CallButton" Grid.Column="4" ImageSource="icon_call.png" Padding="8" WidthRequest="40"
+                            HeightRequest="40" BorderWidth="0" BackgroundColor="Transparent"
+                            Clicked="OnCallClicked" />
+                    <Button Grid.Column="6" Text="➤" FontSize="16" Padding="0" CornerRadius="24" WidthRequest="44"
                             HeightRequest="44" HorizontalOptions="End"
                             BackgroundColor="{DynamicResource Accent}" TextColor="{DynamicResource ButtonText}"
                             Clicked="OnSendClicked" />

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 using TorgLink.Maui.Services;
 using Microsoft.Extensions.Logging;
 using ShortP2P.Auth;
@@ -1438,6 +1439,24 @@ public partial class ChatDetailPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Send message common error!");
+            ShowDeliveryIssue(ex.Message);
+        }
+    }
+
+    private async void OnCallClicked(object? sender, EventArgs e)
+    {
+        try
+        {
+            var chat = _chat;
+            if (chat is null)
+                return;
+            var page = MauiProgram.Services.GetRequiredService<CallPage>();
+            page.ChatId = chat.Id;
+            await Navigation.PushAsync(page).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Open voice call page");
             ShowDeliveryIssue(ex.Message);
         }
     }

@@ -20,6 +20,7 @@ using ShortP2P.Discovery.Pings;
 using ShortP2P.Discovery.Profile;
 using ShortP2P.Discovery.RouteTables;
 using TorgLink.Maui.Services;
+using TorgLink.Maui.Voice;
 using TorgLink.Groups;
 using ShortP2P.Client.Transport;
 using ShortP2P.Transport;
@@ -174,6 +175,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<DeviceIdProvider>();
         builder.Services.AddSingleton<MessengerServerManager>();
         builder.Services.AddSingleton<MessengerServerSyncService>();
+        builder.Services.AddSingleton<VoiceCallCoordinator>();
 #if ANDROID
         builder.Services.AddSingleton<IBluetoothRadioCatalog, AndroidBluetoothRadioCatalog>();
         builder.Services.AddSingleton<IBleShortP2PPeripheralScanner>(_ =>
@@ -226,6 +228,7 @@ public static class MauiProgram
         builder.Services.AddTransient<SettingsPage>();
         builder.Services.AddTransient<ProfilePage>();
         builder.Services.AddTransient<ChatDetailPage>();
+        builder.Services.AddTransient<CallPage>();
         builder.Services.AddTransient<AddChatPage>();
         builder.Services.AddTransient<MyQrPage>();
         builder.Services.AddTransient<RoutingSettingsPage>();

@@ -15,8 +15,9 @@ The first slice implements the **server-relayed** path end to end:
 - a UDP media relay that forwards opaque Opus frames and stores no media;
 - a relay-capacity endpoint using the agreed formula;
 - a MAUI call screen with outgoing/incoming invite, accept/reject, hang-up, and manual symmetric rate changes;
+- a phone button in the TorgLink.Maui chat composer (next to the attachment icons) that opens the same call screen;
 - on-device capture/playback, Opus encode/decode, AEC and NS for Windows MAUI;
-- a voice-call noise-suppression setting in the P2P routing settings page.
+- a voice-call noise-suppression setting in the P2P routing settings page (ShortP2P.MauiApp and TorgLink.Maui).
 
 The P2P one-hop path, automatic QoS feedback, DTLS-SRTP/E2E media encryption, and Android audio are **not** in this slice.
 
@@ -95,6 +96,8 @@ FreeRelays = max(0, MaxRelays - ReservedRelays)
 5. Audio starts on Windows: SoundFlow capture + WebRTC APM (AEC + NS) + Concentus Opus 48 kHz mono, 60 ms frames. Use **Lower/Raise 2 kbit/s** to change the symmetric target; the server tracks the generation and both clients poll and apply it. **Hang up** ends the call and releases the relay.
 
 The noise-suppression level is in the P2P routing settings screen (`Voice-call noise suppression`, Off/Low/Moderate/High/VeryHigh, default High). AEC is always enabled for call audio.
+
+TorgLink.Maui uses the same call screen from the phone icon in the chat composer; its noise-suppression setting is under Settings → P2P routing → Voice-call noise suppression.
 
 ## Verification done
 

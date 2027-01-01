@@ -21,6 +21,8 @@ public class RoutingSettingsPage : ContentPage
     private readonly Switch _enableBluetoothTransport = new();
     private readonly Switch _enableUdpTransport = new();
     private readonly Picker _linkTechnology = new();
+    private readonly Picker _voiceNoiseSuppression = new();
+    private readonly Label _voiceNoiseSuppressionLabel = new();
     private readonly ILogger<RoutingSettingsPage> _logger;
     private readonly Entry _maxHops = new() { Keyboard = Keyboard.Numeric };
     private readonly UserP2pRuntime _runtime;
@@ -54,6 +56,8 @@ public class RoutingSettingsPage : ContentPage
         _logger = logger;
         foreach (var p in LinkTechnologyPresetExtensions.AllPresets)
             _linkTechnology.Items.Add(p.GetDisplayLabel());
+        foreach (var level in VoiceNoiseSuppressionLevelExtensions.AllLevels)
+            _voiceNoiseSuppression.Items.Add(level.GetDisplayLabel());
         _saveButton.Command = new Command(async () => await SaveAsync());
         _backButton.Clicked += async (_, _) => await Navigation.PopAsync().ConfigureAwait(true);
         var form = new ScrollView
@@ -84,6 +88,8 @@ public class RoutingSettingsPage : ContentPage
                     _suggestBluetoothPairing,
                     _shareRoutesLabel,
                     _advertisePeerSearch,
+                    _voiceNoiseSuppressionLabel,
+                    _voiceNoiseSuppression,
                     _saveButton
                 }
             }
@@ -120,6 +126,8 @@ public class RoutingSettingsPage : ContentPage
             _enableBluetoothTransport.IsToggled = s.EnableBluetoothTransport;
             _suggestBluetoothPairing.IsToggled = s.SuggestBluetoothPairing;
             _advertisePeerSearch.IsToggled = s.AdvertisedPeerCapabilities.HasFlag(PresencePeerCapabilities.PeerSearch);
+            var nsIndex = Array.IndexOf(VoiceNoiseSuppressionLevelExtensions.AllLevels, s.VoiceNoiseSuppressionLevel);
+            _voiceNoiseSuppression.SelectedIndex = nsIndex >= 0 ? nsIndex : 0;
             await LoadBluetoothAdaptersAsync(s).ConfigureAwait(true);
         }
         catch (Exception ex)
@@ -142,6 +150,7 @@ public class RoutingSettingsPage : ContentPage
         _btAdapterLabel.Text = LocalizationUtils.GetStringByKey("routing.bt_adapter");
         _btPairLabel.Text = LocalizationUtils.GetStringByKey("routing.bt_pair");
         _shareRoutesLabel.Text = LocalizationUtils.GetStringByKey("routing.share_routes");
+        _voiceNoiseSuppressionLabel.Text = LocalizationUtils.GetStringByKey("routing.voice_ns");
         _saveButton.Text = LocalizationUtils.GetStringByKey("save");
         _maxHops.Placeholder = LocalizationUtils.GetStringByKey("routing.depth_ph");
     }
@@ -235,6 +244,10 @@ public class RoutingSettingsPage : ContentPage
                   PresencePeerCapabilities.Chat;
         if (_advertisePeerSearch.IsToggled)
             cap |= PresencePeerCapabilities.PeerSearch;
+        var ns = _voiceNoiseSuppression.SelectedIndex >= 0 &&
+                 _voiceNoiseSuppression.SelectedIndex < VoiceNoiseSuppressionLevelExtensions.AllLevels.Length
+            ? VoiceNoiseSuppressionLevelExtensions.AllLevels[_voiceNoiseSuppression.SelectedIndex]
+            : VoiceNoiseSuppressionLevel.High;
         var settings = new P2pRoutingSettings
         {
             MaxSearchHops = mh,
@@ -246,6 +259,7 @@ public class RoutingSettingsPage : ContentPage
             EnableUdpTransport = _enableUdpTransport.IsToggled,
             EnableBluetoothTransport = _enableBluetoothTransport.IsToggled,
             SuggestBluetoothPairing = _suggestBluetoothPairing.IsToggled,
+            VoiceNoiseSuppressionLevel = ns,
             AdvertisedPeerCapabilities = cap
         };
         ApplySelectedAdapter(settings);
@@ -261,6 +275,7 @@ public class RoutingSettingsPage : ContentPage
         AppLog.SettingChanged("SuggestBluetoothPairing", settings.SuggestBluetoothPairing);
         AppLog.SettingChanged("AdvertisedPeerCapabilities", settings.AdvertisedPeerCapabilities);
         AppLog.SettingChanged("TrafficQuality", settings.TrafficQuality);
+        AppLog.SettingChanged("VoiceNoiseSuppressionLevel", settings.VoiceNoiseSuppressionLevel);
         _runtime.Settings.MaxSearchHops = settings.MaxSearchHops;
         _runtime.Settings.SendFailureSearchAttempts = settings.SendFailureSearchAttempts;
         _runtime.Settings.SendFailureRetryDelay = settings.SendFailureRetryDelay;
@@ -272,10 +287,10 @@ public class RoutingSettingsPage : ContentPage
         _runtime.Settings.SelectedBluetoothAdapterDeviceId = settings.SelectedBluetoothAdapterDeviceId;
         _runtime.Settings.SelectedBluetoothAdapterMac = settings.SelectedBluetoothAdapterMac;
         _runtime.Settings.SuggestBluetoothPairing = settings.SuggestBluetoothPairing;
+        _runtime.Settings.VoiceNoiseSuppressionLevel = settings.VoiceNoiseSuppressionLevel;
         _runtime.Settings.AdvertisedPeerCapabilities =
             settings.AdvertisedPeerCapabilities | PresencePeerCapabilities.Chat;
         _bluetoothTransport.ApplySettings(settings);
         await Navigation.PopAsync().ConfigureAwait(true);
     }
 }
-
