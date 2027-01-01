@@ -535,5 +535,6 @@ public static partial class StringCatalog
         ["settings.lora_running"] = "LoRa is on",
         ["settings.lora_not_running"] = "LoRa is not running. Check the serial port and region.",
         ["settings.lora_off"] = "LoRa is off",
+        ["routing.voice_ns"] = "通话降噪",
     };
 }

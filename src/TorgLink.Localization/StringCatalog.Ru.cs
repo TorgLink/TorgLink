@@ -557,5 +557,6 @@ public static partial class StringCatalog
         ["settings.lora_running"] = "LoRa включена",
         ["settings.lora_not_running"] = "LoRa не запущена. Проверьте порт и регион.",
         ["settings.lora_off"] = "LoRa выключена",
+        ["routing.voice_ns"] = "Шумоподавление в звонках",
     };
 }
