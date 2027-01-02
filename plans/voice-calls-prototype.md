@@ -20,6 +20,7 @@ The first slice implements the **server-relayed** path end to end:
 - on-device capture/playback, Opus encode/decode, AEC and NS for Windows MAUI (SoundFlow + WebRTC APM);
 - on-device capture/playback and AEC/NS for Android (AudioRecord/AudioTrack, platform AEC/NS, Concentus);
 - runtime AEC and noise-suppression switches on the TorgLink call screen, with a live NS level picker (Low/Moderate/High/VeryHigh);
+- a looped caller ringback (`zoomer_loop`) while the invite is waiting for an answer, with a cosine fade-in and fade-out at every repeat;
 - a voice-call noise-suppression setting in the P2P routing settings page (ShortP2P.MauiApp and TorgLink.Maui).
 
 The P2P one-hop path, automatic QoS feedback, DTLS-SRTP/E2E media encryption, and push notifications for a closed/background app are **not** in this slice.
@@ -100,6 +101,8 @@ FreeRelays = max(0, MaxRelays - ReservedRelays)
 
 On the call screen, **Echo cancellation (AEC)** and **Noise suppression (NS)** can be toggled at any time, including during an active call; NS also has a level picker. Changes are applied immediately to the local audio engine. The initial NS level comes from the P2P routing setting; AEC starts enabled. If the platform reports AEC or NS as unavailable (some Android devices), that switch is disabled after audio starts. AEC cancels echo from the device's own speaker; two devices in the same room can still feed back at high volume because of nonlinear echo and the other device's speaker — keep the volume moderate and expect partial, not complete, echo reduction.
 
+While an outgoing call is in the `Invited` state, the caller hears the packaged `zoomer_loop` sound. It stops on accept, reject, end, hang-up, page close, or a call-state polling error. The loop assets are generated from `assets/sounds/zoomer.ogg` by `scripts/prepare-call-ringtone.py`: a 300 ms cosine fade-in at the start and a 500 ms cosine fade-out at the end remove the abrupt repeat boundary. Windows plays `zoomer_loop.wav`; Android plays `zoomer_loop.ogg`.
+
 The noise-suppression level is in the P2P routing settings screen (`Voice-call noise suppression`, Off/Low/Moderate/High/VeryHigh, default High). AEC is always enabled for call audio.
 
 TorgLink.Maui uses the same call screen from the phone icon in the chat composer; its noise-suppression setting is under Settings → P2P routing → Voice-call noise suppression.
@@ -140,6 +143,7 @@ A missing `Voice relay first datagram from <phone-ip>` while the phone shows `Vo
 - Windows audio engine smoke (run by the audio-engine task against real default Windows audio devices): 28 checks passed — 40/60 ms Opus frames, AEC wired to the playback reference, NS Off/High/VeryHigh reaching APM, mute/silence, invalid-frame error handling, stop/restart/dispose. AEC echo-cancellation quality was not acoustically measured with a loopback rig.
 - Android audio path builds for `android-arm64`; it uses `AudioSource.VoiceCommunication` and platform `AcousticEchoCanceler`/`NoiseSuppressor` where available. It has not yet been exercised on a physical Android device.
 - Runtime audio-processing controls build for Windows and Android: Windows toggles `WebRtcApmModifier.EchoCancellation.Enabled` and applies NS levels to the APM; Android calls `AcousticEchoCanceler.SetEnabled` and `NoiseSuppressor.SetEnabled`. Live AEC/NS quality was not acoustically measured.
+- Ringback assets build for Windows and Android; the signed APK contains `assets/zoomer_loop.ogg` and `assets/zoomer_loop.wav`. The repeat boundary was checked to be near zero on both sides; live playback on hardware is still to be confirmed.
 - Call-path diagnostics are compiled into the server, Windows client, and Android APK; call tests still pass (8/8) and the server was restarted with both the file logger and the LAN relay address.
 
 Not yet run: a full two-device MAUI GUI call through both clients (HTTP signaling and UDP relay and the audio engine were exercised separately).
@@ -163,3 +167,10 @@ Not yet run: a full two-device MAUI GUI call through both clients (HTTP signalin
 3. Implement RTCP/receiver feedback and the symmetric rate-change acknowledgment state machine; remove manual-only control.
 4. Add push/background incoming-call notifications outside the running app.
 5. Add a real-time signaling transport and server load/admission tests.
+
+## Planned: call recording and recorded-call notice (requested, not implemented)
+
+- Add a per-call recording option and save the call recording when the call ends.
+- Requested final format was described as “Opus, i.e. M4A”; this needs a decision, because M4A conventionally carries AAC while Opus is normally Ogg/WebM or Opus-in-MP4. Choose the container/codec before implementing.
+- Record the average bitrate actually used over the call (the requirement mentions changes such as 6–18 kbit/s; the current prototype caps at 6–12 kbit/s).
+- When recording is active, the remote party must receive a text notice and a localized spoken notice in a female voice saying “The call is being recorded.”

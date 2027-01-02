@@ -26,6 +26,7 @@ public sealed class CallPage : ContentPage
     private readonly UserP2pRuntime _runtime;
     private readonly VoiceCallCoordinator _calls;
     private readonly ILogger<CallPage> _logger;
+    private readonly CallRingtonePlayer _ringtone;
 
     private readonly Label _peerLabel = new() { FontSize = 16, FontAttributes = FontAttributes.Bold };
     private readonly Label _statusLabel = new() { FontSize = 16, LineBreakMode = LineBreakMode.WordWrap };
@@ -88,6 +89,7 @@ public sealed class CallPage : ContentPage
         _runtime = runtime;
         _calls = calls;
         _logger = logger;
+        _ringtone = new CallRingtonePlayer(logger);
         Title = "Voice call (experimental)";
         _policyPicker.Items.Add("Dynamic (6–12 kbit/s)");
         _policyPicker.Items.Add("Ultra economy (fixed 6 kbit/s)");
@@ -347,6 +349,7 @@ public sealed class CallPage : ContentPage
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "Call polling failed");
+                await _ringtone.StopAsync().ConfigureAwait(false);
                 if (_connection is not null && _callId is not null)
                     await MainThread.InvokeOnMainThreadAsync(() => _statusLabel.Text = $"Call state error: {ex.Message}").ConfigureAwait(false);
             }
@@ -392,8 +395,12 @@ public sealed class CallPage : ContentPage
                 state.Reason ?? "-");
         }
 
+        if (state.State == CallState.Invited)
+            _ringtone.Start();
+
         if (state.State == CallState.Accepted && !_mediaStarted && !_mediaStarting && !_mediaStartFailed)
         {
+            await _ringtone.StopAsync().ConfigureAwait(true);
             _statusLabel.Text = "Accepted. Starting audio…";
             await StartMediaAsync(state).ConfigureAwait(true);
             return;
@@ -401,6 +408,7 @@ public sealed class CallPage : ContentPage
 
         if (state.State is CallState.Rejected or CallState.Failed or CallState.Ended)
         {
+            await _ringtone.StopAsync().ConfigureAwait(true);
             await StopMediaAsync().ConfigureAwait(true);
             _statusLabel.Text = state.State switch
             {
@@ -420,6 +428,7 @@ public sealed class CallPage : ContentPage
 
         if (state.State == CallState.Accepted && _mediaStarted)
         {
+            await _ringtone.StopAsync().ConfigureAwait(true);
             if (state.BitrateKbps != _appliedBitrate)
             {
                 _appliedBitrate = state.BitrateKbps;
@@ -571,6 +580,7 @@ public sealed class CallPage : ContentPage
 
     private async Task StopMediaAsync()
     {
+        await _ringtone.StopAsync().ConfigureAwait(true);
         if (_audio is not null)
         {
             _audio.EncodedFrameReady -= OnEncodedFrameReady;
@@ -614,6 +624,7 @@ public sealed class CallPage : ContentPage
             var candidates = await _calls.GetServerCandidatesAsync(_peerNetworkId).ConfigureAwait(true);
             if (candidates.Count == 0)
             {
+                await _ringtone.StopAsync().ConfigureAwait(true);
                 _statusLabel.Text = "No common server with free relay capacity, or peer is offline.";
                 return;
             }
@@ -646,10 +657,12 @@ public sealed class CallPage : ContentPage
             _hangUpButton.IsVisible = true;
             _callButton.IsEnabled = false;
             _policyPicker.IsEnabled = false;
+            _ringtone.Start();
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Call invite failed");
+            await _ringtone.StopAsync().ConfigureAwait(true);
             _statusLabel.Text = $"Could not invite: {ex.Message}";
             _callId = null;
             _connection = null;
@@ -788,6 +801,7 @@ public sealed class CallPage : ContentPage
 
     private async Task EndCurrentCallAsync()
     {
+        await _ringtone.StopAsync().ConfigureAwait(true);
         if (_connection is not null && _callId is not null)
         {
             try
@@ -831,6 +845,10 @@ public sealed class CallPage : ContentPage
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Call cleanup failed");
+        }
+        finally
+        {
+            await _ringtone.DisposeAsync().ConfigureAwait(false);
         }
     }
 }
