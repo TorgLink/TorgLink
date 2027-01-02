@@ -20,6 +20,8 @@ public class UnsupportedVoiceCallAudioEngine : IVoiceCallAudioEngine
 #pragma warning restore CS0067
 
     public bool IsSupported => false;
+    public bool SupportsEchoCancellation => false;
+    public bool SupportsNoiseSuppression => false;
 
     public Task StartAsync(VoiceCallAudioOptions options, CancellationToken cancellationToken = default)
     {
@@ -43,6 +45,10 @@ public class UnsupportedVoiceCallAudioEngine : IVoiceCallAudioEngine
     {
     }
 
+    public void SetEchoCancellation(bool enabled)
+    {
+    }
+
     public void SetMuted(bool muted)
     {
     }
@@ -53,4 +59,3 @@ public class UnsupportedVoiceCallAudioEngine : IVoiceCallAudioEngine
         return ValueTask.CompletedTask;
     }
 }
-

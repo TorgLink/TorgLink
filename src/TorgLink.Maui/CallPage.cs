@@ -14,6 +14,14 @@ namespace TorgLink.Maui;
 /// </summary>
 public sealed class CallPage : ContentPage
 {
+    private static readonly VoiceNoiseSuppressionLevel[] SelectableNoiseSuppressionLevels =
+    [
+        VoiceNoiseSuppressionLevel.Low,
+        VoiceNoiseSuppressionLevel.Moderate,
+        VoiceNoiseSuppressionLevel.High,
+        VoiceNoiseSuppressionLevel.VeryHigh
+    ];
+
     private readonly ChatRepository _repo;
     private readonly UserP2pRuntime _runtime;
     private readonly VoiceCallCoordinator _calls;
@@ -23,7 +31,20 @@ public sealed class CallPage : ContentPage
     private readonly Label _statusLabel = new() { FontSize = 16, LineBreakMode = LineBreakMode.WordWrap };
     private readonly Label _detailLabel = new() { FontSize = 12, TextColor = Colors.Gray, LineBreakMode = LineBreakMode.WordWrap };
     private readonly Label _audioLabel = new() { FontSize = 12, TextColor = Colors.Gray, LineBreakMode = LineBreakMode.WordWrap };
+    private readonly Label _audioProcessingLabel = new() { Text = "Audio processing", FontSize = 13, FontAttributes = FontAttributes.Bold };
+    private readonly Label _echoCancellationLabel = new() { Text = "Echo cancellation (AEC)", FontSize = 13, VerticalOptions = LayoutOptions.Center };
+    private readonly Label _noiseSuppressionLabel = new() { Text = "Noise suppression (NS)", FontSize = 13, VerticalOptions = LayoutOptions.Center };
+    private readonly Label _audioHintLabel = new()
+    {
+        FontSize = 11,
+        TextColor = Colors.Gray,
+        LineBreakMode = LineBreakMode.WordWrap,
+        Text = "Changes apply immediately during a call. AEC reduces echo from this device's speaker; with two devices close together, keep the volume moderate — echo can be reduced but not eliminated completely."
+    };
     private readonly Picker _policyPicker = new() { Title = "Voice bitrate policy" };
+    private readonly Picker _noiseSuppressionPicker = new() { Title = "Noise suppression level" };
+    private readonly Switch _echoCancellationSwitch = new() { IsToggled = true };
+    private readonly Switch _noiseSuppressionSwitch = new() { IsToggled = true };
     private readonly Button _callButton = new() { Text = "Call" };
     private readonly Button _acceptButton = new() { Text = "Accept", IsVisible = false };
     private readonly Button _rejectButton = new() { Text = "Reject", IsVisible = false };
@@ -50,6 +71,12 @@ public sealed class CallPage : ContentPage
     private int _appliedBitrate;
     private CallRatePolicy _policy = CallRatePolicy.Dynamic;
     private int _initialBitrate = 8;
+    private bool _echoCancellationEnabled = true;
+    private bool _noiseSuppressionEnabled = true;
+    private bool _echoCancellationSupported = true;
+    private bool _noiseSuppressionSupported = true;
+    private VoiceNoiseSuppressionLevel _noiseSuppressionLevel = VoiceNoiseSuppressionLevel.High;
+    private bool _suppressAudioControlEvents;
 
     public CallPage(
         ChatRepository repo,
@@ -66,12 +93,41 @@ public sealed class CallPage : ContentPage
         _policyPicker.Items.Add("Ultra economy (fixed 6 kbit/s)");
         _policyPicker.SelectedIndex = 0;
         _policyPicker.SelectedIndexChanged += OnPolicyChanged;
+        foreach (var level in SelectableNoiseSuppressionLevels)
+            _noiseSuppressionPicker.Items.Add(level.ToString());
+        _noiseSuppressionPicker.SelectedIndex = 2;
+        _echoCancellationSwitch.Toggled += OnEchoCancellationToggled;
+        _noiseSuppressionSwitch.Toggled += OnNoiseSuppressionToggled;
+        _noiseSuppressionPicker.SelectedIndexChanged += OnNoiseSuppressionLevelChanged;
         _callButton.Clicked += OnCallClicked;
         _acceptButton.Clicked += OnAcceptClicked;
         _rejectButton.Clicked += OnRejectClicked;
         _hangUpButton.Clicked += OnHangUpClicked;
         _lowerButton.Clicked += OnLowerClicked;
         _raiseButton.Clicked += OnRaiseClicked;
+
+        var echoRow = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        echoRow.Add(_echoCancellationLabel, 0, 0);
+        echoRow.Add(_echoCancellationSwitch, 1, 0);
+        var noiseRow = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        noiseRow.Add(_noiseSuppressionLabel, 0, 0);
+        noiseRow.Add(_noiseSuppressionSwitch, 1, 0);
 
         Content = new ScrollView
         {
@@ -102,6 +158,11 @@ public sealed class CallPage : ContentPage
                         Spacing = 8,
                         Children = { _lowerButton, _raiseButton }
                     },
+                    _audioProcessingLabel,
+                    echoRow,
+                    noiseRow,
+                    _noiseSuppressionPicker,
+                    _audioHintLabel,
                     _audioLabel
                 }
             }
@@ -135,7 +196,8 @@ public sealed class CallPage : ContentPage
             _peerLabel.Text = chat.PeerNickname;
             _statusLabel.Text = "Idle. Press Call or wait for an invite.";
             _detailLabel.Text = "Voice: Opus 6–12 kbit/s per direction; server relay uses 60 ms frames.";
-            _audioLabel.Text = "Audio: on-device capture/playback; AEC/NS on device. NS level comes from P2P routing settings.";
+            _audioLabel.Text = "Audio: on-device capture/playback. AEC and noise suppression can be changed below, including during a call.";
+            InitializeAudioProcessingControls();
             if (InitialIncoming is not null)
             {
                 _incoming = InitialIncoming;
@@ -165,6 +227,96 @@ public sealed class CallPage : ContentPage
             return;
         _policy = _policyPicker.SelectedIndex == 1 ? CallRatePolicy.UltraEconomy : CallRatePolicy.Dynamic;
         _initialBitrate = _policy == CallRatePolicy.UltraEconomy ? 6 : 8;
+    }
+
+    private void InitializeAudioProcessingControls()
+    {
+        _suppressAudioControlEvents = true;
+        _echoCancellationSupported = true;
+        _noiseSuppressionSupported = true;
+        _echoCancellationEnabled = true;
+        _echoCancellationSwitch.IsToggled = true;
+        _echoCancellationSwitch.IsEnabled = true;
+
+        var configured = _runtime.Settings.VoiceNoiseSuppressionLevel.ToAudioEngineLevel();
+        if (configured == VoiceNoiseSuppressionLevel.Off)
+        {
+            _noiseSuppressionEnabled = false;
+            _noiseSuppressionLevel = VoiceNoiseSuppressionLevel.High;
+        }
+        else
+        {
+            _noiseSuppressionEnabled = true;
+            _noiseSuppressionLevel = configured;
+        }
+
+        _noiseSuppressionSwitch.IsToggled = _noiseSuppressionEnabled;
+        _noiseSuppressionSwitch.IsEnabled = true;
+        var index = Array.IndexOf(SelectableNoiseSuppressionLevels, _noiseSuppressionLevel);
+        _noiseSuppressionPicker.SelectedIndex = index >= 0 ? index : 2;
+        _noiseSuppressionPicker.IsEnabled = _noiseSuppressionEnabled;
+        _suppressAudioControlEvents = false;
+    }
+
+    private void OnEchoCancellationToggled(object? sender, ToggledEventArgs e)
+    {
+        if (_suppressAudioControlEvents)
+            return;
+        _echoCancellationEnabled = e.Value;
+        _audio?.SetEchoCancellation(_echoCancellationEnabled);
+        LogAudioProcessingChanged();
+        UpdateAudioProcessingLabel();
+    }
+
+    private void OnNoiseSuppressionToggled(object? sender, ToggledEventArgs e)
+    {
+        if (_suppressAudioControlEvents)
+            return;
+        _noiseSuppressionEnabled = e.Value;
+        _noiseSuppressionPicker.IsEnabled = e.Value;
+        ApplyNoiseSuppression();
+    }
+
+    private void OnNoiseSuppressionLevelChanged(object? sender, EventArgs e)
+    {
+        if (_suppressAudioControlEvents)
+            return;
+        var index = _noiseSuppressionPicker.SelectedIndex;
+        if (index < 0 || index >= SelectableNoiseSuppressionLevels.Length)
+            return;
+        _noiseSuppressionLevel = SelectableNoiseSuppressionLevels[index];
+        if (_noiseSuppressionEnabled)
+            ApplyNoiseSuppression();
+        else
+            UpdateAudioProcessingLabel();
+    }
+
+    private void ApplyNoiseSuppression()
+    {
+        _audio?.SetNoiseSuppression(_noiseSuppressionEnabled
+            ? _noiseSuppressionLevel
+            : VoiceNoiseSuppressionLevel.Off);
+        LogAudioProcessingChanged();
+        UpdateAudioProcessingLabel();
+    }
+
+    private void LogAudioProcessingChanged()
+    {
+        _logger.LogInformation(
+            "Call audio processing changed: aec={AecEnabled} nsEnabled={NsEnabled} nsLevel={NsLevel}",
+            _echoCancellationEnabled,
+            _noiseSuppressionEnabled,
+            _noiseSuppressionEnabled ? _noiseSuppressionLevel : VoiceNoiseSuppressionLevel.Off);
+    }
+
+    private void UpdateAudioProcessingLabel()
+    {
+        if (_audio is null)
+            return;
+        var frameMs = _lastState?.FrameMs > 0 ? _lastState.FrameMs : 60;
+        var ns = _noiseSuppressionEnabled ? _noiseSuppressionLevel.ToString() : "Off";
+        _audioLabel.Text =
+            $"On-device audio · Opus {_appliedBitrate} kbit/s · {frameMs} ms · AEC {(_echoCancellationEnabled ? "on" : "off")} · NS {ns}";
     }
 
     private async Task PollLoopAsync(CancellationToken cancellationToken)
@@ -305,14 +457,16 @@ public sealed class CallPage : ContentPage
         try
         {
             _logger.LogInformation(
-                "Call media starting: call={CallId} relay={RelayHost}:{RelayPort} slot={Slot} frameMs={FrameMs} bitrate={BitrateKbps} ns={NoiseSuppression}",
+                "Call media starting: call={CallId} relay={RelayHost}:{RelayPort} slot={Slot} frameMs={FrameMs} bitrate={BitrateKbps} aec={AecEnabled} nsEnabled={NsEnabled} nsLevel={NsLevel}",
                 state.CallId,
                 state.Relay.Host,
                 state.Relay.Port,
                 state.Relay.Slot,
                 state.FrameMs,
                 state.BitrateKbps,
-                _runtime.Settings.VoiceNoiseSuppressionLevel);
+                _echoCancellationEnabled,
+                _noiseSuppressionEnabled,
+                _noiseSuppressionLevel);
             _audio = VoiceCallAudioEngineFactory.Create(_logger);
             if (!_audio.IsSupported)
             {
@@ -320,6 +474,28 @@ public sealed class CallPage : ContentPage
                 _mediaStartFailed = true;
                 return;
             }
+
+            var aecSupported = _audio.SupportsEchoCancellation;
+            var nsSupported = _audio.SupportsNoiseSuppression;
+            _echoCancellationSupported = aecSupported;
+            _noiseSuppressionSupported = nsSupported;
+            if (!aecSupported)
+            {
+                _logger.LogWarning("Call audio: AEC is not available on this device; disabling the AEC switch");
+                _echoCancellationEnabled = false;
+            }
+            if (!nsSupported)
+            {
+                _logger.LogWarning("Call audio: NS is not available on this device; disabling the NS switch");
+                _noiseSuppressionEnabled = false;
+            }
+            _suppressAudioControlEvents = true;
+            _echoCancellationSwitch.IsToggled = _echoCancellationEnabled;
+            _noiseSuppressionSwitch.IsToggled = _noiseSuppressionEnabled;
+            _suppressAudioControlEvents = false;
+            _echoCancellationSwitch.IsEnabled = aecSupported;
+            _noiseSuppressionSwitch.IsEnabled = nsSupported;
+            _noiseSuppressionPicker.IsEnabled = nsSupported && _noiseSuppressionEnabled;
 
             _audio.EncodedFrameReady += OnEncodedFrameReady;
             _audio.AudioError += OnAudioError;
@@ -329,22 +505,26 @@ public sealed class CallPage : ContentPage
             {
                 BitrateKbps = state.BitrateKbps,
                 FrameMs = state.FrameMs,
-                NoiseSuppressionLevel = _runtime.Settings.VoiceNoiseSuppressionLevel.ToAudioEngineLevel(),
-                EchoCancellationEnabled = true
+                NoiseSuppressionLevel = _noiseSuppressionEnabled
+                    ? _noiseSuppressionLevel
+                    : VoiceNoiseSuppressionLevel.Off,
+                EchoCancellationEnabled = _echoCancellationEnabled
             }).ConfigureAwait(true);
             _mediaStarted = true;
             _appliedBitrate = state.BitrateKbps;
             _statusLabel.Text = "In call";
-            _audioLabel.Text = $"On-device audio · Opus {state.BitrateKbps} kbit/s · {state.FrameMs} ms · AEC on · NS {_runtime.Settings.VoiceNoiseSuppressionLevel}";
+            UpdateAudioProcessingLabel();
             _logger.LogInformation(
-                "Call audio started: call={CallId} relay={RelayHost}:{RelayPort} slot={Slot} bitrate={BitrateKbps} frameMs={FrameMs} ns={NoiseSuppression}",
+                "Call audio started: call={CallId} relay={RelayHost}:{RelayPort} slot={Slot} bitrate={BitrateKbps} frameMs={FrameMs} aec={AecEnabled} nsEnabled={NsEnabled} nsLevel={NsLevel}",
                 state.CallId,
                 state.Relay.Host,
                 state.Relay.Port,
                 state.Relay.Slot,
                 state.BitrateKbps,
                 state.FrameMs,
-                _runtime.Settings.VoiceNoiseSuppressionLevel);
+                _echoCancellationEnabled,
+                _noiseSuppressionEnabled,
+                _noiseSuppressionLevel);
         }
         catch (Exception ex)
         {
@@ -418,6 +598,9 @@ public sealed class CallPage : ContentPage
         _mediaStartFailed = false;
         _lastLoggedState = null;
         _appliedBitrate = 0;
+        _echoCancellationSwitch.IsEnabled = _echoCancellationSupported;
+        _noiseSuppressionSwitch.IsEnabled = _noiseSuppressionSupported;
+        _noiseSuppressionPicker.IsEnabled = _noiseSuppressionSupported && _noiseSuppressionEnabled;
     }
 
     private async void OnCallClicked(object? sender, EventArgs e)

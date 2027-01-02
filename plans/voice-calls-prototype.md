@@ -19,6 +19,7 @@ The first slice implements the **server-relayed** path end to end:
 - app-level incoming-call watcher that opens the call screen with Accept/Reject from any page;
 - on-device capture/playback, Opus encode/decode, AEC and NS for Windows MAUI (SoundFlow + WebRTC APM);
 - on-device capture/playback and AEC/NS for Android (AudioRecord/AudioTrack, platform AEC/NS, Concentus);
+- runtime AEC and noise-suppression switches on the TorgLink call screen, with a live NS level picker (Low/Moderate/High/VeryHigh);
 - a voice-call noise-suppression setting in the P2P routing settings page (ShortP2P.MauiApp and TorgLink.Maui).
 
 The P2P one-hop path, automatic QoS feedback, DTLS-SRTP/E2E media encryption, and push notifications for a closed/background app are **not** in this slice.
@@ -97,6 +98,8 @@ FreeRelays = max(0, MaxRelays - ReservedRelays)
 4. Press **Accept** on the callee. The caller selects a server where the peer is online and `FreeRelays` is highest; the callee accepts on the same server.
 5. Audio starts on Windows (SoundFlow + WebRTC APM) or Android (AudioRecord/AudioTrack + platform AEC/NS); both use Concentus Opus 48 kHz mono, 60 ms frames. Use **Lower/Raise 2 kbit/s** to change the symmetric target; the server tracks the generation and both clients poll and apply it. **Hang up** ends the call and releases the relay.
 
+On the call screen, **Echo cancellation (AEC)** and **Noise suppression (NS)** can be toggled at any time, including during an active call; NS also has a level picker. Changes are applied immediately to the local audio engine. The initial NS level comes from the P2P routing setting; AEC starts enabled. If the platform reports AEC or NS as unavailable (some Android devices), that switch is disabled after audio starts. AEC cancels echo from the device's own speaker; two devices in the same room can still feed back at high volume because of nonlinear echo and the other device's speaker — keep the volume moderate and expect partial, not complete, echo reduction.
+
 The noise-suppression level is in the P2P routing settings screen (`Voice-call noise suppression`, Off/Low/Moderate/High/VeryHigh, default High). AEC is always enabled for call audio.
 
 TorgLink.Maui uses the same call screen from the phone icon in the chat composer; its noise-suppression setting is under Settings → P2P routing → Voice-call noise suppression.
@@ -136,6 +139,7 @@ A missing `Voice relay first datagram from <phone-ip>` while the phone shows `Vo
 - Live UDP relay test: one direction forwarded after both slots registered. Both-slot media flow follows the same code path; the first packet from a slot is dropped before the peer is known.
 - Windows audio engine smoke (run by the audio-engine task against real default Windows audio devices): 28 checks passed — 40/60 ms Opus frames, AEC wired to the playback reference, NS Off/High/VeryHigh reaching APM, mute/silence, invalid-frame error handling, stop/restart/dispose. AEC echo-cancellation quality was not acoustically measured with a loopback rig.
 - Android audio path builds for `android-arm64`; it uses `AudioSource.VoiceCommunication` and platform `AcousticEchoCanceler`/`NoiseSuppressor` where available. It has not yet been exercised on a physical Android device.
+- Runtime audio-processing controls build for Windows and Android: Windows toggles `WebRtcApmModifier.EchoCancellation.Enabled` and applies NS levels to the APM; Android calls `AcousticEchoCanceler.SetEnabled` and `NoiseSuppressor.SetEnabled`. Live AEC/NS quality was not acoustically measured.
 - Call-path diagnostics are compiled into the server, Windows client, and Android APK; call tests still pass (8/8) and the server was restarted with both the file logger and the LAN relay address.
 
 Not yet run: a full two-device MAUI GUI call through both clients (HTTP signaling and UDP relay and the audio engine were exercised separately).
@@ -148,6 +152,7 @@ Not yet run: a full two-device MAUI GUI call through both clients (HTTP signalin
 - **Call control is polling/HTTP, not the final real-time transport.** The server API is an experimental in-memory coordinator; no call data is persisted.
 - **In-app incoming calls only.** The watcher polls pending invites and opens the call screen; there is no push notification when the app is suspended or closed.
 - **Android audio is device-dependent.** Platform AEC/NS availability and tuning vary by phone; explicit effects can be unavailable and the audio path still falls back to the platform `VoiceCommunication` source. Physical-device testing is still required.
+- **AEC is not a feedback eliminator.** It cancels the local speaker-to-mic echo path and depends on the device, volume, and echo path. When two devices are close together, moderate volume or a headset is still needed; disabling AEC/NS is useful for comparison only.
 - **No call history**, no offline calls, and no multi-party calls.
 - **Single server selection is caller-driven.** The callee accepts on the same server; independent candidate exchange/reservation negotiation is simplified.
 

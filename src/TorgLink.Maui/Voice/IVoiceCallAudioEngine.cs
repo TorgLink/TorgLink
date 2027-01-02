@@ -10,6 +10,12 @@ public interface IVoiceCallAudioEngine : IAsyncDisposable
     /// <summary>False when this platform has no implemented audio path in the prototype.</summary>
     bool IsSupported { get; }
 
+    /// <summary>True when this platform can enable/disable acoustic echo cancellation at runtime.</summary>
+    bool SupportsEchoCancellation { get; }
+
+    /// <summary>True when this platform can enable/disable noise suppression at runtime.</summary>
+    bool SupportsNoiseSuppression { get; }
+
     /// <summary>Raised on the capture worker with one encoded Opus frame (payload, without transport header).</summary>
     event Action<byte[]>? EncodedFrameReady;
 
@@ -31,7 +37,9 @@ public interface IVoiceCallAudioEngine : IAsyncDisposable
     /// <summary>Applies a new on-device noise-suppression level at runtime.</summary>
     void SetNoiseSuppression(VoiceNoiseSuppressionLevel level);
 
+    /// <summary>Enables or disables on-device acoustic echo cancellation at runtime.</summary>
+    void SetEchoCancellation(bool enabled);
+
     /// <summary>Turns local capture on or off without stopping playback.</summary>
     void SetMuted(bool muted);
 }
-

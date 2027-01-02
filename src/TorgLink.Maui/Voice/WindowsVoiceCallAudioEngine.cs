@@ -108,6 +108,8 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
 
     /// <summary>True on Windows; audio devices are checked in <see cref="StartAsync" />.</summary>
     public bool IsSupported => true;
+    public bool SupportsEchoCancellation => true;
+    public bool SupportsNoiseSuppression => true;
 
     /// <summary>
     ///     Estimated output latency in milliseconds handed to WebRTC AEC (0–500, default 40).
@@ -260,16 +262,36 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
             {
                 // WebRTC APM has no "Off" level: disable the NS stage instead.
                 apm.NoiseSuppression.Enabled = false;
+                _logger?.LogInformation("Windows NS changed: enabled=false");
                 return;
             }
 
             // Level first, then enable, so the stage never runs with a stale level.
             apm.NoiseSuppression.Level = ToApmLevel(level);
             apm.NoiseSuppression.Enabled = true;
+            _logger?.LogInformation("Windows NS changed: enabled=true level={Level}", level);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             RaiseRuntimeError($"Could not apply noise suppression '{level}': {ex.Message}");
+        }
+    }
+
+    /// <inheritdoc />
+    public void SetEchoCancellation(bool enabled)
+    {
+        var apm = _apm;
+        if (apm is null)
+            return;
+
+        try
+        {
+            apm.EchoCancellation.Enabled = enabled;
+            _logger?.LogInformation("Windows AEC changed: enabled={Enabled}", enabled);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            RaiseRuntimeError($"Could not apply echo cancellation: {ex.Message}");
         }
     }
 

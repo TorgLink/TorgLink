@@ -51,6 +51,8 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
     }
 
     public bool IsSupported => true;
+    public bool SupportsEchoCancellation => AcousticEchoCanceler.IsAvailable;
+    public bool SupportsNoiseSuppression => NoiseSuppressor.IsAvailable;
     public event Action<byte[]>? EncodedFrameReady;
     public event Action<string>? AudioError;
 
@@ -240,8 +242,15 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
     {
         try
         {
-            if (_ns is not null)
-                _ns.SetEnabled(level != VoiceNoiseSuppressionLevel.Off);
+            if (_ns is null)
+            {
+                _logger?.LogWarning(
+                    "Android NS unavailable; requested={Requested}",
+                    level);
+                return;
+            }
+
+            _ns.SetEnabled(level != VoiceNoiseSuppressionLevel.Off);
             _logger?.LogInformation(
                 "Android NS changed: requested={Requested} created={Created}",
                 level,
@@ -250,6 +259,30 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
         catch (Exception ex)
         {
             RaiseAudioError($"Could not change noise suppression: {ex.Message}");
+        }
+    }
+
+    public void SetEchoCancellation(bool enabled)
+    {
+        try
+        {
+            if (_aec is null)
+            {
+                _logger?.LogWarning(
+                    "Android AEC unavailable; requested={Requested}",
+                    enabled);
+                return;
+            }
+
+            _aec.SetEnabled(enabled);
+            _logger?.LogInformation(
+                "Android AEC changed: enabled={Enabled} created={Created}",
+                enabled,
+                _aec is not null);
+        }
+        catch (Exception ex)
+        {
+            RaiseAudioError($"Could not change echo cancellation: {ex.Message}");
         }
     }
 
