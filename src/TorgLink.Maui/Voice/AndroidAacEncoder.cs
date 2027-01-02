@@ -82,7 +82,7 @@ internal static class AndroidAacEncoder
                     continue;
                 if (outputIndex == (int)MediaCodecInfoState.OutputFormatChanged)
                 {
-                    var outputFormat = codec.GetOutputFormat(outputIndex)
+                    var outputFormat = codec.OutputFormat
                                        ?? throw new InvalidOperationException("AAC output format is null.");
                     trackIndex = muxer.AddTrack(outputFormat);
                     muxer.Start();
