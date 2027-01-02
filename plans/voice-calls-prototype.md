@@ -56,7 +56,7 @@ The server strips the header, registers the sender endpoint for the slot, and fo
   "Enabled": true,
   "AdvertisedHost": "192.168.0.102",
   "RelayUdpPort": 17600,
-  "MaxRelaysInSettings": 100,
+  "MaxRelaysInSettings": 10,
   "MaxIngressKbps": 100000,
   "MaxEgressKbps": 100000,
   "MaxIngressPps": 20000,
@@ -135,7 +135,7 @@ A missing `Voice relay first datagram from <phone-ip>` while the phone shows `Vo
 - `dotnet build src\Fx48\ShortP2P.Client.Fx48.csproj`: passes, 0 errors (shared settings compile for the net472 client).
 - Full server test suite: 293 passed, 0 failed.
 - 8 new server tests in `src/Server/ShortP2P.MessengerServer.Tests/Calls/CallServiceTests.cs`: capacity formula, settings cap, reserved/release, relay exhaustion, rate generation/limit, UltraEconomy fixed 6, relay hub slot forwarding.
-- Live HTTP signaling test: register two users → invite → pending → accept (slot 0/1, free relays 100→99) → rate 8→10 → end (free relays 100). 
+- Live HTTP signaling test: register two users → invite → pending → accept (slot 0/1, free relays 10→9) → rate 8→10 → end (free relays 10). 
 - Live UDP relay test: one direction forwarded after both slots registered. Both-slot media flow follows the same code path; the first packet from a slot is dropped before the peer is known.
 - Windows audio engine smoke (run by the audio-engine task against real default Windows audio devices): 28 checks passed — 40/60 ms Opus frames, AEC wired to the playback reference, NS Off/High/VeryHigh reaching APM, mute/silence, invalid-frame error handling, stop/restart/dispose. AEC echo-cancellation quality was not acoustically measured with a loopback rig.
 - Android audio path builds for `android-arm64`; it uses `AudioSource.VoiceCommunication` and platform `AcousticEchoCanceler`/`NoiseSuppressor` where available. It has not yet been exercised on a physical Android device.
