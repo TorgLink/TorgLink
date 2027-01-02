@@ -148,9 +148,10 @@ A missing `Voice relay first datagram from <phone-ip>` while the phone shows `Vo
 - Android audio path builds for `android-arm64`; it uses `AudioSource.VoiceCommunication` and platform `AcousticEchoCanceler`/`NoiseSuppressor` where available. It has not yet been exercised on a physical Android device.
 - Runtime audio-processing controls build for Windows and Android: Windows toggles `WebRtcApmModifier.EchoCancellation.Enabled` and applies NS levels to the APM; Android calls `AcousticEchoCanceler.SetEnabled` and `NoiseSuppressor.SetEnabled`. Live AEC/NS quality was not acoustically measured.
 - Ringback assets build for Windows and Android; the signed APK contains `assets/zoomer_loop.ogg` and `assets/zoomer_loop.wav`. The repeat boundary was checked to be near zero on both sides; live playback on hardware is still to be confirmed.
-- Call recording builds for Windows and Android. Windows Media Foundation AAC encoding at 16 kHz mono was verified at 8 and 12 kbit/s; the APK contains 12 localized Ogg Opus notice assets. Live end-to-end recording has not yet been run on both devices.
+- Call recording builds for Windows and Android. Windows Media Foundation AAC encoding at 16 kHz mono was verified at 8 and 12 kbit/s; the APK contains 12 localized Ogg Opus notice assets.
+- Live Windows-side recording was verified in a real two-device call (2027-01-02 13:46–13:47): recording started/stopped from the call screen, the server logged both recording changes, and `C:\Users\Igor\Documents\torgLink\call_20270102-134702_AlexRenner_avg8kbps.m4a` was created (11.97 s, 13.7 KB). `ffmpeg` identifies M4A/MP4 AAC-LC 16 kHz mono 8 kbit/s, decodes it cleanly, and reports mean −20.5 dB / max −2.5 dB (not silent). Android-side MediaCodec recording and audible remote-voice notices still need a physical-device check.
 
-Two-device calls have been exercised in the lab (signaling, relay, AEC/NS toggles and media flow). A live recording end-to-end run is still pending.
+Two-device calls have been exercised in the lab (signaling, relay, AEC/NS toggles, media flow and Windows-side recording).
 
 ## Known limitations of this slice
 
