@@ -9,8 +9,8 @@ using ShortP2P.MessengerServer.Contracts.Dtos.Calls;
 namespace TorgLink.Maui;
 
 /// <summary>
-///     Experimental server-relay call screen. The callee must be on this screen for the first slice because
-///     incoming invites are polled here; P2P and global ringing are next steps.
+///     Experimental server-relay call screen. The app-level inbox watcher can open it with an incoming
+///     invite already selected; P2P direct media is the next slice.
 /// </summary>
 public sealed class CallPage : ContentPage
 {
@@ -45,6 +45,7 @@ public sealed class CallPage : ContentPage
     private bool _mediaStarted;
     private bool _mediaStarting;
     private bool _mediaStartFailed;
+    private CallState? _lastLoggedState;
     private bool _busy;
     private int _appliedBitrate;
     private CallRatePolicy _policy = CallRatePolicy.Dynamic;
@@ -115,6 +116,10 @@ public sealed class CallPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _logger.LogInformation(
+            "Call page opening: chat={ChatId} incoming={HasIncoming}",
+            ChatId,
+            InitialIncoming is not null);
         try
         {
             var chat = await _repo.GetChatAsync(ChatId).ConfigureAwait(true);
@@ -149,6 +154,7 @@ public sealed class CallPage : ContentPage
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
+        _logger.LogInformation("Call page closing: chat={ChatId} call={CallId}", ChatId, _callId);
         _lifetime?.Cancel();
         _ = CleanupAsync();
     }
@@ -206,6 +212,12 @@ public sealed class CallPage : ContentPage
 
     private void ApplyIncomingUi(IncomingVoiceCall incoming)
     {
+        _logger.LogInformation(
+            "Incoming call shown: call={CallId} chat={ChatId} server={Server} bitrate={BitrateKbps}",
+            incoming.Invite.CallId,
+            ChatId,
+            incoming.Connection.Entity.BaseUrl,
+            incoming.Invite.BitrateKbps);
         _statusLabel.Text = $"Incoming call from {_peerNetworkId}";
         _detailLabel.Text = $"Server: {incoming.Connection.Entity.BaseUrl} · policy {incoming.Invite.RatePolicy} · {incoming.Invite.BitrateKbps} kbit/s";
         _acceptButton.IsVisible = true;
@@ -217,6 +229,17 @@ public sealed class CallPage : ContentPage
     private async Task ApplyStateAsync(CallStateResponse state)
     {
         _lastState = state;
+        if (_lastLoggedState != state.State)
+        {
+            _lastLoggedState = state.State;
+            _logger.LogInformation(
+                "Call state changed: call={CallId} state={State} generation={Generation} reason={Reason}",
+                state.CallId,
+                state.State,
+                state.Generation,
+                state.Reason ?? "-");
+        }
+
         if (state.State == CallState.Accepted && !_mediaStarted && !_mediaStarting && !_mediaStartFailed)
         {
             _statusLabel.Text = "Accepted. Starting audio…";
@@ -265,13 +288,32 @@ public sealed class CallPage : ContentPage
 
     private async Task StartMediaAsync(CallStateResponse state)
     {
-        if (_mediaStarted || _mediaStarting || _mediaStartFailed || state.Relay is null)
+        if (_mediaStarted || _mediaStarting || _mediaStartFailed)
             return;
+        if (state.Relay is null)
+        {
+            _logger.LogWarning(
+                "Call accepted without relay info: call={CallId} chat={ChatId}",
+                state.CallId,
+                ChatId);
+            _statusLabel.Text = "Accepted, but the server returned no relay address.";
+            _mediaStartFailed = true;
+            return;
+        }
 
         _mediaStarting = true;
         try
         {
-            _audio = VoiceCallAudioEngineFactory.Create();
+            _logger.LogInformation(
+                "Call media starting: call={CallId} relay={RelayHost}:{RelayPort} slot={Slot} frameMs={FrameMs} bitrate={BitrateKbps} ns={NoiseSuppression}",
+                state.CallId,
+                state.Relay.Host,
+                state.Relay.Port,
+                state.Relay.Slot,
+                state.FrameMs,
+                state.BitrateKbps,
+                _runtime.Settings.VoiceNoiseSuppressionLevel);
+            _audio = VoiceCallAudioEngineFactory.Create(_logger);
             if (!_audio.IsSupported)
             {
                 _statusLabel.Text = "Audio path is not implemented on this platform in the prototype.";
@@ -281,7 +323,7 @@ public sealed class CallPage : ContentPage
 
             _audio.EncodedFrameReady += OnEncodedFrameReady;
             _audio.AudioError += OnAudioError;
-            _transport = new VoiceCallMediaTransport();
+            _transport = new VoiceCallMediaTransport(_logger);
             _transport.Start(state.Relay, frame => _audio?.EnqueueEncodedFrame(frame));
             await _audio.StartAsync(new VoiceCallAudioOptions
             {
@@ -294,6 +336,15 @@ public sealed class CallPage : ContentPage
             _appliedBitrate = state.BitrateKbps;
             _statusLabel.Text = "In call";
             _audioLabel.Text = $"On-device audio · Opus {state.BitrateKbps} kbit/s · {state.FrameMs} ms · AEC on · NS {_runtime.Settings.VoiceNoiseSuppressionLevel}";
+            _logger.LogInformation(
+                "Call audio started: call={CallId} relay={RelayHost}:{RelayPort} slot={Slot} bitrate={BitrateKbps} frameMs={FrameMs} ns={NoiseSuppression}",
+                state.CallId,
+                state.Relay.Host,
+                state.Relay.Port,
+                state.Relay.Slot,
+                state.BitrateKbps,
+                state.FrameMs,
+                _runtime.Settings.VoiceNoiseSuppressionLevel);
         }
         catch (Exception ex)
         {
@@ -330,6 +381,7 @@ public sealed class CallPage : ContentPage
 
     private void OnAudioError(string message)
     {
+        _logger.LogWarning("Call audio error: {Message}", message);
         _ = MainThread.InvokeOnMainThreadAsync(() =>
         {
             _statusLabel.Text = $"Audio error: {message}";
@@ -364,6 +416,7 @@ public sealed class CallPage : ContentPage
 
         _mediaStarted = false;
         _mediaStartFailed = false;
+        _lastLoggedState = null;
         _appliedBitrate = 0;
     }
 
@@ -398,6 +451,13 @@ public sealed class CallPage : ContentPage
             _callId = callId;
             _connection = candidate.Connection;
             _lastState = state;
+            _logger.LogInformation(
+                "Call invite sent: call={CallId} chat={ChatId} server={Server} bitrate={BitrateKbps} frameMs={FrameMs}",
+                callId,
+                ChatId,
+                candidate.Connection.Entity.BaseUrl,
+                _initialBitrate,
+                60);
             _statusLabel.Text = "Ringing…";
             _detailLabel.Text = $"Server: {candidate.Connection.Entity.BaseUrl} · free relays before call: {candidate.Capacity.FreeRelays}";
             _hangUpButton.IsVisible = true;
@@ -428,6 +488,11 @@ public sealed class CallPage : ContentPage
             var incoming = _incoming;
             _connection = incoming.Connection;
             _callId = incoming.Invite.CallId;
+            _logger.LogInformation(
+                "Call accept clicked: call={CallId} chat={ChatId} server={Server}",
+                _callId,
+                ChatId,
+                incoming.Connection.Entity.BaseUrl);
             _statusLabel.Text = "Accepting…";
             var state = await _calls.AcceptAsync(incoming).ConfigureAwait(true);
             _lastState = state;
@@ -435,6 +500,14 @@ public sealed class CallPage : ContentPage
             _acceptButton.IsVisible = false;
             _rejectButton.IsVisible = false;
             _detailLabel.Text = $"Server: {_connection.Entity.BaseUrl} · {state.BitrateKbps} kbit/s";
+            _logger.LogInformation(
+                "Call accept result: call={CallId} state={State} relay={RelayHost}:{RelayPort} slot={Slot} reason={Reason}",
+                state.CallId,
+                state.State,
+                state.Relay?.Host ?? "-",
+                state.Relay?.Port ?? 0,
+                state.Relay?.Slot ?? -1,
+                state.Reason ?? "-");
             if (state.State == CallState.Accepted)
                 await StartMediaAsync(state).ConfigureAwait(true);
             else

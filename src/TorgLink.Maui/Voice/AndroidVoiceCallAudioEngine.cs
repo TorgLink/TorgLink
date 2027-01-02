@@ -5,6 +5,7 @@ using Android.Media;
 using Android.Media.Audiofx;
 using Concentus;
 using Concentus.Enums;
+using Microsoft.Extensions.Logging;
 using Encoding = Android.Media.Encoding;
 
 namespace TorgLink.Maui.Voice;
@@ -25,6 +26,7 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
     private readonly object _encoderLock = new();
     private readonly Queue<byte[]> _playbackQueue = new();
     private readonly object _playbackLock = new();
+    private readonly ILogger? _logger;
     private AudioRecord? _record;
     private AudioTrack? _track;
     private AcousticEchoCanceler? _aec;
@@ -39,6 +41,14 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
     private volatile bool _running;
     private volatile bool _muted;
     private bool _disposed;
+    private long _encodedFrames;
+    private long _receivedFrames;
+    private long _playedFrames;
+
+    public AndroidVoiceCallAudioEngine(ILogger? logger = null)
+    {
+        _logger = logger;
+    }
 
     public bool IsSupported => true;
     public event Action<byte[]>? EncodedFrameReady;
@@ -54,6 +64,12 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
         if (options.FrameMs is not (40 or 60))
             throw new ArgumentOutOfRangeException(nameof(options), "FrameMs must be 40 or 60.");
 
+        _logger?.LogInformation(
+            "Android audio start requested: frameMs={FrameMs} bitrate={BitrateKbps} ns={NoiseSuppression} aec={AecEnabled}",
+            options.FrameMs,
+            options.BitrateKbps,
+            options.NoiseSuppressionLevel,
+            options.EchoCancellationEnabled);
         try
         {
             _frameSamples = SampleRateHz * options.FrameMs / 1000;
@@ -61,6 +77,7 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
 
             var audioManager = (AudioManager?)Android.App.Application.Context.GetSystemService(Context.AudioService);
             audioManager!.Mode = Mode.InCommunication;
+            _logger?.LogInformation("Android audio mode set to InCommunication");
 
             var minRecordBuffer = AudioRecord.GetMinBufferSize(SampleRateHz, ChannelIn.Mono, Encoding.Pcm16bit);
             var recordBuffer = Math.Max(minRecordBuffer * 2, _frameSamples * sizeof(short) * 2);
@@ -72,18 +89,34 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
                 recordBuffer);
             if (_record.State != State.Initialized)
                 throw new InvalidOperationException("Android AudioRecord is not initialized.");
+            _logger?.LogInformation(
+                "Android AudioRecord initialized: source=VoiceCommunication state={State} bufferBytes={BufferBytes} sessionId={SessionId} minBuffer={MinBuffer}",
+                _record.State,
+                recordBuffer,
+                _record.AudioSessionId,
+                minRecordBuffer);
 
             _aec = AcousticEchoCanceler.IsAvailable
                 ? AcousticEchoCanceler.Create(_record.AudioSessionId)
                 : null;
             if (_aec is not null)
                 _aec.SetEnabled(options.EchoCancellationEnabled);
+            _logger?.LogInformation(
+                "Android AEC: available={Available} created={Created} requested={Requested}",
+                AcousticEchoCanceler.IsAvailable,
+                _aec is not null,
+                options.EchoCancellationEnabled);
 
             _ns = NoiseSuppressor.IsAvailable
                 ? NoiseSuppressor.Create(_record.AudioSessionId)
                 : null;
             if (_ns is not null)
                 _ns.SetEnabled(options.NoiseSuppressionLevel != VoiceNoiseSuppressionLevel.Off);
+            _logger?.LogInformation(
+                "Android NS: available={Available} created={Created} requested={Requested}",
+                NoiseSuppressor.IsAvailable,
+                _ns is not null,
+                options.NoiseSuppressionLevel);
 
             var minTrackBuffer = AudioTrack.GetMinBufferSize(SampleRateHz, ChannelOut.Mono, Encoding.Pcm16bit);
             var trackBuffer = Math.Max(minTrackBuffer * 2, _frameSamples * sizeof(short) * 2);
@@ -96,6 +129,11 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
                 AudioTrackMode.Stream);
             if (_track.State != AudioTrackState.Initialized)
                 throw new InvalidOperationException("Android AudioTrack is not initialized.");
+            _logger?.LogInformation(
+                "Android AudioTrack initialized: stream=VoiceCall state={State} bufferBytes={BufferBytes} minBuffer={MinBuffer}",
+                _track.State,
+                trackBuffer,
+                minTrackBuffer);
 
             lock (_encoderLock)
             {
@@ -111,12 +149,17 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
             _running = true;
             _record.StartRecording();
             _track.Play();
+            _logger?.LogInformation(
+                "Android audio started: recordState={RecordState} playState={PlayState}",
+                _record.RecordingState,
+                _track.PlayState);
             _captureTask = Task.Run(() => CaptureLoopAsync(_cts.Token));
             _playbackTask = Task.Run(() => PlaybackLoopAsync(_cts.Token));
             return Task.CompletedTask;
         }
         catch (Exception ex)
         {
+            _logger?.LogWarning(ex, "Android audio start failed");
             RaiseAudioError($"Android audio start failed: {ex.Message}");
             Cleanup();
             throw new InvalidOperationException($"Android audio start failed: {ex.Message}", ex);
@@ -151,6 +194,11 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
             // stopping audio must be best-effort
         }
 
+        _logger?.LogInformation(
+            "Android audio stopping: encodedFrames={Encoded} receivedFrames={Received} playedFrames={Played}",
+            Interlocked.Read(ref _encodedFrames),
+            Interlocked.Read(ref _receivedFrames),
+            Interlocked.Read(ref _playedFrames));
         Cleanup();
     }
 
@@ -158,6 +206,9 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
     {
         if (!_running || opusFrame.Length == 0)
             return;
+        var received = Interlocked.Increment(ref _receivedFrames);
+        if (received == 1 || received % 50 == 0)
+            _logger?.LogInformation("Android audio RX queued frame={Frames} bytes={Bytes}", received, opusFrame.Length);
         lock (_playbackLock)
         {
             if (_playbackQueue.Count >= 32)
@@ -191,6 +242,10 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
         {
             if (_ns is not null)
                 _ns.SetEnabled(level != VoiceNoiseSuppressionLevel.Off);
+            _logger?.LogInformation(
+                "Android NS changed: requested={Requested} created={Created}",
+                level,
+                _ns is not null);
         }
         catch (Exception ex)
         {
@@ -215,7 +270,9 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
                 if (record is null)
                     break;
                 var read = record.Read(readBuffer, 0, readBuffer.Length);
-                if (read <= 0)
+                if (read < 0)
+                    throw new InvalidOperationException($"Android AudioRecord.Read failed with code {read}.");
+                if (read == 0)
                     continue;
 
                 for (var i = 0; i < read; i++)
@@ -233,12 +290,24 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
                     }
 
                     if (written > 0)
+                    {
+                        var encodedFrames = Interlocked.Increment(ref _encodedFrames);
+                        if (encodedFrames == 1 || encodedFrames % 50 == 0)
+                        {
+                            _logger?.LogInformation(
+                                "Android audio capture encoded frame={Frames} bytes={Bytes}",
+                                encodedFrames,
+                                written);
+                        }
+
                         EncodedFrameReady?.Invoke(encoded.AsSpan(0, written).ToArray());
+                    }
                     count = 0;
                 }
             }
             catch (Exception ex) when (cancellationToken.IsCancellationRequested == false)
             {
+                _logger?.LogWarning(ex, "Android audio capture failed");
                 RaiseAudioError($"Android capture failed: {ex.Message}");
                 break;
             }
@@ -282,10 +351,18 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
                 }
 
                 if (samples > 0)
-                    _track?.Write(decoded, 0, samples);
+                {
+                    var written = _track?.Write(decoded, 0, samples) ?? 0;
+                    if (written < 0)
+                        throw new InvalidOperationException($"Android AudioTrack.Write failed with code {written}.");
+                    var played = Interlocked.Increment(ref _playedFrames);
+                    if (played == 1 || played % 50 == 0)
+                        _logger?.LogInformation("Android audio playback frame={Frames} samples={Samples}", played, written);
+                }
             }
             catch (Exception ex) when (cancellationToken.IsCancellationRequested == false)
             {
+                _logger?.LogWarning(ex, "Android audio playback failed");
                 RaiseAudioError($"Android playback failed: {ex.Message}");
             }
         }

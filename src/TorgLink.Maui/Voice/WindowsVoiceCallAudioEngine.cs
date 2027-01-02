@@ -11,6 +11,7 @@ using SoundFlow.Extensions.WebRtc.Apm;
 using SoundFlow.Extensions.WebRtc.Apm.Modifiers;
 using SoundFlow.Providers;
 using SoundFlow.Structs;
+using Microsoft.Extensions.Logging;
 using SFAudioFormat = SoundFlow.Structs.AudioFormat;
 
 namespace TorgLink.Maui.Voice;
@@ -92,6 +93,12 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
     private long _droppedCaptureFrames;
     private long _droppedIncomingFrames;
     private long _decodeErrors;
+    private readonly ILogger? _logger;
+
+    public WindowsVoiceCallAudioEngine(ILogger? logger = null)
+    {
+        _logger = logger;
+    }
 
     /// <summary>Raised on the capture worker with one encoded Opus frame (raw payload, no transport header).</summary>
     public event Action<byte[]>? EncodedFrameReady;
@@ -145,6 +152,13 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
                 cancellationToken.ThrowIfCancellationRequested();
                 _running = true;
                 InitializeAndStart(options);
+                _logger?.LogInformation(
+                    "Windows audio engine started: frameMs={FrameMs} bitrate={BitrateKbps} aec={AecEnabled} ns={NoiseSuppression} aecLatencyMs={AecLatencyMs}",
+                    options.FrameMs,
+                    options.BitrateKbps,
+                    options.EchoCancellationEnabled,
+                    options.NoiseSuppressionLevel,
+                    Volatile.Read(ref _aecLatencyMs));
             }
             catch (OperationCanceledException)
             {
@@ -154,6 +168,7 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
             }
             catch (Exception ex)
             {
+                _logger?.LogWarning(ex, "Windows audio engine start failed");
                 _running = false;
                 await StopCoreAsync().ConfigureAwait(false);
 
@@ -841,6 +856,7 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
             return;
         if (Interlocked.CompareExchange(ref _lastRuntimeErrorTicks, now, last) != last)
             return;
+        _logger?.LogWarning("Windows audio runtime error: {Message}", message);
         RaiseAudioError(message);
     }
 
@@ -875,4 +891,3 @@ public sealed class WindowsVoiceCallAudioEngine : UnsupportedVoiceCallAudioEngin
 {
 }
 #endif
-

@@ -53,7 +53,7 @@ The server strips the header, registers the sender endpoint for the slot, and fo
 ```json
 "Calls": {
   "Enabled": true,
-  "AdvertisedHost": "127.0.0.1",
+  "AdvertisedHost": "192.168.0.102",
   "RelayUdpPort": 17600,
   "MaxRelaysInSettings": 100,
   "MaxIngressKbps": 100000,
@@ -67,7 +67,7 @@ The server strips the header, registers the sender endpoint for the slot, and fo
 }
 ```
 
-For two devices, set `AdvertisedHost` to the server's LAN address that both devices can reach. The client uses `AdvertisedHost` and `RelayUdpPort` from the call state.
+For two devices, set `AdvertisedHost` to the server's LAN address that both devices can reach. The client uses `AdvertisedHost` and `RelayUdpPort` from the call state. This worktree currently advertises `192.168.0.102` (the dev workstation Wi-Fi address); change it when the server network changes. A loopback value such as `127.0.0.1` makes a remote phone send UDP to itself, so the server sees no media; the relay logs a warning at startup and reports `peer-not-seen-yet` for local datagrams.
 
 Capacity is:
 
@@ -101,6 +101,28 @@ The noise-suppression level is in the P2P routing settings screen (`Voice-call n
 
 TorgLink.Maui uses the same call screen from the phone icon in the chat composer; its noise-suppression setting is under Settings → P2P routing → Voice-call noise suppression.
 
+## Call diagnostics
+
+The prototype writes call diagnostics to files so a failed call can be diagnosed without a debugger:
+
+- **Server:** `ShortP2P/src/Server/ShortP2P.MessengerServer.Api/bin/Debug/net10.0/logs/server-yyyy-MM-dd.log`
+  next to the server binaries. The file logger keeps `ShortP2P.MessengerServer.Api.Calls.*` at Information and
+  all other categories at Warning, so request traffic from other subsystems does not flood it.
+- **Windows client:** `src/TorgLink.Maui/bin/Debug/net10.0-windows10.0.19041.0/win-x64/logs/dd.MM.yyyy.log`.
+- **Android client:** `Android/data/com.torglink.maui/files/logs/dd.MM.yyyy.log` in shared storage (or the app
+  files directory fallback), and the same file is shown in the app under **Settings → Logs**.
+
+Look for these lines in order:
+
+| Stage | Server log | Client log |
+|---|---|---|
+| Relay advertised | `Voice relay listening on UDP 17600; advertised relay host=...` | `Call media starting: ... relay=<host>:<port> slot=...` |
+| Invite/accept | `Call invite ...`, `Call accepted ... relay=...` | `Call invite sent`, `Call accept clicked`, `Call accept result` |
+| UDP both ways | `Voice relay first datagram from ...`, `Voice relay first forward from ... to ...`, periodic `forwarded` | `Voice media transport starting`, `Voice media TX`, `Voice media RX` |
+| Android audio | — | `Android audio start requested`, `Android AEC`, `Android NS`, `Android audio capture encoded`, `Android audio RX queued`, `Android audio playback` |
+
+A missing `Voice relay first datagram from <phone-ip>` while the phone shows `Voice media TX` means the phone is not reaching the server's UDP port (wrong `AdvertisedHost`, wrong network, or a firewall). A server line ending in `reason=peer-not-seen-yet` means only one side has reached the relay. Relay tokens are not written to logs.
+
 ## Verification done
 
 - `dotnet build` for the server API: passes.
@@ -114,6 +136,7 @@ TorgLink.Maui uses the same call screen from the phone icon in the chat composer
 - Live UDP relay test: one direction forwarded after both slots registered. Both-slot media flow follows the same code path; the first packet from a slot is dropped before the peer is known.
 - Windows audio engine smoke (run by the audio-engine task against real default Windows audio devices): 28 checks passed — 40/60 ms Opus frames, AEC wired to the playback reference, NS Off/High/VeryHigh reaching APM, mute/silence, invalid-frame error handling, stop/restart/dispose. AEC echo-cancellation quality was not acoustically measured with a loopback rig.
 - Android audio path builds for `android-arm64`; it uses `AudioSource.VoiceCommunication` and platform `AcousticEchoCanceler`/`NoiseSuppressor` where available. It has not yet been exercised on a physical Android device.
+- Call-path diagnostics are compiled into the server, Windows client, and Android APK; call tests still pass (8/8) and the server was restarted with both the file logger and the LAN relay address.
 
 Not yet run: a full two-device MAUI GUI call through both clients (HTTP signaling and UDP relay and the audio engine were exercised separately).
 
@@ -133,6 +156,5 @@ Not yet run: a full two-device MAUI GUI call through both clients (HTTP signalin
 1. Add the direct one-hop P2P signaling/media path and device-side mode selection.
 2. Add per-call DTLS-SRTP (or equivalent AEAD) with identity-bound fingerprints; the relay should only see ciphertext.
 3. Implement RTCP/receiver feedback and the symmetric rate-change acknowledgment state machine; remove manual-only control.
-4. Add Android system AEC/NS and the platform audio path.
-5. Add global incoming-call notifications and an invite poller outside the call screen.
-6. Add a real-time signaling transport and server load/admission tests.
+4. Add push/background incoming-call notifications outside the running app.
+5. Add a real-time signaling transport and server load/admission tests.
