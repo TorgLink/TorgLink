@@ -558,5 +558,13 @@ public static partial class StringCatalog
         ["settings.lora_not_running"] = "LoRa is not running. Check the serial port and region.",
         ["settings.lora_off"] = "LoRa is off",
         ["routing.voice_ns"] = "Voice-call noise suppression",
+        ["call.record"] = "Record call",
+        ["call.recording_armed"] = "Recording starts when the call connects.",
+        ["call.recording_active"] = "Recording…",
+        ["call.recording_saving"] = "Saving recording…",
+        ["call.recording_saved"] = "Recording saved: {0}",
+        ["call.recording_failed"] = "Recording failed: {0}",
+        ["call.recording_notice"] = "The other party is recording this call.",
+        ["call.recording_change_failed"] = "Could not change recording: {0}",
     };
 }

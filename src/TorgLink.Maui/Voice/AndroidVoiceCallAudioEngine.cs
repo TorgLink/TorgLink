@@ -54,6 +54,8 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
     public bool SupportsEchoCancellation => AcousticEchoCanceler.IsAvailable;
     public bool SupportsNoiseSuppression => NoiseSuppressor.IsAvailable;
     public event Action<byte[]>? EncodedFrameReady;
+    public event Action<short[]>? CapturePcmReady;
+    public event Action<short[]>? PlaybackPcmReady;
     public event Action<string>? AudioError;
 
     public Task StartAsync(VoiceCallAudioOptions options, CancellationToken cancellationToken = default)
@@ -314,6 +316,8 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
                     if (count < frame.Length)
                         continue;
 
+                    InvokeCapturePcmReady((short[])frame.Clone());
+
                     int written;
                     lock (_encoderLock)
                     {
@@ -385,6 +389,10 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
 
                 if (samples > 0)
                 {
+                    var pcmCopy = new short[samples];
+                    Array.Copy(decoded, pcmCopy, samples);
+                    InvokePlaybackPcmReady(pcmCopy);
+
                     var written = _track?.Write(decoded, 0, samples) ?? 0;
                     if (written < 0)
                         throw new InvalidOperationException($"Android AudioTrack.Write failed with code {written}.");
@@ -438,6 +446,30 @@ public sealed class AndroidVoiceCallAudioEngine : IVoiceCallAudioEngine
     private void RaiseAudioError(string message)
     {
         try { AudioError?.Invoke(message); } catch { }
+    }
+
+    private void InvokeCapturePcmReady(short[] pcm)
+    {
+        try
+        {
+            CapturePcmReady?.Invoke(pcm);
+        }
+        catch (Exception ex)
+        {
+            RaiseAudioError($"Capture recording tap failed: {ex.Message}");
+        }
+    }
+
+    private void InvokePlaybackPcmReady(short[] pcm)
+    {
+        try
+        {
+            PlaybackPcmReady?.Invoke(pcm);
+        }
+        catch (Exception ex)
+        {
+            RaiseAudioError($"Playback recording tap failed: {ex.Message}");
+        }
     }
 
     public async ValueTask DisposeAsync()

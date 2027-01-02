@@ -103,6 +103,12 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
     /// <summary>Raised on the capture worker with one encoded Opus frame (raw payload, no transport header).</summary>
     public event Action<byte[]>? EncodedFrameReady;
 
+    /// <summary>Raised with post-AEC/NS near-end PCM at 48 kHz mono (for call recording).</summary>
+    public event Action<short[]>? CapturePcmReady;
+
+    /// <summary>Raised with decoded far-end PCM at 48 kHz mono before playback (for call recording).</summary>
+    public event Action<short[]>? PlaybackPcmReady;
+
     /// <summary>Raised with a user-readable audio-device or codec error.</summary>
     public event Action<string>? AudioError;
 
@@ -735,6 +741,10 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
                 if (!_running)
                     break;
 
+                if (_muted)
+                    Array.Clear(pcm);
+                InvokeCapturePcmReady(pcm);
+
                 byte[] payload;
                 lock (_encoderLock)
                 {
@@ -744,10 +754,6 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
 
                     try
                     {
-                        // Muted: keep AEC running on the real mic, but send silence so the peer hears nothing.
-                        if (_muted)
-                            Array.Clear(pcm);
-
                         var written = encoder.Encode(pcm.AsSpan(), pcm.Length, _encodeBuffer.AsSpan(),
                             _encodeBuffer.Length);
                         if (written <= 0)
@@ -795,6 +801,36 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
         }
     }
 
+    private void InvokeCapturePcmReady(short[] pcm)
+    {
+        var handler = CapturePcmReady;
+        if (handler is null)
+            return;
+        try
+        {
+            handler(pcm);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            RaiseRuntimeError($"CapturePcmReady handler failed: {ex.Message}");
+        }
+    }
+
+    private void InvokePlaybackPcmReady(short[] pcm)
+    {
+        var handler = PlaybackPcmReady;
+        if (handler is null)
+            return;
+        try
+        {
+            handler(pcm);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            RaiseRuntimeError($"PlaybackPcmReady handler failed: {ex.Message}");
+        }
+    }
+
     // ---------------------------------------------------------------------
     // Playback: incoming Opus -> decode -> SoundFlow playback queue
     // ---------------------------------------------------------------------
@@ -829,6 +865,10 @@ public sealed class WindowsVoiceCallAudioEngine : IVoiceCallAudioEngine
 
                 if (decoded <= 0)
                     continue;
+
+                var pcmCopy = new short[decoded];
+                Array.Copy(_decodeShort, pcmCopy, decoded);
+                InvokePlaybackPcmReady(pcmCopy);
 
                 for (var i = 0; i < decoded; i++)
                     _decodeFloat[i] = _decodeShort[i] / 32768f;

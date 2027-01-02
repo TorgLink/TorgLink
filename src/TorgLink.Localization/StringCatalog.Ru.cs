@@ -558,5 +558,13 @@ public static partial class StringCatalog
         ["settings.lora_not_running"] = "LoRa не запущена. Проверьте порт и регион.",
         ["settings.lora_off"] = "LoRa выключена",
         ["routing.voice_ns"] = "Шумоподавление в звонках",
+        ["call.record"] = "Записывать звонок",
+        ["call.recording_armed"] = "Запись начнётся после соединения.",
+        ["call.recording_active"] = "Идёт запись…",
+        ["call.recording_saving"] = "Сохранение записи…",
+        ["call.recording_saved"] = "Запись сохранена: {0}",
+        ["call.recording_failed"] = "Ошибка записи: {0}",
+        ["call.recording_notice"] = "Собеседник записывает этот звонок.",
+        ["call.recording_change_failed"] = "Не удалось изменить запись: {0}",
     };
 }

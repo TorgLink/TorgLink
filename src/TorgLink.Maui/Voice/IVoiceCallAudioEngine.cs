@@ -19,6 +19,12 @@ public interface IVoiceCallAudioEngine : IAsyncDisposable
     /// <summary>Raised on the capture worker with one encoded Opus frame (payload, without transport header).</summary>
     event Action<byte[]>? EncodedFrameReady;
 
+    /// <summary>Raised with post-AEC/NS near-end PCM at 48 kHz mono (for call recording).</summary>
+    event Action<short[]>? CapturePcmReady;
+
+    /// <summary>Raised with decoded far-end PCM at 48 kHz mono before playback (for call recording).</summary>
+    event Action<short[]>? PlaybackPcmReady;
+
     /// <summary>Raised with a user-readable audio-device or codec error.</summary>
     event Action<string>? AudioError;
 

@@ -16,6 +16,8 @@ public class UnsupportedVoiceCallAudioEngine : IVoiceCallAudioEngine
 
 #pragma warning disable CS0067 // Never raised: no audio path exists on this platform.
     public event Action<byte[]>? EncodedFrameReady;
+    public event Action<short[]>? CapturePcmReady;
+    public event Action<short[]>? PlaybackPcmReady;
     public event Action<string>? AudioError;
 #pragma warning restore CS0067
 

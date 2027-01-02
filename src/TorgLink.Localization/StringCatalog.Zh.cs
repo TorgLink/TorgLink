@@ -536,5 +536,13 @@ public static partial class StringCatalog
         ["settings.lora_not_running"] = "LoRa is not running. Check the serial port and region.",
         ["settings.lora_off"] = "LoRa is off",
         ["routing.voice_ns"] = "通话降噪",
+        ["call.record"] = "录制通话",
+        ["call.recording_armed"] = "通话接通后开始录音。",
+        ["call.recording_active"] = "正在录音…",
+        ["call.recording_saving"] = "正在保存录音…",
+        ["call.recording_saved"] = "录音已保存：{0}",
+        ["call.recording_failed"] = "录音失败：{0}",
+        ["call.recording_notice"] = "对方正在录制本次通话。",
+        ["call.recording_change_failed"] = "无法更改录音状态：{0}",
     };
 }

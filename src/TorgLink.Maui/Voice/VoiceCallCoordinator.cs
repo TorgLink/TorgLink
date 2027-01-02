@@ -186,5 +186,18 @@ public sealed class VoiceCallCoordinator(
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<CallStateResponse> SetRecordingAsync(
+        MessengerServerConnection connection,
+        string callId,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        return await connection.Api.SetCallRecordingAsync(new CallRecordingRequest
+        {
+            CallId = callId,
+            Enabled = enabled
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     public string CurrentNetworkId => auth.CurrentUser?.NetworkIdShort ?? "";
 }

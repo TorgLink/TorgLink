@@ -3,6 +3,8 @@ using ShortP2P.Auth;
 using ShortP2P.Client.Data;
 using ShortP2P.Client.Services;
 using ShortP2P.Client.Services.MessengerServers;
+using TorgLink.Localization;
+using TorgLink.Maui.Services;
 using TorgLink.Maui.Voice;
 using ShortP2P.MessengerServer.Contracts.Dtos.Calls;
 
@@ -42,10 +44,25 @@ public sealed class CallPage : ContentPage
         LineBreakMode = LineBreakMode.WordWrap,
         Text = "Changes apply immediately during a call. AEC reduces echo from this device's speaker; with two devices close together, keep the volume moderate — echo can be reduced but not eliminated completely."
     };
+    private readonly Label _recordingControlLabel = new() { FontSize = 13, VerticalOptions = LayoutOptions.Center };
+    private readonly Label _recordingNoticeLabel = new()
+    {
+        FontSize = 12,
+        TextColor = Colors.OrangeRed,
+        IsVisible = false,
+        LineBreakMode = LineBreakMode.WordWrap
+    };
+    private readonly Label _recordingStatusLabel = new()
+    {
+        FontSize = 12,
+        TextColor = Colors.Gray,
+        LineBreakMode = LineBreakMode.WordWrap
+    };
     private readonly Picker _policyPicker = new() { Title = "Voice bitrate policy" };
     private readonly Picker _noiseSuppressionPicker = new() { Title = "Noise suppression level" };
     private readonly Switch _echoCancellationSwitch = new() { IsToggled = true };
     private readonly Switch _noiseSuppressionSwitch = new() { IsToggled = true };
+    private readonly Switch _recordCallSwitch = new() { IsToggled = false };
     private readonly Button _callButton = new() { Text = "Call" };
     private readonly Button _acceptButton = new() { Text = "Accept", IsVisible = false };
     private readonly Button _rejectButton = new() { Text = "Reject", IsVisible = false };
@@ -78,6 +95,14 @@ public sealed class CallPage : ContentPage
     private bool _noiseSuppressionSupported = true;
     private VoiceNoiseSuppressionLevel _noiseSuppressionLevel = VoiceNoiseSuppressionLevel.High;
     private bool _suppressAudioControlEvents;
+    private CallRecordingSession? _recording;
+    private bool _suppressRecordSwitchEvents;
+    private bool _peerRecordingWasActive;
+    private bool _bitrateTracking;
+    private long _bitrateWeightedMs;
+    private long _bitrateTotalMs;
+    private long _bitrateSegmentStartedMs;
+    private int _trackedBitrateKbps;
 
     public CallPage(
         ChatRepository repo,
@@ -101,6 +126,7 @@ public sealed class CallPage : ContentPage
         _echoCancellationSwitch.Toggled += OnEchoCancellationToggled;
         _noiseSuppressionSwitch.Toggled += OnNoiseSuppressionToggled;
         _noiseSuppressionPicker.SelectedIndexChanged += OnNoiseSuppressionLevelChanged;
+        _recordCallSwitch.Toggled += OnRecordCallToggled;
         _callButton.Clicked += OnCallClicked;
         _acceptButton.Clicked += OnAcceptClicked;
         _rejectButton.Clicked += OnRejectClicked;
@@ -130,6 +156,17 @@ public sealed class CallPage : ContentPage
         };
         noiseRow.Add(_noiseSuppressionLabel, 0, 0);
         noiseRow.Add(_noiseSuppressionSwitch, 1, 0);
+        var recordingRow = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            }
+        };
+        recordingRow.Add(_recordingControlLabel, 0, 0);
+        recordingRow.Add(_recordCallSwitch, 1, 0);
 
         Content = new ScrollView
         {
@@ -165,7 +202,10 @@ public sealed class CallPage : ContentPage
                     noiseRow,
                     _noiseSuppressionPicker,
                     _audioHintLabel,
-                    _audioLabel
+                    _audioLabel,
+                    recordingRow,
+                    _recordingNoticeLabel,
+                    _recordingStatusLabel
                 }
             }
         };
@@ -200,6 +240,14 @@ public sealed class CallPage : ContentPage
             _detailLabel.Text = "Voice: Opus 6–12 kbit/s per direction; server relay uses 60 ms frames.";
             _audioLabel.Text = "Audio: on-device capture/playback. AEC and noise suppression can be changed below, including during a call.";
             InitializeAudioProcessingControls();
+            _recordingControlLabel.Text = LocalizationUtils.GetStringByKey("call.record");
+            _recordingNoticeLabel.IsVisible = false;
+            _recordingStatusLabel.Text = "";
+            _peerRecordingWasActive = false;
+            _suppressRecordSwitchEvents = true;
+            _recordCallSwitch.IsToggled = false;
+            _recordCallSwitch.IsEnabled = true;
+            _suppressRecordSwitchEvents = false;
             if (InitialIncoming is not null)
             {
                 _incoming = InitialIncoming;
@@ -321,6 +369,165 @@ public sealed class CallPage : ContentPage
             $"On-device audio · Opus {_appliedBitrate} kbit/s · {frameMs} ms · AEC {(_echoCancellationEnabled ? "on" : "off")} · NS {ns}";
     }
 
+    private async void OnRecordCallToggled(object? sender, ToggledEventArgs e)
+    {
+        if (_suppressRecordSwitchEvents)
+            return;
+
+        var enabled = e.Value;
+        _recordingStatusLabel.Text = enabled
+            ? LocalizationUtils.GetStringByKey(_mediaStarted ? "call.recording_active" : "call.recording_armed")
+            : "";
+
+        if (_connection is null || _callId is null)
+            return;
+
+        try
+        {
+            var state = await _calls.SetRecordingAsync(_connection, _callId, enabled).ConfigureAwait(true);
+            _lastState = state;
+            await UpdatePeerRecordingNoticeAsync(state.RecordingByPeer).ConfigureAwait(true);
+            if (_mediaStarted)
+            {
+                if (enabled)
+                {
+                    await EnsureRecordingStartedAsync(state).ConfigureAwait(true);
+                }
+                else
+                {
+                    if (_recording is null)
+                        _recordingStatusLabel.Text = "";
+                    await StopRecordingSessionAsync().ConfigureAwait(true);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Call recording change failed");
+            _recordingStatusLabel.Text = LocalizationUtils.GetStringByKeyWithFormat("call.recording_change_failed", ex.Message);
+            _suppressRecordSwitchEvents = true;
+            _recordCallSwitch.IsToggled = !enabled;
+            _suppressRecordSwitchEvents = false;
+        }
+    }
+
+    private async Task EnsureRecordingStartedAsync(CallStateResponse state)
+    {
+        if (_recording is not null || _audio is null || !_mediaStarted)
+            return;
+
+        if (!state.RecordingByMe && _connection is not null && _callId is not null)
+        {
+            state = await _calls.SetRecordingAsync(_connection, _callId, true).ConfigureAwait(true);
+            _lastState = state;
+            await UpdatePeerRecordingNoticeAsync(state.RecordingByPeer).ConfigureAwait(true);
+        }
+
+        var session = new CallRecordingSession(_audio, _logger);
+        session.Start();
+        _recording = session;
+        _recordingStatusLabel.Text = LocalizationUtils.GetStringByKey("call.recording_active");
+    }
+
+    private async Task StopRecordingSessionAsync()
+    {
+        var session = _recording;
+        if (session is null)
+            return;
+        _recording = null;
+
+        var averageKbps = GetCurrentAverageBitrateKbps();
+        var directory = RecordingStorage.ResolveDirectory();
+        var peerNickname = _chat?.PeerNickname ?? "peer";
+        await MainThread.InvokeOnMainThreadAsync(() =>
+            _recordingStatusLabel.Text = LocalizationUtils.GetStringByKey("call.recording_saving")).ConfigureAwait(false);
+
+        var result = await session.StopAsync(averageKbps, peerNickname, directory).ConfigureAwait(false);
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            _recordingStatusLabel.Text = result.Ok
+                ? LocalizationUtils.GetStringByKeyWithFormat("call.recording_saved", result.FilePath ?? "")
+                : LocalizationUtils.GetStringByKeyWithFormat("call.recording_failed", result.Error ?? "unknown");
+        }).ConfigureAwait(false);
+    }
+
+    private async Task UpdatePeerRecordingNoticeAsync(bool peerRecording)
+    {
+        var playStarted = false;
+        var playStopped = false;
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            if (peerRecording)
+            {
+                _recordingNoticeLabel.Text = LocalizationUtils.GetStringByKey("call.recording_notice");
+                _recordingNoticeLabel.IsVisible = true;
+                if (!_peerRecordingWasActive)
+                {
+                    _peerRecordingWasActive = true;
+                    playStarted = true;
+                }
+            }
+            else
+            {
+                _recordingNoticeLabel.IsVisible = false;
+                if (_peerRecordingWasActive)
+                {
+                    _peerRecordingWasActive = false;
+                    playStopped = true;
+                }
+            }
+        }).ConfigureAwait(false);
+
+        if (playStarted)
+            _ = RecordingNoticePlayer.PlayAsync(true, _logger);
+        else if (playStopped)
+            _ = RecordingNoticePlayer.PlayAsync(false, _logger);
+    }
+
+    private void BeginBitrateTracking(int bitrateKbps)
+    {
+        _bitrateTracking = true;
+        _trackedBitrateKbps = Math.Clamp(bitrateKbps, 6, 12);
+        _bitrateWeightedMs = 0;
+        _bitrateTotalMs = 0;
+        _bitrateSegmentStartedMs = Environment.TickCount64;
+    }
+
+    private void TrackBitrateChange(int bitrateKbps)
+    {
+        if (!_bitrateTracking)
+            return;
+        var now = Environment.TickCount64;
+        var elapsed = Math.Max(0, now - _bitrateSegmentStartedMs);
+        _bitrateWeightedMs += elapsed * _trackedBitrateKbps;
+        _bitrateTotalMs += elapsed;
+        _bitrateSegmentStartedMs = now;
+        _trackedBitrateKbps = Math.Clamp(bitrateKbps, 6, 12);
+    }
+
+    private int GetCurrentAverageBitrateKbps()
+    {
+        if (!_bitrateTracking)
+            return Math.Clamp(_appliedBitrate > 0 ? _appliedBitrate : 8, 6, 12);
+        var now = Environment.TickCount64;
+        var elapsed = Math.Max(0, now - _bitrateSegmentStartedMs);
+        var weighted = _bitrateWeightedMs + elapsed * _trackedBitrateKbps;
+        var total = _bitrateTotalMs + elapsed;
+        if (total <= 0)
+            return _trackedBitrateKbps;
+        return Math.Clamp(
+            (int)Math.Round(weighted / (double)total, MidpointRounding.AwayFromZero),
+            6,
+            12);
+    }
+
+    private void ResetRecordSwitch()
+    {
+        _suppressRecordSwitchEvents = true;
+        _recordCallSwitch.IsToggled = false;
+        _suppressRecordSwitchEvents = false;
+    }
+
     private async Task PollLoopAsync(CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
@@ -401,6 +608,7 @@ public sealed class CallPage : ContentPage
         if (state.State == CallState.Accepted && !_mediaStarted && !_mediaStarting && !_mediaStartFailed)
         {
             await _ringtone.StopAsync().ConfigureAwait(true);
+            await UpdatePeerRecordingNoticeAsync(state.RecordingByPeer).ConfigureAwait(true);
             _statusLabel.Text = "Accepted. Starting audio…";
             await StartMediaAsync(state).ConfigureAwait(true);
             return;
@@ -429,8 +637,10 @@ public sealed class CallPage : ContentPage
         if (state.State == CallState.Accepted && _mediaStarted)
         {
             await _ringtone.StopAsync().ConfigureAwait(true);
+            await UpdatePeerRecordingNoticeAsync(state.RecordingByPeer).ConfigureAwait(true);
             if (state.BitrateKbps != _appliedBitrate)
             {
+                TrackBitrateChange(state.BitrateKbps);
                 _appliedBitrate = state.BitrateKbps;
                 _audio?.SetBitrateKbps(state.BitrateKbps);
             }
@@ -521,8 +731,10 @@ public sealed class CallPage : ContentPage
             }).ConfigureAwait(true);
             _mediaStarted = true;
             _appliedBitrate = state.BitrateKbps;
+            BeginBitrateTracking(state.BitrateKbps);
             _statusLabel.Text = "In call";
             UpdateAudioProcessingLabel();
+            await UpdatePeerRecordingNoticeAsync(state.RecordingByPeer).ConfigureAwait(true);
             _logger.LogInformation(
                 "Call audio started: call={CallId} relay={RelayHost}:{RelayPort} slot={Slot} bitrate={BitrateKbps} frameMs={FrameMs} aec={AecEnabled} nsEnabled={NsEnabled} nsLevel={NsLevel}",
                 state.CallId,
@@ -534,6 +746,25 @@ public sealed class CallPage : ContentPage
                 _echoCancellationEnabled,
                 _noiseSuppressionEnabled,
                 _noiseSuppressionLevel);
+
+            try
+            {
+                if (_recordCallSwitch.IsToggled)
+                {
+                    await EnsureRecordingStartedAsync(state).ConfigureAwait(true);
+                }
+                else if (state.RecordingByMe && _connection is not null && _callId is not null)
+                {
+                    var cleared = await _calls.SetRecordingAsync(_connection, _callId, false).ConfigureAwait(true);
+                    _lastState = cleared;
+                    await UpdatePeerRecordingNoticeAsync(cleared.RecordingByPeer).ConfigureAwait(true);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Call recording start failed");
+                _recordingStatusLabel.Text = LocalizationUtils.GetStringByKeyWithFormat("call.recording_failed", ex.Message);
+            }
         }
         catch (Exception ex)
         {
@@ -604,6 +835,15 @@ public sealed class CallPage : ContentPage
             _transport = null;
         }
 
+        await UpdatePeerRecordingNoticeAsync(false).ConfigureAwait(true);
+        await StopRecordingSessionAsync().ConfigureAwait(true);
+        _bitrateTracking = false;
+        _bitrateWeightedMs = 0;
+        _bitrateTotalMs = 0;
+        _bitrateSegmentStartedMs = 0;
+        _trackedBitrateKbps = 0;
+        ResetRecordSwitch();
+
         _mediaStarted = false;
         _mediaStartFailed = false;
         _lastLoggedState = null;
@@ -620,6 +860,7 @@ public sealed class CallPage : ContentPage
         _busy = true;
         try
         {
+            _recordingStatusLabel.Text = "";
             _statusLabel.Text = "Looking for a common server with a free relay…";
             var candidates = await _calls.GetServerCandidatesAsync(_peerNetworkId).ConfigureAwait(true);
             if (candidates.Count == 0)
@@ -640,7 +881,8 @@ public sealed class CallPage : ContentPage
                 Mode = CallMode.Server,
                 RatePolicy = _policy,
                 BitrateKbps = _initialBitrate,
-                FrameMs = 60
+                FrameMs = 60,
+                Recording = _recordCallSwitch.IsToggled
             }).ConfigureAwait(true);
             _callId = callId;
             _connection = candidate.Connection;
@@ -658,6 +900,8 @@ public sealed class CallPage : ContentPage
             _callButton.IsEnabled = false;
             _policyPicker.IsEnabled = false;
             _ringtone.Start();
+            if (_recordCallSwitch.IsToggled)
+                _recordingStatusLabel.Text = LocalizationUtils.GetStringByKey("call.recording_armed");
         }
         catch (Exception ex)
         {
@@ -783,6 +1027,7 @@ public sealed class CallPage : ContentPage
         {
             var state = await _calls.ChangeRateAsync(_connection, _callId, _lastState.Generation, next).ConfigureAwait(true);
             _lastState = state;
+            TrackBitrateChange(state.BitrateKbps);
             _appliedBitrate = state.BitrateKbps;
             _audio?.SetBitrateKbps(state.BitrateKbps);
             _detailLabel.Text = $"Server: {_connection.Entity.BaseUrl} · {state.BitrateKbps} kbit/s per direction · gen {state.Generation}";

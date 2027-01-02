@@ -540,5 +540,13 @@ public static partial class StringCatalog
         ["settings.lora_not_running"] = "LoRa is not running. Check the serial port and region.",
         ["settings.lora_off"] = "LoRa is off",
         ["routing.voice_ns"] = "Rauschunterdrückung für Sprachanrufe",
+        ["call.record"] = "Anruf aufzeichnen",
+        ["call.recording_armed"] = "Die Aufzeichnung beginnt, sobald der Anruf verbunden ist.",
+        ["call.recording_active"] = "Aufzeichnung läuft…",
+        ["call.recording_saving"] = "Aufzeichnung wird gespeichert…",
+        ["call.recording_saved"] = "Aufzeichnung gespeichert: {0}",
+        ["call.recording_failed"] = "Aufzeichnung fehlgeschlagen: {0}",
+        ["call.recording_notice"] = "Der andere Teilnehmer zeichnet diesen Anruf auf.",
+        ["call.recording_change_failed"] = "Aufzeichnung konnte nicht geändert werden: {0}",
     };
 }
