@@ -176,6 +176,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<MessengerServerManager>();
         builder.Services.AddSingleton<MessengerServerSyncService>();
         builder.Services.AddSingleton<VoiceCallCoordinator>();
+        builder.Services.AddSingleton<VoiceCallInboxService>();
 #if ANDROID
         builder.Services.AddSingleton<IBluetoothRadioCatalog, AndroidBluetoothRadioCatalog>();
         builder.Services.AddSingleton<IBleShortP2PPeripheralScanner>(_ =>

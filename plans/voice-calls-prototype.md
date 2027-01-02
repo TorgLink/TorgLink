@@ -16,10 +16,12 @@ The first slice implements the **server-relayed** path end to end:
 - a relay-capacity endpoint using the agreed formula;
 - a MAUI call screen with outgoing/incoming invite, accept/reject, hang-up, and manual symmetric rate changes;
 - a phone button in the TorgLink.Maui chat composer (next to the attachment icons) that opens the same call screen;
-- on-device capture/playback, Opus encode/decode, AEC and NS for Windows MAUI;
+- app-level incoming-call watcher that opens the call screen with Accept/Reject from any page;
+- on-device capture/playback, Opus encode/decode, AEC and NS for Windows MAUI (SoundFlow + WebRTC APM);
+- on-device capture/playback and AEC/NS for Android (AudioRecord/AudioTrack, platform AEC/NS, Concentus);
 - a voice-call noise-suppression setting in the P2P routing settings page (ShortP2P.MauiApp and TorgLink.Maui).
 
-The P2P one-hop path, automatic QoS feedback, DTLS-SRTP/E2E media encryption, and Android audio are **not** in this slice.
+The P2P one-hop path, automatic QoS feedback, DTLS-SRTP/E2E media encryption, and push notifications for a closed/background app are **not** in this slice.
 
 ## Server API added
 
@@ -91,9 +93,9 @@ FreeRelays = max(0, MaxRelays - ReservedRelays)
    ```
 
 2. Start two MAUI clients on Windows (same build), register/login two accounts, add each other as a chat contact.
-3. On both devices open the chat and press **Call** (toolbar). The first slice polls incoming invites only on this screen, so both devices must be on the call screen.
-4. Press **Call** on one device. The caller selects a server where the peer is online and `FreeRelays` is highest. The callee presses **Accept**.
-5. Audio starts on Windows: SoundFlow capture + WebRTC APM (AEC + NS) + Concentus Opus 48 kHz mono, 60 ms frames. Use **Lower/Raise 2 kbit/s** to change the symmetric target; the server tracks the generation and both clients poll and apply it. **Hang up** ends the call and releases the relay.
+3. On the caller device open the chat and press the phone icon in the composer, then press **Call**. On the callee device the app-level watcher opens the call screen automatically with **Accept/Reject** (the app must be running and logged in).
+4. Press **Accept** on the callee. The caller selects a server where the peer is online and `FreeRelays` is highest; the callee accepts on the same server.
+5. Audio starts on Windows (SoundFlow + WebRTC APM) or Android (AudioRecord/AudioTrack + platform AEC/NS); both use Concentus Opus 48 kHz mono, 60 ms frames. Use **Lower/Raise 2 kbit/s** to change the symmetric target; the server tracks the generation and both clients poll and apply it. **Hang up** ends the call and releases the relay.
 
 The noise-suppression level is in the P2P routing settings screen (`Voice-call noise suppression`, Off/Low/Moderate/High/VeryHigh, default High). AEC is always enabled for call audio.
 
@@ -103,12 +105,15 @@ TorgLink.Maui uses the same call screen from the phone icon in the chat composer
 
 - `dotnet build` for the server API: passes.
 - `dotnet build src\ShortP2P.MauiApp -f net10.0-windows10.0.19041.0`: passes, 0 errors (pre-existing warnings only).
+- `dotnet build src\TorgLink.Maui -f net10.0-android -p:IncludeAndroid=true -p:RuntimeIdentifier=android-arm64`: passes, 0 errors.
+- Signed `android-arm64` APK published; installable with the CI debug keystore.
 - `dotnet build src\Fx48\ShortP2P.Client.Fx48.csproj`: passes, 0 errors (shared settings compile for the net472 client).
 - Full server test suite: 293 passed, 0 failed.
 - 8 new server tests in `src/Server/ShortP2P.MessengerServer.Tests/Calls/CallServiceTests.cs`: capacity formula, settings cap, reserved/release, relay exhaustion, rate generation/limit, UltraEconomy fixed 6, relay hub slot forwarding.
 - Live HTTP signaling test: register two users → invite → pending → accept (slot 0/1, free relays 100→99) → rate 8→10 → end (free relays 100). 
 - Live UDP relay test: one direction forwarded after both slots registered. Both-slot media flow follows the same code path; the first packet from a slot is dropped before the peer is known.
 - Windows audio engine smoke (run by the audio-engine task against real default Windows audio devices): 28 checks passed — 40/60 ms Opus frames, AEC wired to the playback reference, NS Off/High/VeryHigh reaching APM, mute/silence, invalid-frame error handling, stop/restart/dispose. AEC echo-cancellation quality was not acoustically measured with a loopback rig.
+- Android audio path builds for `android-arm64`; it uses `AudioSource.VoiceCommunication` and platform `AcousticEchoCanceler`/`NoiseSuppressor` where available. It has not yet been exercised on a physical Android device.
 
 Not yet run: a full two-device MAUI GUI call through both clients (HTTP signaling and UDP relay and the audio engine were exercised separately).
 
@@ -118,8 +123,8 @@ Not yet run: a full two-device MAUI GUI call through both clients (HTTP signalin
 - **No E2E media encryption.** Opus frames currently travel as plaintext payloads between client and UDP relay. The signaling uses the existing JWT/pinned TLS HTTPS connection, but media is not SRTP/DTLS-SRTP. Do not use outside the lab.
 - **QoS is manual.** The call screen changes the rate by button; RTCP/receiver reports, automatic decrease/increase, FEC, and jitter-buffer adaptation from the Spec are not implemented yet.
 - **Call control is polling/HTTP, not the final real-time transport.** The server API is an experimental in-memory coordinator; no call data is persisted.
-- **Windows audio only.** Non-Windows MAUI has a stub (`IsSupported=false`).
-- **No global ringing.** Both clients must have the call screen open; pending invites are polled there.
+- **In-app incoming calls only.** The watcher polls pending invites and opens the call screen; there is no push notification when the app is suspended or closed.
+- **Android audio is device-dependent.** Platform AEC/NS availability and tuning vary by phone; explicit effects can be unavailable and the audio path still falls back to the platform `VoiceCommunication` source. Physical-device testing is still required.
 - **No call history**, no offline calls, and no multi-party calls.
 - **Single server selection is caller-driven.** The callee accepts on the same server; independent candidate exchange/reservation negotiation is simplified.
 

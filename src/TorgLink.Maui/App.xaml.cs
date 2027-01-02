@@ -1,6 +1,7 @@
 using TorgLink.Localization;
 using TorgLink.Maui.Localization; // MauiLanguageBootstrap
 using TorgLink.Maui.Services;
+using TorgLink.Maui.Voice;
 using Microsoft.Extensions.Logging;
 using NLog.Extensions.Logging;
 using ShortP2P.Client.Routing;
@@ -102,6 +103,16 @@ public partial class App : Application
         }
 
         await ApplyBluetoothSettingsAsync(logger).ConfigureAwait(false);
+
+        try
+        {
+            MauiProgram.Services.GetRequiredService<VoiceCallInboxService>().Start();
+            logger.LogInformation("Incoming voice-call watcher started");
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Incoming voice-call watcher start failed");
+        }
     }
 
     private static async Task ApplyBluetoothSettingsAsync(ILogger logger)

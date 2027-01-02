@@ -109,6 +109,9 @@ public sealed class CallPage : ContentPage
 
     public int ChatId { get; set; }
 
+    /// <summary>Set by the app-level incoming-call watcher so the screen opens with Accept/Reject.</summary>
+    public IncomingVoiceCall? InitialIncoming { get; set; }
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
@@ -128,6 +131,11 @@ public sealed class CallPage : ContentPage
             _statusLabel.Text = "Idle. Press Call or wait for an invite.";
             _detailLabel.Text = "Voice: Opus 6–12 kbit/s per direction; server relay uses 60 ms frames.";
             _audioLabel.Text = "Audio: on-device capture/playback; AEC/NS on device. NS level comes from P2P routing settings.";
+            if (InitialIncoming is not null)
+            {
+                _incoming = InitialIncoming;
+                ApplyIncomingUi(InitialIncoming);
+            }
             _lifetime = new CancellationTokenSource();
             _pollTask = Task.Run(() => PollLoopAsync(_lifetime.Token));
         }
@@ -165,14 +173,7 @@ public sealed class CallPage : ContentPage
                     if (incoming is not null)
                     {
                         _incoming = incoming;
-                        await MainThread.InvokeOnMainThreadAsync(() =>
-                        {
-                            _statusLabel.Text = $"Incoming call from {_peerNetworkId}";
-                            _detailLabel.Text = $"Server: {incoming.Connection.Entity.BaseUrl} · policy {incoming.Invite.RatePolicy} · {incoming.Invite.BitrateKbps} kbit/s";
-                            _acceptButton.IsVisible = true;
-                            _rejectButton.IsVisible = true;
-                            _callButton.IsEnabled = false;
-                        }).ConfigureAwait(false);
+                        await MainThread.InvokeOnMainThreadAsync(() => ApplyIncomingUi(incoming)).ConfigureAwait(false);
                     }
                 }
                 else if (_connection is not null && _callId is not null)
@@ -201,6 +202,16 @@ public sealed class CallPage : ContentPage
                 break;
             }
         }
+    }
+
+    private void ApplyIncomingUi(IncomingVoiceCall incoming)
+    {
+        _statusLabel.Text = $"Incoming call from {_peerNetworkId}";
+        _detailLabel.Text = $"Server: {incoming.Connection.Entity.BaseUrl} · policy {incoming.Invite.RatePolicy} · {incoming.Invite.BitrateKbps} kbit/s";
+        _acceptButton.IsVisible = true;
+        _rejectButton.IsVisible = true;
+        _callButton.IsEnabled = false;
+        _policyPicker.IsEnabled = false;
     }
 
     private async Task ApplyStateAsync(CallStateResponse state)
@@ -567,4 +578,3 @@ public sealed class CallPage : ContentPage
         }
     }
 }
-

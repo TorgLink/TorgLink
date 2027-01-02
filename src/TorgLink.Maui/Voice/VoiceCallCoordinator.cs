@@ -95,6 +95,39 @@ public sealed class VoiceCallCoordinator(
         return null;
     }
 
+    /// <summary>
+    ///     Polls every active server for any pending invite, regardless of the caller.
+    ///     Used by the app-level incoming-call watcher; the call screen still filters by chat peer.
+    /// </summary>
+    public async Task<IncomingVoiceCall?> PollAnyIncomingAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var connections = await servers.EnsureAllActiveReadyAsync(cancellationToken).ConfigureAwait(false);
+
+        foreach (var connection in connections)
+        {
+            try
+            {
+                var invites = await connection.Api.GetPendingCallsAsync(cancellationToken).ConfigureAwait(false);
+                var invite = invites
+                    .OrderBy(i => i.CreatedAtUtc)
+                    .FirstOrDefault();
+                if (invite is not null)
+                    return new IncomingVoiceCall(invite, connection);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Keep polling other servers; one failed server must not block an invite.
+            }
+        }
+
+        return null;
+    }
+
     public async Task<CallStateResponse> InviteAsync(
         VoiceCallServerCandidate candidate,
         CallInviteRequest request,
@@ -155,4 +188,3 @@ public sealed class VoiceCallCoordinator(
 
     public string CurrentNetworkId => auth.CurrentUser?.NetworkIdShort ?? "";
 }
-
