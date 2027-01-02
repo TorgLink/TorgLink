@@ -172,5 +172,5 @@ Not yet run: a full two-device MAUI GUI call through both clients (HTTP signalin
 
 - Add a per-call recording option and save the call recording when the call ends.
 - Requested final format was described as “Opus, i.e. M4A”; this needs a decision, because M4A conventionally carries AAC while Opus is normally Ogg/WebM or Opus-in-MP4. Choose the container/codec before implementing.
-- Record the average bitrate actually used over the call (the requirement mentions changes such as 6–18 kbit/s; the current prototype caps at 6–12 kbit/s).
+- Record the average bitrate actually used over the call; the bitrate range stays 6–12 kbit/s (the earlier 6–18 mention was a mistake).
 - When recording is active, the remote party must receive a text notice and a localized spoken notice in a female voice saying “The call is being recorded.”
